@@ -9,13 +9,16 @@
 - `src/pages/customer/SeatGridPreview.jsx` — Dev demo of SeatGrid with booking/editor toggle and live totals; no props; route `/dev/seat-grid`.
 - `src/pages/Placeholder.jsx` — Stub screen showing task title and owner; props `title`, `owner`.
 - `src/layouts/CustomerLayout.jsx` — Public dark navbar with search, My Tickets link and `Outlet`; no props.
-- `src/layouts/AdminLayout.jsx` — Admin sidebar from `ADMIN_NAV`, telemetry card and `Outlet`; no props.
+- `src/layouts/AdminLayout.jsx` — Persistent admin shell (`AdminSidebar` + `AdminTopbar`), `localStorage` collapse state, search `Outlet` context; no props.
 - `src/layouts/AuthLayout.jsx` — Bare full-screen dark wrapper with `Outlet`; no props.
 
 ## Reusable Components
 
 - `src/components/seats/SeatGrid.jsx` — ⚠ 2D seat matrix engine; props `seats`, `matrix`, `pricingTiers`, `rowBands`, `mode` (`booking|editor`), `selectedSeatIds`, `onSeatClick`, `screenLabel`, `showScreen`, `showRowLabels`, `showTierLegend`, `showStateLegend`, `className`.
 - `src/components/seats/seatStates.js` — ⚠ State and tier design tokens; exports `SEAT_STATES`, `SEAT_STATE_META`, `DEFAULT_ROW_BANDS`, `TIER_CHIP_STYLES`, `DEFAULT_TIER_CHIP`, `SEAT_TIER_BORDER`, `DEFAULT_SEAT_TIER_BORDER`.
+- `src/components/admin/AdminSidebar.jsx` — Collapsible `OPERATIONS CORE` sidebar + mobile drawer + `CineLink v3.4 SECURE` badge; props `collapsed`, `mobileOpen`, `onCloseMobile`.
+- `src/components/admin/AdminTopbar.jsx` — Sticky admin header with sidebar toggle, breadcrumb, quick search, `LIVE OPERATIONS ACTIVE` pill, alerts, and `useAuth()` profile menu.
+- `src/components/admin/adminNav.js` — Shared `ADMIN_NAV` routes, icons, and search keywords for `/admin/*`.
 - `src/components/common/ProtectedRoute.jsx` — RBAC route guard; props `allowedRoles`, `currentRole`; redirects to `/login` with `state.from`.
 - `src/context/AuthContext.jsx` — Session provider; exports `AuthProvider`; context value `user`, `token`, `role`, `isAuthenticated`, `remembered`, `login`, `register`, `logout`; storage keys `cinelux_token` and `cinelux_user`.
 - `src/context/useAuth.js` — Auth context and hook; exports `AuthContext`, `useAuth`; throws outside `AuthProvider`.
@@ -47,7 +50,7 @@
 - `src/index.css` — `@import "tailwindcss"` plus dark tokens (`#0B0E14`, `#111622`, `#F59E0B`) and Inter/JetBrains Mono font vars.
 - `src/App.css` — Unused Vite scaffold styles; not imported anywhere.
 - `eslint.config.js` — Flat ESLint config with React hooks and refresh plugins.
-- `AGENTS.md` — ⚠ Agent rules: tracker Sheet sync, Figma key `my4V8oncIa4rgg2yYUEXD8`, status human-only, Self-Update Rule.
+- `AGENTS.md` — ⚠ Agent rules: conditional Sheet/tracker status sync, Figma mirror (`docs/figma/README.md`) & key `my4V8oncIa4rgg2yYUEXD8`, Self-Update Rule.
 - `docs/TASK_TRACKER.md` — Task source mirror: `T-01`–`T-30`, `FIX-01`–`FIX-05`, `API-01`–`API-13`, owners, routes, Figma node IDs.
 - `docs/AGENT_CONTEXT_BRIEF.md` — One-line pointer to tracker, repo map, contracts, handoffs, lessons.
 - `docs/ai/contracts.md` — ⚠ Data shapes plus `cinemaService` signatures and mock toggle behavior.

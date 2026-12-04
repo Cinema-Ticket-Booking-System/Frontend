@@ -8,7 +8,7 @@
 | Code DeepSeek | `docs/ai/ui-spec.md`, `docs/ai/repo-map.md`, `docs/ai/contracts.md`, tracker row, spec-listed files    | `src/**`, `docs/ai/code-report.md` (overwrite), log 1 line |
 | Report Claude | `git diff --name-only`, `git diff -U0 -- <path>`, `code-report.md`, `report.md`, log tail, tracker row | `docs/ai/report.md` (overwrite), log 1 line                |
 
-Fixed files: `ui-spec.md` single spec · `code-report.md` single cycle · `report.md` single progress report · `handoff-log.md` append-only, 1 line per handoff, max 30. Tracker and Sheet are read-only; Status is human-only. Flow: Figma -> spec -> code -> report; 1 log line each.
+Fixed files: `ui-spec.md` single spec · `code-report.md` single cycle · `report.md` single progress report · `handoff-log.md` append-only, 1 line per handoff, max 30. When a task is processing or completed, update `Status` directly in Google Sheet + mirror `docs/TASK_TRACKER.md` if `gsheets` is accessible; otherwise update `docs/TASK_TRACKER.md` directly and note `Sheet sync pending`. Flow: Figma (or `docs/figma/`) -> spec -> code -> report; 1 log line each.
 
 ## Vision -> Code (`docs/ai/ui-spec.md`, overwrite, max 100 lines)
 
@@ -45,7 +45,7 @@ assets src/assets/auth/\*.svg | icons lucide-react
 ## Code -> Report (`docs/ai/code-report.md`, max 10 lines, 5 bullets)
 
 ```md
-TASK: T-06 | STATUS: In Review (suggested; tracker untouched)
+TASK: T-06 | STATUS: In Review (Sheet + tracker updated, or tracker updated; Sheet sync pending)
 
 - FILES: src/pages/customer/SeatSelectPage.jsx, src/App.jsx
 - DONE: SeatGrid booking mode, tier legend, sticky totals, hold CTA disabled at 0 seats
@@ -54,7 +54,7 @@ TASK: T-06 | STATUS: In Review (suggested; tracker untouched)
 - NEXT: FIX-02 checkout total parity
 ```
 
-Status: `Not Started` | `In Progress` | `In Review` | `Done`, suggested only.
+Status: `Not Started` | `In Progress` | `In Review` | `Done` (write to Sheet + `docs/TASK_TRACKER.md`, or `docs/TASK_TRACKER.md` directly when Sheet is inaccessible).
 
 ## Token Discipline
 

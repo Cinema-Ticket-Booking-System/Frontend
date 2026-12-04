@@ -3,8 +3,8 @@
 - **Google Sheet:** [CineLux React.js Frontend Task Tracker](https://docs.google.com/spreadsheets/d/1n_91on4gb-CKNwX8X_k8Yg1P_7hSlfo8hfW_f7Uqisk/edit)
 - **Spreadsheet ID:** `1n_91on4gb-CKNwX8X_k8Yg1P_7hSlfo8hfW_f7Uqisk`
 - **Figma File:** [Cinema-Page](https://www.figma.com/design/my4V8oncIa4rgg2yYUEXD8/Cinema-Page?node-id=0-1) (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
-- **Last Synced:** 2026-11-26
-- **Status Ownership:** Task statuses are **manual only** — AI agents must not edit status cells here or in the Google Sheet; they only report a suggested status.
+- **Last Synced:** 2026-12-04
+- **Status Ownership:** AI agents update task `Status` (`In Progress`, `In Review`, `Done`) directly in the Google Sheet when `gsheets` is accessible, then mirror into this file. If the AI agent cannot access the Google Sheet (e.g., `gsheets` disconnected or non-Google-Sheets AI agent), update `Status` directly in `docs/TASK_TRACKER.md` and note `Sheet sync pending`.
 - **Stack:** Vite • Tailwind CSS • React Router • Axios • TanStack Query • Lucide • `qrcode.react`
 
 ---
@@ -15,7 +15,7 @@
 | ---------------- | ----------- | ----------------------------- |
 | Total Tasks      | 30          | Master Tasks (`T-01`–`T-30`)  |
 | Completed        | 3           | `T-01`, `T-02`, `T-03`        |
-| In Progress      | 1           | `T-05` (In Review)            |
+| In Progress      | 2           | `T-04`, `T-05`, `T-12` (In Review) |
 | Overall Progress | 10.0%       | 3 / 30                        |
 | Total Screens    | 11          | 11 Mapped Routes              |
 | Roadmap Duration | 6 Weeks     | 6-Week Sprint Cycle           |
@@ -27,9 +27,9 @@
 | Teammate            | Role & Track Assignment     | Total Tasks | Completed | In Progress | Not Started | Completion % | Work Status     |
 | ------------------- | --------------------------- | ----------: | --------: | ----------: | ----------: | -----------: | --------------- |
 | Ra Vattra           | Core Setup & Customer Flow  |          11 |         3 |           1 |           7 |        27.3% | In Progress     |
-| Yanpich             | Admin Core Management       |           9 |         0 |           0 |           9 |         0.0% | Not Started     |
+| Yanpich             | Admin Core Management       |           9 |         0 |           1 |           8 |         0.0% | In Progress     |
 | Sam Visal           | Movie Discovery & Admin Ops |          10 |         0 |           0 |          10 |         0.0% | Not Started     |
-| **Total / Overall** | **All Frontend Tracks**     |      **30** |     **3** |       **1** |      **26** |    **10.0%** | **In Progress** |
+| **Total / Overall** | **All Frontend Tracks**     |      **30** |     **3** |       **2** |      **25** |    **10.0%** | **In Progress** |
 
 ---
 
@@ -61,7 +61,7 @@
 | T-09    | Ra Vattra | Core & Customer Booking | W5: API Integration | Week 5 | Global / Auth                        | Axios Client & Auth API Wiring        | Configure Axios JWT interceptors (401 refresh), TanStack Query provider, and live login/register endpoints                | High     | `integration/api-endpoints`  | Not Started | Mock-to-REST auth cutover                                                                                                                                          |
 | T-10    | Ra Vattra | Core & Customer Booking | W5: API Integration | Week 5 | `/showtimes/:id/seats` & `/checkout` | Seat Hold & Checkout API Wiring       | Connect `POST /showtimes/:id/hold` with server expiration sync, `POST /checkout`, and `GET /my-tickets`                   | High     | `integration/api-endpoints`  | Not Started | Real-time seat reservation & payment APIs                                                                                                                          |
 | T-11    | Ra Vattra | Core & Customer Booking | W6: QA & Deploy     | Week 6 | Global                               | Concurrency Testing & Prod Build      | Prevent seat-lock race conditions, tune React Query caching, optimize Vite chunks, and deploy production build            | High     | `main`                       | Not Started | Production release & performance sign-off                                                                                                                          |
-| T-12    | Yanpich   | Admin Core Management   | W1: Foundation      | Week 1 | `/admin/*`                           | AdminLayout Shell                     | Persistent collapsible sidebar (CineLux Operations Core nav + status badge) and topbar (search, live pill, profile)       | High     | `feat/admin-management`      | Not Started | Shell container for operations dashboard                                                                                                                           |
+| T-12    | Yanpich   | Admin Core Management   | W1: Foundation      | Week 1 | `/admin/*`                           | AdminLayout Shell                     | Persistent collapsible sidebar (CineLux Operations Core nav + status badge) and topbar (search, live pill, profile)       | High     | `feat/admin-management`      | In Review   | Collapsible `AdminSidebar`, `AdminTopbar` (search/live pill/profile), `AdminLayout` (`Sheet sync pending`; `npm install` needed for `axios` build)             |
 | T-13    | Yanpich   | Admin Core Management   | W1: Foundation      | Week 1 | Shared                               | Shared Admin UI Primitives            | Build `KpiCard`, `StatusBadge`, `SearchFilterBar`, and `SplitInspectorLayout` (main left + ~360px right inspector)        | High     | `feat/admin-management`      | Not Started | Design system atoms for admin suite                                                                                                                                |
 | T-14    | Yanpich   | Admin Core Management   | W2: Mock UI         | Week 2 | `/admin/dashboard`                   | Sales & Occupancy Dashboard           | 3 KPI cards (fix overflowing blue bar), turnover alert + turnstile flow chart, status/hall filters, occupancy table       | High     | `feat/admin-management`      | Not Started | Addresses FIX-03 KPI bar overflow                                                                                                                                  |
 | T-15    | Yanpich   | Admin Core Management   | W3: Mock UI         | Week 3 | `/admin/movies`                      | Movie Catalog Management              | 4 KPI cards, search/filters, grid/table toggle, movie CRUD modals, 3 bottom telemetry widgets (DCP, Genre, Terms)         | High     | `feat/admin-management`      | Not Started | Admin movie management & storage telemetry                                                                                                                         |
