@@ -8,6 +8,8 @@ import ProtectedRoute from "./components/common/ProtectedRoute";
 import Placeholder from "./pages/Placeholder";
 import LoginPage from "./pages/auth/LoginPage";
 import SeatGridPreview from "./pages/customer/SeatGridPreview";
+import MovieCardPreview from "./pages/customer/MovieCardPreview";
+import MovieCatalogPage from "./pages/customer/MovieCatalogPage";
 import SeatSelectionPage from "./pages/customer/SeatSelectionPage";
 import CheckoutPage from "./pages/customer/CheckoutPage";
 import MyTicketsPage from "./pages/customer/MyTicketsPage";
@@ -29,31 +31,17 @@ export default function App() {
           <Route element={<CustomerLayout />}>
             <Route
               path="/"
-              element={
-                <Placeholder
-                  title="Movie Catalog Discovery"
-                  owner="Sam Visal"
-                />
-              }
+              element={<MovieCatalogPage />}
             />
             <Route
               path="now-showing"
-              element={
-                <Placeholder
-                  title="Movie Catalog Discovery"
-                  owner="Sam Visal"
-                />
-              }
+              element={<MovieCatalogPage lockTab="NOW_SHOWING" />}
             />
             <Route
               path="coming-soon"
-              element={
-                <Placeholder
-                  title="Movie Catalog Discovery"
-                  owner="Sam Visal"
-                />
-              }
+              element={<MovieCatalogPage lockTab="COMING_SOON" />}
             />
+            <Route path="/movies" element={<MovieCatalogPage />} />
             <Route
               path="/movies/:id"
               element={
@@ -68,6 +56,7 @@ export default function App() {
               element={<SeatSelectionPage />}
             />
             <Route path="/dev/seat-grid" element={<SeatGridPreview />} />
+            <Route path="/dev/movie-cards" element={<MovieCardPreview />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/my-tickets" element={<MyTicketsPage />} />
           </Route>
