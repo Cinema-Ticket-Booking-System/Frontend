@@ -9,9 +9,11 @@
     "date": "2026-10-24",
     "source": "POS-WEB-01",
     "status": "CHECKED_IN",
+    "accountId": "usr_customer_01",
+    "accountEmail": "alex.rivera@cinelux.com",
     "customer": {
-      "name": "Samantha Laurent",
-      "email": "s.laurent@cinevault.io",
+      "name": "Alex Rivera",
+      "email": "alex.rivera@cinelux.com",
       "phone": "+1 (555) 234-8901"
     },
     "movieTitle": "Dune: Part Two",
@@ -47,10 +49,12 @@
     "date": "2026-10-24",
     "source": "POS-WEB-01",
     "status": "CONFIRMED",
+    "accountId": "usr_customer_01",
+    "accountEmail": "alex.rivera@cinelux.com",
     "customer": {
-      "name": "Marcus Chen",
-      "email": "m.chen@cinelux.io",
-      "phone": "+1 (555) 412-9930"
+      "name": "Alex Rivera",
+      "email": "alex.rivera@cinelux.com",
+      "phone": "+1 (555) 234-8901"
     },
     "movieTitle": "Dune: Part Two",
     "format": "IMAX Atmos",
@@ -85,10 +89,12 @@
     "date": "2026-10-24",
     "source": "POS-WEB-01",
     "status": "CHECKED_IN",
+    "accountId": "usr_customer_02",
+    "accountEmail": "ra.vattra@cinelux.com",
     "customer": {
-      "name": "Elena Rostova",
-      "email": "e.rostova@cinelux.io",
-      "phone": "+1 (555) 780-1142"
+      "name": "Ra Vattra",
+      "email": "ra.vattra@cinelux.com",
+      "phone": "+1 (555) 234-8901"
     },
     "movieTitle": "Oppenheimer",
     "format": "70mm",
@@ -123,10 +129,12 @@
     "date": "2026-10-24",
     "source": "APP-IOS-99",
     "status": "CONFIRMED",
+    "accountId": "usr_customer_01",
+    "accountEmail": "alex.rivera@cinelux.com",
     "customer": {
-      "name": "Marcus Reid",
-      "email": "m.reid88@outlook.com",
-      "phone": "+1 (555) 301-4419"
+      "name": "Alex Rivera",
+      "email": "alex.rivera@cinelux.com",
+      "phone": "+1 (555) 234-8901"
     },
     "movieTitle": "Dune: Part Two",
     "format": "VIP",
@@ -239,10 +247,12 @@
     "date": "2026-10-24",
     "source": "REVOKED",
     "status": "REFUNDED",
+    "accountId": "usr_customer_01",
+    "accountEmail": "alex.rivera@cinelux.com",
     "customer": {
-      "name": "David Kim",
-      "email": "dkim_design@gmail.com",
-      "phone": "+1 (555) 892-4012"
+      "name": "Alex Rivera",
+      "email": "alex.rivera@cinelux.com",
+      "phone": "+1 (555) 234-8901"
     },
     "movieTitle": "Dune: Part Two",
     "format": "Standard 2D",
@@ -277,10 +287,12 @@
     "date": "2026-10-24",
     "source": "KIOSK-03",
     "status": "CHECKED_IN",
+    "accountId": "usr_customer_02",
+    "accountEmail": "ra.vattra@cinelux.com",
     "customer": {
-      "name": "Chloe Mercer",
-      "email": "c.mercer@nexusfilm.org",
-      "phone": "+1 (555) 703-8821"
+      "name": "Ra Vattra",
+      "email": "ra.vattra@cinelux.com",
+      "phone": "+1 (555) 234-8901"
     },
     "movieTitle": "Dune: Part Two",
     "format": "VIP",
@@ -310,15 +322,17 @@
     "holdCode": "#HLD-84914",
     "ticketCode": "TCK-88413-IMX",
     "showtimeId": "sess_201",
-    "movieId": "mov_interstellar",
+    "movieId": "mov_avengers_doomsday",
     "hallId": "hall_01",
     "date": "2026-10-25",
     "source": "POS-WEB-01",
     "status": "CONFIRMED",
+    "accountId": "usr_customer_02",
+    "accountEmail": "ra.vattra@cinelux.com",
     "customer": {
-      "name": "Noah Sterling",
-      "email": "n.sterling@orbitmail.io",
-      "phone": "+1 (555) 941-2207"
+      "name": "Ra Vattra",
+      "email": "ra.vattra@cinelux.com",
+      "phone": "+1 (555) 234-8901"
     },
     "movieTitle": "Interstellar",
     "format": "IMAX Dual Laser",

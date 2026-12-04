@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -281,6 +281,8 @@ export default function CheckoutPage() {
         hall: holdData.hallName,
         showtime: holdData.showtimeLabel,
         seats: holdData.seatIds,
+        accountId: user?.id || null,
+        accountEmail: user?.email || null,
         customer: {
           name: fullName.trim(),
           email: email.trim(),
@@ -319,6 +321,11 @@ export default function CheckoutPage() {
       setSubmitting(false);
     }
   };
+
+  // Checkout is tied to a signed-in account so the order lands in that account's tickets
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
 
   // Empty state if user navigates directly to /checkout without an active hold
   if (!holdData) {

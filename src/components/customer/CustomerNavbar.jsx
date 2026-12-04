@@ -85,7 +85,7 @@ export default function CustomerNavbar() {
     if (!userId) return undefined;
     let active = true;
     cinemaService
-      .getBookings()
+      .getBookings({ accountId: userId, accountEmail: user?.email })
       .then((list) => {
         if (!active) return;
         const count = (Array.isArray(list) ? list : []).reduce((sum, booking) => {
@@ -101,7 +101,7 @@ export default function CustomerNavbar() {
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [userId, user?.email]);
 
   const ticketCount =
     userId && ticketSnapshot.userId === userId ? ticketSnapshot.count : 0;

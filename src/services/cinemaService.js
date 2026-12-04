@@ -13,12 +13,74 @@ const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== "false";
 const delay = (result, ms = 150) =>
   new Promise((resolve) => setTimeout(() => resolve(result), ms));
 
-// In-memory store for users created via mock registration during the session
-const registeredMockUsers = [];
+// Registered accounts survive reloads/logout so returning customers keep access
+const REGISTERED_USERS_STORAGE_KEY = "cinelux_registered_users";
+
+function readRegisteredUsers() {
+  try {
+    const raw = window.localStorage.getItem(REGISTERED_USERS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((user) => user?.email) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistRegisteredUsers() {
+  try {
+    window.localStorage.setItem(
+      REGISTERED_USERS_STORAGE_KEY,
+      JSON.stringify(registeredMockUsers),
+    );
+  } catch {
+    // Ignore storage access errors (private mode / quota)
+  }
+}
+
+const registeredMockUsers = readRegisteredUsers();
+
+const USER_ORDERS_STORAGE_KEY = "cinelux_user_orders";
+
+function readPersistedUserOrders() {
+  try {
+    const raw = window.localStorage.getItem(USER_ORDERS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((order) => order?.orderId)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistUserOrders() {
+  try {
+    window.localStorage.setItem(
+      USER_ORDERS_STORAGE_KEY,
+      JSON.stringify(sessionOrders.filter((order) => order.accountId)),
+    );
+  } catch {
+    // Ignore storage access errors (private mode / quota)
+  }
+}
+
+function rememberOrderUpdate(updated) {
+  const sessionIdx = sessionOrders.findIndex(
+    (order) => order.orderId === updated.orderId,
+  );
+  if (sessionIdx !== -1) sessionOrders[sessionIdx] = updated;
+  persistUserOrders();
+  return updated;
+}
 
 // In-memory normalized seat inventory & bookings synced from JSON contracts
 const runtimeBookings = bookingsData.map((b) => ({ ...b }));
-const sessionOrders = [];
+const sessionOrders = readPersistedUserOrders().map((order) => ({ ...order }));
+for (const stored of sessionOrders) {
+  if (!runtimeBookings.some((b) => b.orderId === stored.orderId)) {
+    runtimeBookings.push(stored);
+  }
+}
 const runtimeSeatInventory = (() => {
   const store = {};
   for (const [showtimeId, entry] of Object.entries(seatInventoryData)) {
@@ -302,6 +364,7 @@ export const cinemaService = {
         token: `mock-jwt-customer-${Date.now()}`,
       };
       registeredMockUsers.push(newUser);
+      persistRegisteredUsers();
       return delay({ user: sanitizeUser(newUser), token: newUser.token });
     }
     const { data } = await apiClient.post("/auth/register", payload);
@@ -573,6 +636,23 @@ export const cinemaService = {
   async getBookings(params = {}) {
     if (USE_MOCK_API) {
       let list = runtimeBookings.map((b) => ({ ...b }));
+      const accountId = params.accountId
+        ? String(params.accountId).trim()
+        : "";
+      const accountEmail = params.accountEmail
+        ? String(params.accountEmail).trim().toLowerCase()
+        : "";
+      if (accountId || accountEmail) {
+        list = list.filter((b) => {
+          if (accountId && String(b.accountId || "") === accountId) {
+            return true;
+          }
+          const ownerEmail = String(b.accountEmail || b.customer?.email || "")
+            .trim()
+            .toLowerCase();
+          return Boolean(accountEmail) && ownerEmail === accountEmail;
+        });
+      }
       if (params.status && params.status !== "ALL") {
         const targetStatus = String(params.status).toUpperCase();
         list = list.filter(
@@ -658,9 +738,12 @@ export const cinemaService = {
           turnstile: "Pending",
         },
         ...payload,
+        accountId: payload.accountId || null,
+        accountEmail: payload.accountEmail || null,
       };
       runtimeBookings.unshift(newOrder);
       sessionOrders.push(newOrder);
+      persistUserOrders();
 
       if (inv && Array.isArray(newOrder.seats)) {
         for (const seatId of newOrder.seats) {
@@ -705,6 +788,7 @@ export const cinemaService = {
         }
       }
 
+      rememberOrderUpdate(updated);
       return delay({ ...updated });
     }
     const { data } = await apiClient.post(
@@ -744,6 +828,7 @@ export const cinemaService = {
         inv.heldSeats = inv.heldSeats.filter((id) => !seatSet.has(id));
       }
 
+      rememberOrderUpdate(updated);
       return delay({ ...updated });
     }
     const { data } = await apiClient.post(
@@ -783,6 +868,7 @@ export const cinemaService = {
         inv.heldSeats = inv.heldSeats.filter((id) => !seatSet.has(id));
       }
 
+      rememberOrderUpdate(updated);
       return delay({ ...updated });
     }
     const { data } = await apiClient.post(

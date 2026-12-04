@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
   AlertTriangle,
@@ -462,7 +462,7 @@ function BoardingPassCard({
 export default function MyTicketsPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
 
   const initialNewBooking = location.state?.newBooking || null;
   const initialSeatDetails = Array.isArray(location.state?.seatDetails)
@@ -486,7 +486,6 @@ export default function MyTicketsPage() {
   const [cancelingOrderId, setCancelingOrderId] = useState(null);
   const [receiptBooking, setReceiptBooking] = useState(null);
   const [printBooking, setPrintBooking] = useState(null);
-  const [showAllDemoOrders, setShowAllDemoOrders] = useState(true);
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg);
@@ -506,13 +505,18 @@ export default function MyTicketsPage() {
     return () => clearInterval(id);
   }, []);
 
-  // Load bookings & movies via cinemaService
+  // Load the signed-in account's bookings & movies via cinemaService
   useEffect(() => {
+    if (!isAuthenticated) return undefined;
+
     let cancelled = false;
     async function loadPortalData() {
       try {
         const [bookingList, movieList] = await Promise.all([
-          cinemaService.getBookings(),
+          cinemaService.getBookings({
+            accountId: user?.id,
+            accountEmail: user?.email,
+          }),
           cinemaService.getMovies(),
         ]);
         if (cancelled) return;
@@ -540,7 +544,7 @@ export default function MyTicketsPage() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, initialNewBooking]);
+  }, [reloadKey, initialNewBooking, isAuthenticated, user?.id, user?.email]);
 
   const handleRetry = () => {
     setLoading(true);
@@ -548,28 +552,26 @@ export default function MyTicketsPage() {
     setReloadKey((k) => k + 1);
   };
 
-  // Optional scope filtering if logged-in customer has personal orders
+  // Tickets belong to the signed-in account (accountId, or owner email fallback)
+  const userAccountId = user?.id ? String(user.id) : "";
   const userEmail = String(user?.email || "").trim().toLowerCase();
-  const userOwnedOrders = useMemo(() => {
-    if (!userEmail) return [];
-    return bookings.filter(
-      (b) => String(b.customer?.email || "").trim().toLowerCase() === userEmail,
-    );
-  }, [bookings, userEmail]);
-
-  const scopedBookings = useMemo(() => {
-    if (!showAllDemoOrders && userOwnedOrders.length > 0) {
-      return userOwnedOrders;
-    }
-    if (userOwnedOrders.length > 0) {
-      const ownedIds = new Set(userOwnedOrders.map((b) => b.orderId));
-      return [
-        ...userOwnedOrders,
-        ...bookings.filter((b) => !ownedIds.has(b.orderId)),
-      ];
-    }
-    return bookings;
-  }, [bookings, userOwnedOrders, showAllDemoOrders]);
+  const scopedBookings = useMemo(
+    () =>
+      bookings.filter((b) => {
+        if (
+          userAccountId &&
+          b.accountId &&
+          String(b.accountId) === userAccountId
+        ) {
+          return true;
+        }
+        const ownerEmail = String(b.accountEmail || b.customer?.email || "")
+          .trim()
+          .toLowerCase();
+        return Boolean(userEmail) && ownerEmail === userEmail;
+      }),
+    [bookings, userAccountId, userEmail],
+  );
 
   const upcomingBookings = useMemo(
     () =>
@@ -677,6 +679,11 @@ export default function MyTicketsPage() {
       setCancelingOrderId(null);
     }
   };
+
+  // Tickets are private to the signed-in account — no access after logout
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
 
   return (
     <div className="min-h-screen bg-[#0B0E14] relative overflow-hidden pb-16">
@@ -831,18 +838,6 @@ export default function MyTicketsPage() {
                   </span>
                 </button>
               </div>
-
-              {userOwnedOrders.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllDemoOrders((v) => !v)}
-                  className="rounded-lg border border-[#232A38] bg-[#151A23] px-3 py-2 text-[11px] font-medium text-[#94A3B8] hover:text-slate-200 hover:border-amber-500/30 transition"
-                >
-                  {showAllDemoOrders
-                    ? `Showing All (${bookings.length})`
-                    : `My Account Only (${userOwnedOrders.length})`}
-                </button>
-              )}
             </div>
 
             <div className="inline-flex items-center gap-2 rounded-full border border-[#232A38] bg-[#111622] px-3 py-1.5 text-[11px] font-mono text-[#94A3B8] w-fit">

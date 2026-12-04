@@ -9,6 +9,16 @@
     "avatarUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150",
     "cinePassBalance": 50.0,
     "token": "mock-jwt-customer-token-xyz123"
+  },{
+    "id": "usr_customer_02",
+    "name": "Ra Vattra",
+    "email": "ra.vattra@cinelux.com",
+    "password": "password123",
+    "role": "customer",
+    "phone": "+1 (555) 234-8901",
+    "avatarUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150",
+    "cinePassBalance": 50.0,
+    "token": "mock-jwt-customer-token-xyz123"
   },
   {
     "id": "usr_scanner_01",
