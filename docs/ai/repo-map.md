@@ -19,6 +19,11 @@
 - `src/components/admin/AdminSidebar.jsx` — Collapsible `OPERATIONS CORE` sidebar + mobile drawer + `CineLink v3.4 SECURE` badge; props `collapsed`, `mobileOpen`, `onCloseMobile`.
 - `src/components/admin/AdminTopbar.jsx` — Sticky admin header with sidebar toggle, breadcrumb, quick search, `LIVE OPERATIONS ACTIVE` pill, alerts, and `useAuth()` profile menu.
 - `src/components/admin/adminNav.js` — Shared `ADMIN_NAV` routes, icons, and search keywords for `/admin/*`.
+- `src/components/admin/KpiCard.jsx` — Shared metric KPI card with `whitespace-nowrap` tabular value, delta pill, bounded progress bar (`FIX-03`), and loading skeleton.
+- `src/components/admin/StatusBadge.jsx` — Auto-mapped high-contrast status pill (`confirmed`, `held`, `checked_in`, `refunded`, `now_showing`, `sold_out`, etc.) with optional dot/pulse/icon.
+- `src/components/admin/SearchFilterBar.jsx` — Unified search input with clear button, quick filter pills with counts, optional select dropdowns, and right action slot.
+- `src/components/admin/SplitInspectorLayout.jsx` — Responsive two-column layout with fluid main left workspace and sticky `~360px` right inspector aside.
+- `src/components/admin/index.js` — Barrel re-exports for admin shell and UI primitives.
 - `src/components/common/ProtectedRoute.jsx` — RBAC route guard; props `allowedRoles`, `currentRole`; redirects to `/login` with `state.from`.
 - `src/context/AuthContext.jsx` — Session provider; exports `AuthProvider`; context value `user`, `token`, `role`, `isAuthenticated`, `remembered`, `login`, `register`, `logout`; storage keys `cinelux_token` and `cinelux_user`.
 - `src/context/useAuth.js` — Auth context and hook; exports `AuthContext`, `useAuth`; throws outside `AuthProvider`.
