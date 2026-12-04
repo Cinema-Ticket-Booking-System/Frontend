@@ -1,0 +1,221 @@
+# Movie Details & Showtimes Matrix
+
+- **Figma Frame:** `Movie Details & Showtimes Matrix`
+- **Node ID:** `1:5255` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x2091`
+- **Route(s):** `/movies/:id`
+- **Task(s):** `T-23`, `T-28`
+
+## Palette & Typography
+
+- **Top Colors:** `#94a3b8` (57x), `#f8fafc` (28x), `#ffc174` (21x), `#151a23` (20x), `#1e2436` (14x), `#d8c3ad` (11x), `#e1e2eb` (11x), `#56e5a9` (11x), `rgba(0,0,0,0.1)` (10x), `#a08e7a` (9x), `#232a38` (7x), `rgba(255,255,255,0)` (6x)
+- **Fonts:** `JetBrains_Mono:Medium`, `Inter:Regular`, `Plus_Jakarta_Sans:SemiBold`, `JetBrains_Mono:Bold`, `JetBrains_Mono:Regular`, `Plus_Jakarta_Sans:Bold`, `Inter:Medium`, `Plus_Jakarta_Sans:ExtraBold`
+- **Text Sizes:** `11px`, `16px`, `12px`, `14px`, `13px`, `10px`, `20px`, `28px`, `40px`
+- **Border Radii:** `12px`, `9999px`, `8px`, `4px`, `inherit`
+- **Shadows:** `0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)`, `0px_25px_50px_-12px_rgba(0,0,0,0.25)`, `0px_20px_25px_-5px_rgba(11,14,20,0.6),0px_8px_10px_-6px_rgba(11,14,20,0.6)`, `0px_10px_15px_-3px_rgba(255,193,116,0.2),0px_4px_6px_-4px_rgba(255,193,116,0.2)`
+
+## Named Figma Sections & Components
+
+- Main (`1:5256`)
+- Subtle Ambient Glow Backdrop behind Hero (`1:5257`)
+- Nav - 1. Breadcrumb (`1:5260`)
+- 2. Split Hero Banner Card (`1:5274`)
+- Subtle corner light reflection (`1:5275`)
+- Poster Column (Left: 4 Cols) (`1:5277`)
+- Button - Watch Dune: Part Two Official Trailer (`1:5281`)
+- Live ribbon badge inside poster (`1:5285`)
+- Metadata & Details Column (Right: 8 Cols) (`1:5296`)
+- Category Pills & Technical Chips (`1:5297`)
+- Title & Rating Line (`1:5308`)
+- User Rating Block (`1:5310`)
+- Paragraph (`1:5314`)
+- Genre Pills (`1:5319`)
+- Evocative Synopsis:margin (`1:5328`)
+- Evocative Synopsis (`1:5329`)
+- Director & Cast Credits Grid:margin (`1:5331`)
+- Director & Cast Credits Grid (`1:5332`)
+- Quick Specs Ribbon (`1:5343`)
+- 3. Section Header: Date Strip & Experience Filter:margin (`1:5354`)
+- 3. Section Header: Date Strip & Experience Filter (`1:5355`)
+- Availability Legend (`1:5365`)
+- Horizontal 7-Day Date Selector Strip:margin (`1:5378`)
+- Horizontal 7-Day Date Selector Strip (`1:5379`)
+- Button - Day 1: Active Today (`1:5381`)
+- Button - Day 2 (`1:5391`)
+- Button - Day 3 (`1:5400`)
+- Button - Day 4 (`1:5409`)
+- Button - Day 5 (`1:5418`)
+- Button - Day 6 (`1:5427`)
+- Button - Day 7 (`1:5436`)
+- Format & Technology Filter Pills (`1:5445`)
+- 4. Grouped Auditorium Schedule Matrix Cards:margin (`1:5461`)
+- 4. Grouped Auditorium Schedule Matrix Cards (`1:5462`)
+- CARD 1: Hall 1 — IMAX Laser & Dolby Atmos (`1:5463`)
+- Showtime Slots Grid (`1:5478`)
+- Button - Slot 1 (`1:5479`)
+- Button - Slot 2 (`1:5492`)
+- Button - Slot 3 (Prime Time - Filling Fast) (`1:5505`)
+- Button - Slot 4 (`1:5519`)
+- CARD 2: Hall 2 — VIP Lux Recliner Lounge (`1:5532`)
+- Showtime Slots Grid (`1:5547`)
+- Button - Slot 1 (`1:5548`)
+- Button - Slot 2 (Filling Fast) (`1:5561`)
+- Slot 3 (Sold Out State) (`1:5575`)
+- CARD 3: Hall 3 — Standard Digital 2D (`1:5588`)
+- Showtime Slots Grid (`1:5603`)
+- Button - Slot 1 (`1:5604`)
+- Button - Slot 2 (`1:5617`)
+- Button - Slot 3 (`1:5630`)
+- Button - Slot 4 (`1:5643`)
+- Quick FAQs / Cinema Policy Accordion Snippet (`1:5656`)
+- Footer (`1:5681`)
+- HorizontalBorder (`1:5683`)
+- CineLux Brand Logo (`1:5685`)
+- Background+Border (`1:5689`)
+- 5. Interactive Floating Selection Drawer / Summary Sticky Bar (`1:5707`)
+- Selection Details (`1:5710`)
+- Paragraph (`1:5720`)
+- Action & Price Button (`1:5723`)
+- Header (`1:5735`)
+- CineLux Brand Logo (`1:5739`)
+- Nav (`1:5742`)
+- Input (`1:5749`)
+- Profile (`1:5763`)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `Back to Movies`
+- `/`
+- `All Movies`
+- `Dune: Part Two`
+- `NOW SCREENING`
+- `Official IMAX Release`
+- `WB / Legendary`
+- `PG-13`
+- `166 MIN`
+- `2024`
+- `Dolby Atmos • 4K Laser IMAX`
+- `8.9`
+- `/10`
+- `48k verified fans`
+- `Action`
+- `Sci-Fi`
+- `Adventure`
+- `Drama`
+- `Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who`
+- `destroyed his family. Facing a choice between the love of his life and the fate of the known universe,`
+- `he endeavors to prevent a terrible future only he can foresee.`
+- `DIRECTOR`
+- `Denis Villeneuve`
+- `STARRING`
+- `Timothée Chalamet, Zendaya, Rebecca Ferguson, Javier Bardem`
+- `Contains sci-fi violence, intense action, brief language`
+- `English, Arabic, Chakobsa (English Subtitles)`
+- `Select Date & Showtime`
+- `Times adjust in real-time. Pick an auditorium experience to lock your reserved seats.`
+- `Available (>20)`
+- `Filling Fast (<10)`
+- `Sold Out`
+- `TODAY`
+- `Oct 24`
+- `12 Shows`
+- `FRI`
+- `Oct 25`
+- `14 Shows`
+- `SAT`
+- `Oct 26`
+- `16 Shows`
+- `SUN`
+- `Oct 27`
+- `15 Shows`
+- `MON`
+- `Oct 28`
+- `10 Shows`
+- `TUE`
+- `Oct 29`
+- `WED`
+- `Oct 30`
+- `9 Shows`
+- `All Formats`
+- `IMAX 2D`
+- `VIP Lounge`
+- `Standard Digital`
+- `Audio Feed:`
+- `Dolby Atmos 64-Channel Enabled`
+- `PREMIUM FLAGSHIP`
+- `Hall 1 — IMAX Laser & Dolby Atmos`
+- `Grand Auditorium • 4K Dual Laser Projection • 180 Luxury Rocker Seats • Immersive Curved Screen`
+- `Aspect Ratio: 1.43:1 Native IMAX`
+- `13:30`
+- `$14.50`
+- `68 seats available`
+- `Matinee Pricing`
+- `16:45`
+- `42 seats available`
+- `Standard Afternoon`
+- `19:30`
+- `$16.00`
+- `8 seats left`
+- `Prime Time • Peak`
+- `22:15`
+- `84 seats available`
+- `Late Night Screening`
+- `FIRST CLASS VIP`
+- `Hall 2 — VIP Lux Recliner Lounge`
+- `Heated Electric Leather Recliners • Seat-side Food & Beverage Delivery • Intimate 48-Seat Auditorium`
+- `Full Cocktail & Dining Service`
+- `14:15`
+- `$22.00`
+- `16 recliners left`
+- `Early Afternoon VIP`
+- `17:45`
+- `$24.00`
+- `Only 4 recliners left`
+- `Twilight Prime`
+- `20:30`
+- `Evening Gala • 0 seats`
+- `MAIN AUDITORIUM`
+- `Hall 3 — Standard Digital 2D`
+- `Christie Digital 4K Laser • 7.1 Surround Sound • 120 Classic Stadium Seats`
+- `Accessibility Assisted Listening Available`
+- `12:00`
+- `$9.50`
+- `92 seats available`
+- `Early Bird Deal`
+- `15:15`
+- `$10.50`
+- `54 seats available`
+- `Regular Daytime`
+- `18:30`
+- `$11.50`
+- `30 seats available`
+- `Evening Screening`
+- `21:30`
+- `78 seats available`
+- `Night Session`
+- `10-Minute Hold Window`
+- `Selected seats remain reserved under your session ticket`
+- `lock for 10 minutes without double-booking.`
+- `Fast-Track Entry`
+- `Instant digital ticket barcode sent via SMS & Apple/Google`
+- `Wallet for contactless scanning at gate.`
+- `Zero-Fee Cancellation`
+- `Full refund or reschedule credits are available up to 45`
+- `minutes prior to listed showtime start.`
+- `Cine Lux`
+- `CINEMA EXPERIENCE`
+- `Now Showing`
+- `Coming Soon`
+- `My Tickets`
+- `VIP Auds & Tech`
+- `Support`
+- `© 2025 CineLux Entertainment Group. All rights reserved.`
+- `University MVP Project • CS Capstone Initiative`
+- `SELECTED SCREENING`
+- `PREMIUM`
+- `Hall 1 (IMAX Laser) • Today, Oct 24 at`
+- `From`
+- `Select Seats`
+- `Search movies by title, genre...`
+- `2`
+- `Alex Rivera`

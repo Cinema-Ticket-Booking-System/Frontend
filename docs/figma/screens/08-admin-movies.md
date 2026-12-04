@@ -1,0 +1,308 @@
+# Admin — Movie Management
+
+- **Figma Frame:** `Admin — Movie Management`
+- **Node ID:** `1:486` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x1539`
+- **Route(s):** `/admin/movies`
+- **Task(s):** `T-15`, `T-18`
+
+## Palette & Typography
+
+- **Top Colors:** `#94a3b8` (85x), `#f8fafc` (55x), `#1e2436` (32x), `#56e5a9` (19x), `#151a23` (16x), `#ffc174` (16x), `#0b0e14` (13x), `rgba(0,0,0,0.1)` (12x), `#f59e0b` (10x), `#30c88f` (9x), `rgba(11,14,20,0.8)` (5x), `rgba(35,42,56,0)` (5x)
+- **Fonts:** `JetBrains_Mono:Medium`, `JetBrains_Mono:Bold`, `Inter:Regular`, `Plus_Jakarta_Sans:Bold`, `Plus_Jakarta_Sans:ExtraBold`, `Inter:Semi_Bold`, `Inter:Medium`, `Plus_Jakarta_Sans:SemiBold`
+- **Text Sizes:** `11px`, `16px`, `12px`, `13px`, `9px`, `14px`, `28px`, `10px`
+- **Border Radii:** `4px`, `9999px`, `8px`, `12px`
+- **Shadows:** `0px_4px_6px_-1px_rgba(0,0,0,0.1),0px_2px_4px_-2px_rgba(0,0,0,0.1)`, `0px_0px_20px_-5px_rgba(245,158,11,0.25)`, `0px_1px_2px_0px_rgba(0,0,0,0.05)`, `0px_1px_4px_rgba(0,0,0,0.04)`
+
+## Named Figma Sections & Components
+
+- Metric Ribbon & High-Velocity Insights:margin (`1:511`)
+- Metric Ribbon & High-Velocity Insights (`1:512`)
+- Active Showing KPI (`1:513`)
+- Paragraph (`1:520`)
+- Presales & Pre-release KPI (`1:526`)
+- Paragraph (`1:533`)
+- Average Hall Occupancy (`1:539`)
+- Paragraph (`1:547`)
+- Archived Titles (`1:553`)
+- Paragraph (`1:561`)
+- Primary Movie Management Data Matrix (`1:599`)
+- Table (`1:601`)
+- Header → Row (`1:602`)
+- Cell (`1:603`)
+- Cell (`1:605`)
+- Cell (`1:607`)
+- Cell (`1:609`)
+- Cell (`1:611`)
+- Cell (`1:613`)
+- Body (`1:615`)
+- Row - Item 1: Dune Part Two (`1:616`)
+- Data (`1:617`)
+- Data (`1:648`)
+- Data (`1:651`)
+- Data (`1:663`)
+- Data (`1:669`)
+- Data (`1:675`)
+- Row - Item 2: Oppenheimer (`1:682`)
+- Data (`1:683`)
+- Data (`1:712`)
+- Data (`1:715`)
+- Data (`1:727`)
+- Data (`1:733`)
+- Data (`1:739`)
+- Row - Item 3: Spider-Man: Across the Spider-Verse (`1:746`)
+- Data (`1:747`)
+- Data (`1:774`)
+- Data (`1:777`)
+- Data (`1:789`)
+- Data (`1:795`)
+- Data (`1:801`)
+- Row - Item 4: Interstellar (Special Re-release) (`1:808`)
+- Data (`1:809`)
+- Data (`1:840`)
+- Data (`1:843`)
+- Data (`1:855`)
+- Data (`1:861`)
+- Data (`1:867`)
+- Row - Item 5: Furiosa: A Mad Max Saga (`1:874`)
+- Data (`1:875`)
+- Data (`1:904`)
+- Data (`1:907`)
+- Data (`1:919`)
+- Data (`1:925`)
+- Data (`1:931`)
+- Row - Item 6: Deadpool & Wolverine (`1:938`)
+- Data (`1:939`)
+- Data (`1:968`)
+- Data (`1:971`)
+- Data (`1:979`)
+- Data (`1:985`)
+- Data (`1:991`)
+- Data Matrix Pagination & Fleet Metadata (`1:998`)
+- Operational Distribution Diagnostics & Audio/Visual Ingestion Summary:margin (`1:1015`)
+- Operational Distribution Diagnostics & Audio/Visual Ingestion Summary (`1:1016`)
+- DCP Ingestion & Hall Status Panel (`1:1017`)
+- Heading 3:margin (`1:1024`)
+- Inline Progress Indicator:margin (`1:1029`)
+- Inline Progress Indicator (`1:1030`)
+- Audience Demographic Mix (`1:1044`)
+- Heading 3:margin (`1:1051`)
+- Inline Visual Ratio Bar:margin (`1:1056`)
+- Inline Visual Ratio Bar (`1:1057`)
+- Quick Licensing & Studio Contracts (`1:1081`)
+- Heading 3:margin (`1:1088`)
+- Aside (`1:1142`)
+- Nav (`1:1156`)
+- Top Operational Banner & Direct Metric Callouts (1:489)
+- Quick Global Actions (1:499)
+- Search, Filter & Quick Pivot Bar (1:568)
+- ... (+5 nested items)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `NOW SHOWING`
+- `8`
+- `Active`
+- `PRESALES ACTIVE`
+- `4`
+- `$42.8k`
+- `AVG HALL UTILIZATION`
+- `78.4%`
+- `+4.2%`
+- `ARCHIVED CATALOG`
+- `2`
+- `Vaulted`
+- `TITLE & FEATURE METADATA`
+- `CLASSIFICATION`
+- `THEATRICAL`
+- `FOOTPRINT`
+- `GROSS`
+- `VELOCITY`
+- `DEPLOYMENT`
+- `STATUS`
+- `ACTIONS`
+- `IMAX`
+- `Dune: Part Two`
+- `166`
+- `min`
+- `•`
+- `Denis`
+- `Villeneuve`
+- `93%`
+- `RottenTomatoes`
+- `Sci-Fi`
+- `Adventure`
+- `Dolby Atmos`
+- `PG-13`
+- `3`
+- `Halls`
+- `(Hall 1, 3,`
+- `5)`
+- `18 screenings`
+- `/ week`
+- `$142,850`
+- `94.2% avg`
+- `occupancy`
+- `Now`
+- `Showing`
+- `Week 4 of`
+- `run`
+- `70MM`
+- `Oppenheimer`
+- `180`
+- `Christopher`
+- `Nolan`
+- `Biography`
+- `Drama`
+- `Historical`
+- `R`
+- `(Grand 1,`
+- `Hall 4)`
+- `12 screenings`
+- `$98,400`
+- `82.1% avg`
+- `Final 2`
+- `Weeks`
+- `Spider-Man: Across the Spider-Verse`
+- `140`
+- `Kemp Powers,`
+- `Joaquim Dos`
+- `Santos`
+- `96%`
+- `Animation`
+- `Action`
+- `Family`
+- `PG`
+- `2 Halls`
+- `(Hall 2, 6)`
+- `10 screenings`
+- `$61,220`
+- `71.0% avg`
+- `Matinee`
+- `Prime`
+- `10YR`
+- `ANNIV`
+- `Interstellar`
+- `Special Edition`
+- `169`
+- `Hans Zimmer`
+- `Score 7.1`
+- `IMAX Exclusive`
+- `1`
+- `Hall`
+- `(IMAX`
+- `Dome)`
+- `4 screenings /`
+- `week`
+- `$38,900`
+- `99.1% sold-`
+- `out rate`
+- `Special`
+- `Re-`
+- `release`
+- `7 Days`
+- `Remaining`
+- `PRE-SALE`
+- `Furiosa: A Mad Max Saga`
+- `148`
+- `George`
+- `Miller`
+- `Premiere: May`
+- `24`
+- `4DX Available`
+- `Allocating`
+- `(Est.`
+- `Halls)`
+- `Presale Window`
+- `Open`
+- `$28,420`
+- `Pre-orders`
+- `(1,480`
+- `seats)`
+- `Coming`
+- `Soon`
+- `Presales`
+- `TEASER`
+- `Deadpool & Wolverine`
+- `127 min`
+- `Shawn Levy`
+- `Premiere: Jul 26`
+- `Comedy`
+- `Marvel`
+- `Pending Lock`
+- `Showtimes unlock`
+- `June 15`
+- `—`
+- `Teaser`
+- `campaign`
+- `live`
+- `(Jul`
+- `26)`
+- `Media`
+- `Package`
+- `Loaded`
+- `Displaying 6 of 14 licensed theatrical assets`
+- `All DCP Keys Ingested & Validated`
+- `Previous`
+- `Next`
+- `STORAGE & DCP SERVER`
+- `Healthy`
+- `Doremi TMS Ingest Pipeline`
+- `SAN storage sync across 8 projection booths.`
+- `Local SAN 48TB`
+- `Array`
+- `34.2 TB used`
+- `(71%)`
+- `KDM Licensing keys active for all`
+- `scheduled screenings`
+- `AUDIENCE SEGMENT`
+- `Live Trend`
+- `Genre Distribution Ratio`
+- `Capacity reserved by category.`
+- `Sci-Fi 48%`
+- `Drama 28%`
+- `Anim 24%`
+- `Target Balance:`
+- `Optimized`
+- `+18% Peak Weekend`
+- `Yield`
+- `STUDIO SETTLEMENTS`
+- `Q2 2024`
+- `Distributor Terms`
+- `Direct settlement terms by distributor.`
+- `Warner Bros (Dune: P2)`
+- `58% Split / Wk 4`
+- `Universal`
+- `(Oppenheimer)`
+- `45% Split / Wk`
+- `12`
+- `Next Automated Remittance`
+- `In 3 Days`
+- `Cine Lux`
+- `OPERATIONS CORE`
+- `ADMIN NAVIGATION`
+- `Dashboard & Reports`
+- `Movies`
+- `Auditoriums & Seats`
+- `Showtimes`
+- `Bookings`
+- `Settings`
+- `A`
+- `Alex Vance`
+- `Senior Admin`
+- `LIVE`
+- `CATALOG CORE V2.4`
+- `Global Distribution Network`
+- `Movie Management`
+- `Bulk Import`
+- `Add New Movie`
+- `Search by title, director, or genre...`
+- `Now Showing (8)`
+- `Rating: All Ratings`
+- `Format: Any`
+- `Admin`
+- `/`
+- `Console`
+- `Quick search movies, halls, orders...`
+- `LIVE OPERATIONS ACTIVE`
+- `Super Administrator`

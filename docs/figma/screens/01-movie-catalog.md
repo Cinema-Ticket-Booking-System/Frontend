@@ -1,0 +1,132 @@
+# Movie Catalog / Discovery
+
+- **Figma Frame:** `Html -> Body (Movie Catalog / Discovery)`
+- **Node ID:** `1:5767` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x2092`
+- **Route(s):** `/`, `/movies`, `/now-showing`, `/coming-soon`
+- **Task(s):** `T-21`, `T-22`, `T-28`
+
+## Palette & Typography
+
+- **Top Colors:** `#94a3b8` (54x), `#f8fafc` (50x), `#1e2436` (43x), `#56e5a9` (24x), `#ffc174` (19x), `rgba(0,0,0,0.05)` (17x), `#151a23` (13x), `#f59e0b` (13x), `#472a00` (13x), `#0b0e14` (9x), `rgba(11,14,20,0.8)` (9x), `rgba(11,14,20,0.9)` (9x)
+- **Fonts:** `JetBrains_Mono:Medium`, `JetBrains_Mono:Bold`, `Plus_Jakarta_Sans:SemiBold`, `Inter:Regular`, `WenQuanYi_Zen_Hei:Medium`, `Plus_Jakarta_Sans:ExtraBold`, `Plus_Jakarta_Sans:Bold`
+- **Text Sizes:** `11px`, `13px`, `16px`, `12px`, `14px`, `20px`, `40px`, `28px`
+- **Border Radii:** `9999px`, `4px`, `8px`, `12px`, `inherit`
+- **Shadows:** `0px_1px_1px_rgba(0,0,0,0.05)`, `0px_1px_2px_0px_rgba(0,0,0,0.05)`, `0px_4px_6px_-1px_rgba(0,0,0,0.1),0px_2px_4px_-2px_rgba(0,0,0,0.1)`
+
+## Named Figma Sections & Components
+
+- Main (`1:5768`)
+- Footer (`1:6207`)
+- HorizontalBorder (`1:6209`)
+- CineLux Brand Logo (`1:6211`)
+- Background+Border (`1:6215`)
+- Header (`1:6233`)
+- CineLux Brand Logo (`1:6237`)
+- Nav (`1:6240`)
+- Input (`1:6247`)
+- Profile (`1:6261`)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `Today, Oct 24`
+- `Tomorrow, Oct 25`
+- `Sat, Oct 26`
+- `Sun, Oct 27`
+- `Mon, Oct 28`
+- `Tue, Oct 29`
+- `All Formats`
+- `IMAX 2D`
+- `Standard`
+- `All Ratings`
+- `PG-13`
+- `R`
+- `GENRE:`
+- `All Genres`
+- `Action`
+- `Sci-Fi`
+- `Drama`
+- `Animation`
+- `Thriller`
+- `IMAX PREMIERE HALL 1`
+- `4K LASER HDR • DOLBY ATMOS`
+- `Dune: Part Two`
+- `Paul Atreides unites with Chani and the Fremen while seeking revenge against the`
+- `conspirators who destroyed his family in a breathtaking visual spectacle.`
+- `Reserve Seats`
+- `Watch Trailer`
+- `★ 8.9`
+- `(48k verified fans)`
+- `NEXT SCREENING TODAY`
+- `19:30 • Hall 1`
+- `42 recliner seats left`
+- `Now Showing`
+- `8 Titles`
+- `Green dot denotes live seat availability`
+- `★`
+- `8.9`
+- `Sci-Fi • Adventure • 166m`
+- `IMAX 2D • Hall 1`
+- `TODAY'S TIMES`
+- `14:30`
+- `17:45`
+- `20:30`
+- `Book Tickets`
+- `9.0`
+- `Interstellar: 10th Anniv.`
+- `Sci-Fi • Drama • 169m`
+- `70mm IMAX • Hall 2`
+- `13:15`
+- `16:45`
+- `21:00`
+- `Oppenheimer`
+- `Biography • History • 180m`
+- `Standard 2D • Hall 3`
+- `15:00`
+- `18:30`
+- `21:45`
+- `8.5`
+- `Cyberpunk: Neon Horizon`
+- `Sci-Fi • Action • 134m`
+- `VIP Dolby 3D • Hall 4`
+- `16:15`
+- `19:15`
+- `22:00`
+- `PG`
+- `8.7`
+- `Across the Spider-Verse`
+- `Animation • Action • 140m`
+- `12:00`
+- `15:15`
+- `18:00`
+- `7.8`
+- `Kingdom of Planet of Apes`
+- `Action • Sci-Fi • 145m`
+- `Standard • Hall 5`
+- `13:40`
+- `17:00`
+- `20:15`
+- `8.0`
+- `Challengers`
+- `Drama • Romance • 131m`
+- `VIP Recliner • Hall 6`
+- `16:00`
+- `19:00`
+- `21:40`
+- `9.1`
+- `The Dark Knight: Encore`
+- `Action • Crime • 152m`
+- `14:00`
+- `17:30`
+- `21:15`
+- `Cine Lux`
+- `CINEMA EXPERIENCE`
+- `Coming Soon`
+- `My Tickets`
+- `VIP Auds & Tech`
+- `Support`
+- `© 2025 CineLux Entertainment Group. All rights reserved.`
+- `University MVP Project • CS Capstone Initiative`
+- `Search movies by title, genre...`
+- `2`
+- `Alex Rivera`

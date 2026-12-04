@@ -1,0 +1,178 @@
+# Digital QR E-Ticket & Booking History
+
+- **Figma Frame:** `Digital QR E-Ticket & Booking History`
+- **Node ID:** `1:3895` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x1982`
+- **Route(s):** `/my-tickets`
+- **Task(s):** `T-08`, `T-10`
+
+## Palette & Typography
+
+- **Top Colors:** `#94a3b8` (60x), `#232a38` (38x), `#f8fafc` (34x), `#1e2436` (15x), `#ffc174` (13x), `#151a23` (12x), `#d8c3ad` (8x), `rgba(0,0,0,0.1)` (8x), `#0b0e14` (6x), `#56e5a9` (6x), `rgba(255,255,255,0)` (3x), `rgba(21,26,35,0.6)` (3x)
+- **Fonts:** `JetBrains_Mono:Medium`, `Inter:Regular`, `Plus_Jakarta_Sans:SemiBold`, `JetBrains_Mono:Bold`, `Plus_Jakarta_Sans:ExtraBold`, `Plus_Jakarta_Sans:Bold`, `Inter:Medium`
+- **Text Sizes:** `11px`, `16px`, `14px`, `12px`, `40px`, `28px`, `13px`, `20px`
+- **Border Radii:** `9999px`, `12px`, `16px`, `4px`, `8px`, `inherit`
+- **Shadows:** `0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)`, `0px_1px_1px_rgba(0,0,0,0.05)`, `0px_25px_50px_-12px_rgba(0,0,0,0.25)`, `0px_4px_6px_-1px_rgba(0,0,0,0.1),0px_2px_4px_-2px_rgba(0,0,0,0.1)`
+
+## Named Figma Sections & Components
+
+- Main (`1:3896`)
+- Top Ambient Glow Layer (`1:3897`)
+- Ambient Subtle Radial Glow Background (`1:3898`)
+- 1. Header & Navigation Context (`1:3899`)
+- Nav (`1:3900`)
+- Overlay+Border (`1:3919`)
+- Segmented Navigation Tabs (`1:3935`)
+- 2. Active Screening Summary Header Pill Card (`1:3953`)
+- Overlay+Border+Shadow (`1:3956`)
+- Background+Border (`1:3962`)
+- Overlay+Border (`1:3984`)
+- 3. Perforated Horizontal Cinema Boarding Pass Tickets (`1:3996`)
+- Article - TICKET 1: SEAT D5 (`1:3997`)
+- Left Pass Body (`1:3998`)
+- Top Row Status & Branding (`1:3999`)
+- Overlay+Border (`1:4001`)
+- Mid Section: Title & Specs (`1:4013`)
+- Seat Giant Spotlight Badge (`1:4021`)
+- Background+Border (`1:4026`)
+- Bottom Grid Coordinates & Meta (`1:4028`)
+- Vertical Perforation Dashed Border on Large screens, Horizontal on Mobile:margin (`1:4061`)
+- Vertical Perforation Dashed Border on Large screens, Horizontal on Mobile (`1:4062`)
+- Right Scannable QR Boarding Gate Pass Sidecar (`1:4063`)
+- Paragraph (`1:4064`)
+- Pure High Contrast White QR Container (`1:4067`)
+- SVG - Precise Vector QR Representation (`1:4069`)
+- JetBrains Monospace Ticket ID with Copy Action (`1:4108`)
+- Sidecar Action Utilities (`1:4115`)
+- Classic Cinema Ticket Perforation Semicircle Notches (Desktop Center Dividers) (`1:4123`)
+- Background+HorizontalBorder (`1:4124`)
+- Article - TICKET 2: SEAT D6 (GUEST PASS) (`1:4125`)
+- Left Pass Body (`1:4126`)
+- Top Row Status & Branding (`1:4127`)
+- Overlay+Border (`1:4129`)
+- Mid Section: Title & Specs (`1:4141`)
+- Seat Giant Spotlight Badge (`1:4149`)
+- Background+Border (`1:4154`)
+- Bottom Grid Coordinates & Meta (`1:4156`)
+- Vertical Perforation Dashed Border on Large screens, Horizontal on Mobile:margin (`1:4189`)
+- Vertical Perforation Dashed Border on Large screens, Horizontal on Mobile (`1:4190`)
+- Right Scannable QR Boarding Gate Pass Sidecar (`1:4191`)
+- Paragraph (`1:4192`)
+- Pure High Contrast White QR Container (`1:4195`)
+- SVG - Precise Vector QR Representation with Unique Bits for D6 (`1:4197`)
+- JetBrains Monospace Ticket ID with Copy Action (`1:4227`)
+- Sidecar Action Utilities (`1:4234`)
+- Classic Cinema Ticket Perforation Semicircle Notches (`1:4242`)
+- Background+HorizontalBorder (`1:4243`)
+- 4. Cinema Wayfinding & Entry Guidelines (3-Column Bento) (`1:4244`)
+- Card 1 (`1:4245`)
+- Background+Border (`1:4246`)
+- Heading 4 (`1:4250`)
+- Card 2 (`1:4254`)
+- Background+Border (`1:4255`)
+- Heading 4 (`1:4259`)
+- Card 3 (`1:4263`)
+- Background+Border (`1:4264`)
+- Heading 4 (`1:4268`)
+- 5. Secondary / Collapsed History Preview (`1:4272`)
+- Historical Ticket Entry Row (`1:4284`)
+- Footer (`1:4303`)
+- HorizontalBorder (`1:4305`)
+- CineLux Brand Logo (`1:4307`)
+- Background+Border (`1:4311`)
+- Header (`1:4329`)
+- CineLux Brand Logo (`1:4333`)
+- Nav (`1:4336`)
+- Input (`1:4343`)
+- Profile (`1:4357`)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `Back to Movies`
+- `/`
+- `Customer Portal`
+- `My Bookings`
+- `My Tickets & Digital Passes`
+- `2 Passes Active`
+- `Present these single-use encrypted boarding passes directly at Auditorium 1 turnstile sensors or`
+- `hand over to theater ushers.`
+- `Download All (PDF)`
+- `Add All to Apple Wallet`
+- `Upcoming Tickets`
+- `2`
+- `Past & Archive`
+- `3`
+- `Encrypted dynamic token refresh: 04:18`
+- `IMAX DUAL LASER`
+- `DOLBY ATMOS 64CH`
+- `•`
+- `PG-13 • 2h 46m`
+- `Dune: Part Two`
+- `Today, Oct 24`
+- `19:30 – 22:16`
+- `Auditorium 1 (Main Laser Hall)`
+- `STARTS IN 47 MINS • GATES OPEN`
+- `Ref: #CNX-98214`
+- `Total: $37.24 (Paid)`
+- `CONFIRMED BOARDING PASS`
+- `Pass 01 of 02`
+- `Gate Turnstile: Sensor 1-B`
+- `Entry: 19:00`
+- `CINELUX PREMIUM FORMAT ADMISSION`
+- `IMAX 1.43:1 Dual Laser • 4K Uncompressed HDR • 64-Channel Spatial Audio`
+- `RESERVED POSITION`
+- `D5`
+- `Dolby Prime Sweet Spot`
+- `AUDITORIUM`
+- `Hall 1 (Main)`
+- `Level 2 / Left Aisle`
+- `SCREENING DATE`
+- `Thu, Oct 24`
+- `Tonight • 19:30`
+- `TICKET HOLDER`
+- `Alex Rivera`
+- `Primary Purchaser`
+- `TIER TYPE`
+- `VIP Recliner`
+- `Standard + Tech Fee ($18.62)`
+- `TURNSTILE OPTICAL SCAN`
+- `Hold against glass reader`
+- `TCK-94821-D5`
+- `Seat D5 • Security Hash #8A12F`
+- `Apple Wallet`
+- `Cancel Pass (Free until 18:45)`
+- `Pass 02 of 02`
+- `D6`
+- `Alex Rivera (Guest)`
+- `Companion Pass`
+- `TCK-94822-D6`
+- `Seat D6 • Security Hash #9C44E`
+- `Turnstile Optical Entry`
+- `Hold your mobile device flat with the QR code`
+- `centered 3 inches over the sensor glass at Gate`
+- `Turnstile B. Keep phone screen at 80%+ brightness.`
+- `Auditorium Wayfinding`
+- `Row D is located on the mid-tier viewing plateau.`
+- `Take Entrance Left in Hall 1. Equipped with heated`
+- `motorized recliners and food service tray.`
+- `Zero-Fee Cancellation`
+- `Full refunds directly to original payment method are`
+- `available up to 45 minutes prior to listed showtime`
+- `(18:45 deadline today).`
+- `Past Screening History`
+- `View All 3 Past Bookings`
+- `Oppenheimer`
+- `70mm IMAX`
+- `Screened Aug 12, 2024 • Auditorium 1 • Row E, Seat 8 • Ref: #CNX-71092`
+- `Completed`
+- `View Receipt`
+- `Cine Lux`
+- `CINEMA EXPERIENCE`
+- `Now Showing`
+- `Coming Soon`
+- `My Tickets`
+- `VIP Auds & Tech`
+- `Support`
+- `© 2025 CineLux Entertainment Group. All rights reserved.`
+- `University MVP Project • CS Capstone Initiative`
+- `Search movies by title, genre...`

@@ -1,0 +1,140 @@
+# Interactive Auditorium Seat Map
+
+- **Figma Frame:** `Interactive Auditorium Seat Map`
+- **Node ID:** `1:4758` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x1332`
+- **Route(s):** `/showtimes/:id/seats`
+- **Task(s):** `T-05`, `T-06`, `T-10`
+- **Fix(es):** FIX-02 (shared calculateOrderTotals parity with Checkout)
+
+## Palette & Typography
+
+- **Top Colors:** `#94a3b8` (119x), `#151a23` (100x), `#232a38` (98x), `#ffc174` (19x), `#0b0e14` (15x), `rgba(255,193,116,0.3)` (11x), `#f8fafc` (7x), `#d8c3ad` (6x), `#1e2436` (6x), `rgba(148,163,184,0.2)` (5x), `rgba(255,255,255,0)` (4x), `rgba(30,36,54,0.2)` (3x)
+- **Fonts:** `JetBrains_Mono:Medium`, `JetBrains_Mono:Bold`, `Inter:Regular`, `Plus_Jakarta_Sans:SemiBold`, `Plus_Jakarta_Sans:Bold`, `Inter:Medium`
+- **Text Sizes:** `11px`, `13px`, `12px`, `16px`, `14px`, `10px`, `20px`
+- **Border Radii:** `8px`, `12px`, `9999px`, `6px`, `2px`, `4px`, `16px`, `inherit`
+- **Shadows:** `0px_0px_0px_2px_#ffc174,0px_4px_6px_-1px_rgba(255,193,116,0.3),0px_2px_4px_-2px_rgba(255,193,116,0.3)`, `0px_1px_2px_0px_rgba(255,193,116,0.5)`, `0px_25px_50px_-12px_rgba(0,0,0,0.25)`, `0px_10px_15px_-3px_rgba(245,158,11,0.2),0px_4px_6px_-4px_rgba(245,158,11,0.2)`
+
+## Named Figma Sections & Components
+
+- Main (`1:4759`)
+- Section - Booking Header / Context Bar (`1:4761`)
+- Link:margin (`1:4764`)
+- Vertical Divider (`1:4770`)
+- Background+Border (`1:4780`)
+- Background+Border (`1:4783`)
+- Section - Main Theater Interactive Matrix Canvas (`1:4797`)
+- Tier Zone Indicator Chips:margin (`1:4798`)
+- Tier Zone Indicator Chips (`1:4799`)
+- Background+Border (`1:4800`)
+- Background+Border (`1:4806`)
+- Background+Border (`1:4812`)
+- Theater Ambient Overhead Light Glow & Screen Arc:margin (`1:4818`)
+- Theater Ambient Overhead Light Glow & Screen Arc (`1:4819`)
+- IMAX Screen Curved Arc (`1:4821`)
+- SVG (`1:4822`)
+- Seating Matrix Grid (`1:4833`)
+- ROW A (Standard) (`1:4835`)
+- Left Wing (1-6) (`1:4839`)
+- Center Aisle (`1:4854`)
+- Right Wing (7-12) (`1:4856`)
+- ROW B (Standard) (`1:4871`)
+- ROW C (Standard + Wheelchair Accessible Ends) (`1:4907`)
+- Button - Wheelchair Seat (`1:4912`)
+- Button - Wheelchair Seat (`1:4938`)
+- Horizontal Divider (`1:4944`)
+- ROW D (Prime Dolby Atmos Sweet Spot) (`1:4945`)
+- ROW E (Prime Dolby Atmos Sweet Spot) (`1:4983`)
+- ROW F (Prime Dolby Atmos Sweet Spot) (`1:5017`)
+- Horizontal Divider (`1:5054`)
+- ROW G (Luxury Recliners) (`1:5055`)
+- ROW H (Luxury Recliners) (`1:5089`)
+- Seat Status Legend Strip:margin (`1:5125`)
+- Seat Status Legend Strip (`1:5126`)
+- Background+Border (`1:5128`)
+- Background+Border (`1:5138`)
+- Background+Border (`1:5144`)
+- Background+Border (`1:5150`)
+- Footer (`1:5155`)
+- HorizontalBorder (`1:5157`)
+- CineLux Brand Logo (`1:5159`)
+- Background+Border (`1:5163`)
+- Aside - Sticky Bottom Checkout Sidecar Bar (`1:5181`)
+- Selected Seats Pill Rack (`1:5184`)
+- Overlay+Border (`1:5186`)
+- Background+Border (`1:5192`)
+- Background+Border (`1:5199`)
+- Financial Calculation Stream (`1:5206`)
+- Paragraph (`1:5212`)
+- Primary & Reset CTA Buttons (`1:5215`)
+- Header (`1:5224`)
+- CineLux Brand Logo (`1:5228`)
+- Nav (`1:5231`)
+- Input (`1:5238`)
+- Profile (`1:5252`)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `Back to Showtimes`
+- `Dune: Part Two`
+- `•`
+- `Auditorium 1 — Dual IMAX Laser`
+- `DOLBY ATMOS`
+- `Today, Oct 24`
+- `19:30`
+- `5-min hold triggered at checkout`
+- `Standard Rocker`
+- `$14.50`
+- `Dolby Atmos Sweet Spot`
+- `$16.00`
+- `VIP Ultra Recliner`
+- `$18.00`
+- `CURVED IMAX DUAL LASER PROJECTION SURFACE`
+- `A`
+- `1`
+- `2`
+- `3`
+- `4`
+- `||`
+- `7`
+- `8`
+- `9`
+- `10`
+- `11`
+- `12`
+- `B`
+- `6`
+- `C`
+- `5`
+- `D`
+- `D5`
+- `D6`
+- `E`
+- `F`
+- `G`
+- `H`
+- `Available`
+- `Selected`
+- `Held in Cart`
+- `Sold / Reserved`
+- `Accessible`
+- `Cine Lux`
+- `CINEMA EXPERIENCE`
+- `Now Showing`
+- `Coming Soon`
+- `My Tickets`
+- `VIP Auds & Tech`
+- `Support`
+- `© 2025 CineLux Entertainment Group. All rights reserved.`
+- `University MVP Project • CS Capstone Initiative`
+- `2 Tickets Selected`
+- `• Auditorium 1`
+- `PRIME IMAX`
+- `Subtotal & Tax Fee`
+- `$32.00 + $2.40 fee`
+- `Estimated Total`
+- `$34.40`
+- `Clear`
+- `Hold Seats & Checkout`
+- `Search movies by title, genre...`
+- `Alex Rivera`

@@ -1,0 +1,212 @@
+# Admin — Showtimes Matrix
+
+- **Figma Frame:** `Admin — Showtimes Matrix`
+- **Node ID:** `1:2639` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x1182`
+- **Route(s):** `/admin/showtimes`
+- **Task(s):** `T-26`, `T-27`, `T-29`, `T-30`
+- **Fix(es):** FIX-05 (render 10:00–00:00 Gantt hours horizontally across top axis; add whitespace-nowrap on KPI values)
+
+## Palette & Typography
+
+- **Top Colors:** `#94a3b8` (61x), `#f8fafc` (35x), `#151a23` (29x), `rgba(0,0,0,0.05)` (24x), `#1e2436` (21x), `#232a38` (15x), `#56e5a9` (11x), `#ffc174` (11x), `#e50914` (8x), `rgba(255,255,255,0)` (7x), `#30c88f` (6x), `#0b0e14` (6x)
+- **Fonts:** `JetBrains_Mono:Medium`, `JetBrains_Mono:Bold`, `Inter:Regular`, `Plus_Jakarta_Sans:SemiBold`, `Plus_Jakarta_Sans:Bold`, `Inter:Semi_Bold`
+- **Text Sizes:** `11px`, `16px`, `12px`, `28px`, `14px`, `13px`, `20px`
+- **Border Radii:** `12px`, `8px`, `9999px`, `4px`, `2.5px`, `inherit`
+- **Shadows:** `0px_1px_1px_rgba(0,0,0,0.05)`, `0px_0px_20px_-5px_rgba(245,158,11,0.25)`, `0px_0px_20px_-5px_rgba(245,158,11,0.35)`, `0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)`
+
+## Named Figma Sections & Components
+
+- Main (`1:2640`)
+- Top Control Ribbon & Page Header:margin (`1:2642`)
+- Top Control Ribbon & Page Header (`1:2643`)
+- Actions & Date Switcher (`1:2651`)
+- Date Navigator (`1:2652`)
+- View Selector (`1:2662`)
+- Button - Primary CTA (`1:2675`)
+- Real-time Metrics / Operations Pulse Bar:margin (`1:2681`)
+- Real-time Metrics / Operations Pulse Bar (`1:2682`)
+- Master Interactive Planner (Gantt + Inspector Split Layout) (`1:2743`)
+- Timeline Matrix Container (8-9 cols on XL) (`1:2744`)
+- Timeline Control Header & Legend (`1:2746`)
+- Visual Gantt Horizontal Canvas (`1:2759`)
+- Top Time Scale Ruler (10:00 to 01:00 -> 15 hours total = 900 minutes):margin (`1:2761`)
+- Top Time Scale Ruler (10:00 to 01:00 -> 15 hours total = 900 minutes) (`1:2762`)
+- Auditoriums Rows Container (`1:2793`)
+- Ambient Grid vertical guides (`1:2794`)
+- ROW 1: Hall 1 (IMAX Laser) (`1:2810`)
+- Hall Identity (`1:2811`)
+- Track Slots (Calculated as % based on 900 minutes window: 10:00=0m, 01:00=900m):margin (`1:2822`)
+- Track Slots (Calculated as % based on 900 minutes window: 10:00=0m, 01:00=900m) (`1:2823`)
+- Start: 30m = 3.33%, Duration: 165m = 18.33 (`1:2824`)
+- Start: 195m = 21.66%, Width: 30m = 3.33 (`1:2835`)
+- Start: 225m = 25.00%, Duration: 180m = 20.00 (`1:2838`)
+- Start: 435m = 48.33%, Duration: 165m = 18.33 (`1:2849`)
+- Start: 630m = 70.00%, Duration: 165m = 18.33 (`1:2864`)
+- ROW 2: Hall 2 (VIP Lux) (`1:2875`)
+- Hall Identity (`1:2876`)
+- Track Slots:margin (`1:2887`)
+- Track Slots (`1:2888`)
+- Start: 120m = 13.33%, Duration: 165m = 18.33 (`1:2889`)
+- Start: 330m = 36.66%, Duration: 150m = 16.66 (`1:2901`)
+- Start: 540m = 60.00%, Duration: 165m = 18.33 (`1:2912`)
+- ROW 3: Hall 3 (Standard 2D) (`1:2923`)
+- Hall Identity (`1:2924`)
+- Track Slots:margin (`1:2935`)
+- Track Slots (`1:2936`)
+- Start: 60m = 6.66%, Duration: 140m = 15.55 (`1:2937`)
+- Start: 240m = 26.66%, Duration: 140m = 15.55 (`1:2948`)
+- Start: 420m = 46.66%, Duration: 165m = 18.33 (`1:2959`)
+- Start: 630m = 70.00%, Duration: 140m = 15.55 (`1:2970`)
+- Quick Timeline Actions Footnote:margin (`1:2981`)
+- Quick Timeline Actions Footnote (`1:2982`)
+- Inspector / Show Details Side Drawer (4-3 cols on XL) (`1:2995`)
+- Inspector Header (`1:2996`)
+- Key Performance Metrics Grid:margin (`1:3004`)
+- Key Performance Metrics Grid (`1:3005`)
+- Paragraph (`1:3010`)
+- Tiny SVG Mini Progress:margin (`1:3013`)
+- Tiny SVG Mini Progress (`1:3014`)
+- Paragraph (`1:3020`)
+- Interactive Controls Section:margin (`1:3026`)
+- Interactive Controls Section (`1:3027`)
+- Input (`1:3053`)
+- Input (`1:3062`)
+- Critical / Safety Operations Action Deck (`1:3063`)
+- Top Glow Accent for Inspector (`1:3078`)
+- Film Visual Card Header with Poster Background:margin (`1:3079`)
+- Film Visual Card Header with Poster Background (`1:3080`)
+- Dark gradient overlay for contrast (`1:3081`)
+- Header (`1:3089`)
+- Input (`1:3099`)
+- Aside (`1:3120`)
+- Nav (`1:3134`)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `Showtime`
+- `Master`
+- `Scheduler`
+- `COLLISION`
+- `ENGINE ACTIVE`
+- `Today, Oct 24, 2024`
+- `Timeline Gantt`
+- `Weekly Grid`
+- `List Table`
+- `Schedule Showtime`
+- `SCHEDULED`
+- `11 Shows`
+- `No Collisions`
+- `OCCUPANCY`
+- `84.2%`
+- `+12.4% vs lw`
+- `DAY GROSS`
+- `$14,820`
+- `Peak IMAX`
+- `SANITIZATION`
+- `100% OK`
+- `30m Turnaround`
+- `Auto-Turnaround (30m)`
+- `Publish to Kiosks`
+- `POS Matrix synced (12s ago)`
+- `10:00`
+- `11:00`
+- `12:00`
+- `13:00`
+- `14:00`
+- `15:00`
+- `16:00`
+- `17:00`
+- `18:00`
+- `19:00`
+- `20:00`
+- `21:00`
+- `22:00`
+- `23:00`
+- `00:00`
+- `Hall 1`
+- `IMAX Laser`
+- `140s`
+- `Dune: Part Two`
+- `88%`
+- `10:30 - 13:15`
+- `Oppenheimer`
+- `95%`
+- `13:45 - 16:45`
+- `SOLD OUT`
+- `100%`
+- `17:15 - 20:00`
+- `64%`
+- `20:30 -`
+- `23:15`
+- `Prime`
+- `Night`
+- `Hall 2`
+- `VIP Lux`
+- `64s`
+- `Dune: Part Two VIP`
+- `12:00 - 14:45`
+- `Interstellar 70mm`
+- `82%`
+- `15:30 - 18:00`
+- `Oppenheimer VIP`
+- `90%`
+- `19:00 - 21:45`
+- `Hall 3`
+- `Standard`
+- `210s`
+- `Spider-Man`
+- `70%`
+- `11:00 -`
+- `13:20`
+- `Matinee`
+- `85%`
+- `14:00 -`
+- `16:20`
+- `92%`
+- `17:00 - 19:45`
+- `45%`
+- `22:50`
+- `Late`
+- `Session Inspector`
+- `140/140`
+- `GROSS REVENUE`
+- `$2,590`
+- `+$420`
+- `F&B`
+- `Avg. $18.50 /`
+- `seat`
+- `SESSION CONTROLS`
+- `Auto-synced`
+- `Base Price:`
+- `$18.50`
+- `Edit`
+- `VIP Pod Reserve`
+- `8 pods`
+- `Cleaning Buffer`
+- `30m lock`
+- `Open Interactive Hall Seating`
+- `Map`
+- `Reschedule`
+- `Cancel & Refund`
+- `HALL 1 (IMAX LASER)`
+- `17:15 - 20:00 (165m)`
+- `Admin`
+- `/`
+- `Console`
+- `Quick search movies, halls, orders...`
+- `LIVE OPERATIONS ACTIVE`
+- `Alex Vance`
+- `Super Administrator`
+- `Cine Lux`
+- `OPERATIONS CORE`
+- `ADMIN NAVIGATION`
+- `Dashboard & Reports`
+- `Movies`
+- `Auditoriums & Seats`
+- `Showtimes`
+- `Bookings`
+- `Settings`
+- `A`
+- `Senior Admin`
+- `LIVE`
