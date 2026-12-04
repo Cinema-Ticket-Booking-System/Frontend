@@ -1,0 +1,206 @@
+# Admin — System Settings
+
+- **Figma Frame:** `Admin — System Settings`
+- **Node ID:** `1:3165` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x1734`
+- **Route(s):** `/admin/settings`
+- **Task(s):** `T-20`
+
+## Palette & Typography
+
+- **Top Colors:** `#f8fafc` (40x), `#94a3b8` (37x), `#0b0e14` (19x), `#ffc174` (17x), `#151a23` (16x), `#56e5a9` (16x), `#1e2436` (13x), `rgba(0,0,0,0.05)` (11x), `#f59e0b` (9x), `rgba(255,255,255,0)` (6x), `#30c88f` (5x), `#d8c3ad` (5x)
+- **Fonts:** `JetBrains_Mono:Medium`, `Inter:Regular`, `JetBrains_Mono:Bold`, `Plus_Jakarta_Sans:SemiBold`, `Plus_Jakarta_Sans:Bold`, `Inter:Semi_Bold`, `Inter:Medium`
+- **Text Sizes:** `11px`, `16px`, `14px`, `12px`, `13px`, `20px`, `28px`
+- **Border Radii:** `8px`, `12px`, `9999px`, `4px`, `inherit`
+- **Shadows:** `0px_1px_1px_rgba(0,0,0,0.05)`, `0px_1px_2px_0px_rgba(0,0,0,0.05)`, `0px_0px_20px_-5px_rgba(245,158,11,0.35)`, `0px_0px_20px_-5px_rgba(245,158,11,0.25)`
+
+## Named Figma Sections & Components
+
+- Main (`1:3166`)
+- Top Utility Ribbon / Page Header:margin (`1:3168`)
+- Top Utility Ribbon / Page Header (`1:3169`)
+- Header Actions (`1:3181`)
+- Settings Navigation Subtabs:margin (`1:3193`)
+- Settings Navigation Subtabs (`1:3194`)
+- Main Grid Layout (`1:3220`)
+- Left 8 Columns: Dynamic / Primary Policy Controls (`1:3221`)
+- Section - Panel 1: Ticketing & Hold Policy (`1:3222`)
+- Seat Hold Visual Countdown Simulation (`1:3236`)
+- Visual progress line (`1:3246`)
+- Form Rows Grid (`1:3253`)
+- Hold Timeout Input (`1:3254`)
+- Label (`1:3255`)
+- Input (`1:3261`)
+- Rectangle (`1:3267`)
+- Max Tickets Per Transaction (`1:3270`)
+- Label (`1:3271`)
+- Input (`1:3277`)
+- Rectangle (`1:3283`)
+- Policy Toggles (`1:3286`)
+- Toggle 1: Online Cancellation (`1:3287`)
+- Custom Styled Switch (`1:3299`)
+- Toggle 2: Demo Simulation Mode Warning (`1:3301`)
+- Switch (`1:3311`)
+- Section - Panel 2: Auditorium Cleaning Buffers (`1:3320`)
+- Standard Turnaround (`1:3331`)
+- Input (`1:3340`)
+- Rectangle (`1:3346`)
+- VIP Dining Turnaround (`1:3349`)
+- Input (`1:3358`)
+- Rectangle (`1:3364`)
+- Inline Visual Screening Schedule Timeline Preview (`1:3367`)
+- Section - Panel 3: Staff & Role Permissions (`1:3379`)
+- Role Row 1: SuperAdmin (`1:3395`)
+- Role Row 2: Box Office Cashier (`1:3413`)
+- Role Row 3: Ticket Checker / Gate Scanner (`1:3431`)
+- Right 4 Columns: Cinema Identity, Telemetry, and Gate Preview (`1:3449`)
+- Section - Panel: Cinema General Information (`1:3450`)
+- Cinema Name (`1:3457`)
+- Label (`1:3458`)
+- Input (`1:3460`)
+- Timezone (`1:3463`)
+- Label (`1:3464`)
+- Input (`1:3467`)
+- Support Email (`1:3472`)
+- Label (`1:3473`)
+- Input (`1:3475`)
+- Venue Location / Address (`1:3478`)
+- Label (`1:3479`)
+- Section - Gate Optical Scanner Hardware Diagnostic Card (`1:3487`)
+- Viewfinder Frame Component (`1:3498`)
+- Background image placeholder of modern cinema lobby (`1:3499`)
+- Viewfinder Frame with Emerald Brackets (`1:3500`)
+- Corner Brackets (`1:3501`)
+- Border (`1:3502`)
+- Border (`1:3503`)
+- Border (`1:3504`)
+- Sweeping Laser Scan Line (`1:3505`)
+- Paragraph (`1:3506`)
+- Section - System Health Diagnostics Mini-Panel (`1:3515`)
+- Header (`1:3540`)
+- Input (`1:3550`)
+- Aside - Bottom Sticky Save Bar (`1:3571`)
+- Aside (`1:3591`)
+- Nav (`1:3605`)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `SYSTEM CONFIG`
+- `Node ID: CORE-US-EAST-09`
+- `System & Cinema Settings`
+- `Policies, hold limits, turnaround buffers, and staff access control.`
+- `Discard Changes`
+- `Save Settings`
+- `General & Branding`
+- `Ticketing & Holds`
+- `Pricing & Taxes`
+- `Gate & Staff Roles`
+- `API & Integrations`
+- `CART MECHANICS & RESERVATIONS`
+- `Ticketing & Hold Policy`
+- `ACTIVE POLICY`
+- `Guest Cart Lock Engine`
+- `EXPIRATION WINDOW: 05:00`
+- `Client State: Locked in Redis cluster`
+- `300s TTL (Zero Deadlock)`
+- `Seat Hold Timeout`
+- `300 Seconds`
+- `5`
+- `MINUTES`
+- `Max Tickets Per Cart`
+- `Anti-Scalp Rule`
+- `8`
+- `SEATS`
+- `Allow Online Cancellation`
+- `Self-Service`
+- `Guests can cancel tickets for full account credits or original payment refunds.`
+- `Cutoff window: Strictly up to 2 hours before showtime.`
+- `Demo Payment Simulation Mode`
+- `Route all front-of-house checkouts to virtual test gateway.`
+- `Simulated sandbox mode active - no real cards`
+- `charged`
+- `Gateway:`
+- `STRIPE_SANDBOX_V3`
+- `HOUSE OPERATIONS`
+- `Auditorium Turnaround & Buffers`
+- `Standard Screenings`
+- `Screens 1, 2, 4, 5, 6 (Digital 4K Laser)`
+- `30`
+- `Minutes buffer`
+- `VIP Dining Auditoriums`
+- `Screen 3 (Luxe Recliner & Table`
+- `Service)`
+- `45`
+- `TURNAROUND VISUAL PROJECTION PREVIEW (SCREEN 3)`
+- `Dune: Part Two (165m)`
+- `45m`
+- `Oppenheimer (180m)`
+- `ACCESS CONTROL MATRIX`
+- `Staff & Role Permissions`
+- `Add Role`
+- `SA`
+- `SuperAdmin`
+- `Unrestricted`
+- `3 Active Users`
+- `MFA Enforced`
+- `BC`
+- `Box Office Cashier`
+- `POS & Seating`
+- `14 Active Terminals`
+- `PIN Authentication`
+- `GS`
+- `Ticket Checker / Gate`
+- `Scanner`
+- `Mobile QR`
+- `Only`
+- `8 Mobile`
+- `Devices`
+- `Real-time Sync`
+- `Cinema Identity`
+- `DISPLAY NAME`
+- `CineLux Grand Multiplex`
+- `OPERATING TIMEZONE`
+- `America/New_York (EST / UTC-5)`
+- `SUPPORT CONTACT EMAIL`
+- `support@cinelux-grand.com`
+- `VENUE LOCATION`
+- `CineLux Theatre 14`
+- `Gate Scanner Stream`
+- `ONLINE`
+- `Staff hardware simulation for handheld`
+- `scanner ticket pass parsing.`
+- `TICKET VERIFIED`
+- `PASS-8921-A`
+- `Latency: 42ms`
+- `Scanner v2.4 (Latest)`
+- `CLUSTER TELEMETRY`
+- `Seat Concurrency Locks`
+- `142 active`
+- `Database Replicas`
+- `3 in sync`
+- `Payment Webhook Drop`
+- `0.00%`
+- `Download Audit Logs (.JSON)`
+- `Admin`
+- `/`
+- `Console`
+- `Quick search movies, halls, orders...`
+- `LIVE OPERATIONS ACTIVE`
+- `Alex Vance`
+- `Super Administrator`
+- `All systems operational`
+- `Last saved 4 mins ago by alex.rivera@cinelux.com`
+- `Reset`
+- `Save Changes`
+- `Cine Lux`
+- `OPERATIONS CORE`
+- `ADMIN NAVIGATION`
+- `Dashboard & Reports`
+- `Movies`
+- `Auditoriums & Seats`
+- `Showtimes`
+- `Bookings`
+- `Settings`
+- `A`
+- `Senior Admin`
+- `LIVE`

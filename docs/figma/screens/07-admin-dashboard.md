@@ -1,0 +1,197 @@
+# Admin — Sales & Occupancy Dashboard
+
+- **Figma Frame:** `Admin Dashboard & Showtime Scheduler`
+- **Node ID:** `1:4` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x1128`
+- **Route(s):** `/admin/dashboard`
+- **Task(s):** `T-12`, `T-13`, `T-14`, `T-18`
+- **Fix(es):** FIX-03 (contained horizontal progress bar in Occupancy Rate KPI; prevent bar overflow over Cap: 360)
+
+## Palette & Typography
+
+- **Top Colors:** `#94a3b8` (41x), `#f8fafc` (35x), `#1e2436` (27x), `#ffc174` (18x), `#151a23` (12x), `rgba(0,0,0,0.1)` (12x), `#56e5a9` (10x), `#30c88f` (9x), `rgba(0,0,0,0.05)` (9x), `#f59e0b` (9x), `#32353c` (8x), `#e50914` (6x)
+- **Fonts:** `JetBrains_Mono:Bold`, `JetBrains_Mono:Medium`, `Inter:Regular`, `Plus_Jakarta_Sans:SemiBold`, `Inter:Medium`, `Plus_Jakarta_Sans:Bold`, `Plus_Jakarta_Sans:ExtraBold`, `Inter:Semi_Bold`
+- **Text Sizes:** `11px`, `14px`, `16px`, `13px`, `12px`, `40px`, `28px`
+- **Border Radii:** `9999px`, `8px`, `4px`, `12px`
+- **Shadows:** `0px_1px_1px_rgba(0,0,0,0.05)`, `0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_-1px_rgba(0,0,0,0.1)`, `0px_1px_2px_0px_rgba(0,0,0,0.05)`, `0px_0px_20px_-5px_rgba(245,158,11,0.35)`
+
+## Named Figma Sections & Components
+
+- Main (`1:5`)
+- Top Command & Action Section (`1:7`)
+- Section - Metric KPI Overview Cards:margin (`1:34`)
+- Section - Metric KPI Overview Cards (`1:35`)
+- Card 1: Total Bookings (`1:36`)
+- Card 2: Revenue (`1:54`)
+- Card 3: Occupancy (`1:72`)
+- Paragraph (`1:80`)
+- Section - Live Operations Alert & Quick Ushes Widget Strip:margin (`1:89`)
+- Section - Live Operations Alert & Quick Ushes Widget Strip (`1:90`)
+- Next Session Card (`1:91`)
+- Quick Flow Sparkline (`1:119`)
+- Section - Filter & Search Toolbar:margin (`1:136`)
+- Section - Filter & Search Toolbar (`1:137`)
+- Search Input (`1:139`)
+- Input (`1:140`)
+- Quick Status Badges Filter (`1:145`)
+- Hall Selector Pills (`1:154`)
+- Section - Showtime Management Data Table:margin (`1:181`)
+- Section - Showtime Management Data Table (`1:182`)
+- Table (`1:183`)
+- Header → Row (`1:184`)
+- Cell (`1:185`)
+- Cell (`1:187`)
+- Cell (`1:189`)
+- Cell (`1:191`)
+- Cell (`1:193`)
+- Cell (`1:195`)
+- Cell (`1:197`)
+- Body (`1:199`)
+- Row 1: Dune: Part Two IMAX (`1:200`)
+- Data (`1:201`)
+- Data (`1:213`)
+- Data (`1:217`)
+- Data (`1:222`)
+- Data (`1:224`)
+- Data (`1:232`)
+- Data (`1:236`)
+- Row 2: Dune VIP Sold Out (`1:241`)
+- Data (`1:242`)
+- Data (`1:252`)
+- Data (`1:256`)
+- Data (`1:261`)
+- Data (`1:263`)
+- Data (`1:271`)
+- Data (`1:275`)
+- Row 3: Dune Part Two Standard 2D (`1:280`)
+- Data (`1:281`)
+- Data (`1:291`)
+- Data (`1:295`)
+- Data (`1:300`)
+- Data (`1:302`)
+- Data (`1:310`)
+- Data (`1:314`)
+- Row 4: Oppenheimer 70mm (`1:319`)
+- Data (`1:320`)
+- Data (`1:330`)
+- Data (`1:334`)
+- Data (`1:339`)
+- Data (`1:341`)
+- Data (`1:349`)
+- Data (`1:353`)
+- Row 5: Spider-Man: Across the Spider-Verse (`1:358`)
+- Data (`1:359`)
+- Data (`1:369`)
+- Data (`1:373`)
+- Data (`1:378`)
+- Data (`1:380`)
+- Data (`1:388`)
+- Data (`1:392`)
+- Table Footer / Metadata (`1:397`)
+- Header (`1:409`)
+- Aside (`1:433`)
+- Nav (`1:447`)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `3 HALLS ACTIVE`
+- `•`
+- `Live`
+- `Sales & Occupancy`
+- `Today, Oct 24`
+- `New Showtime`
+- `TOTAL BOOKINGS`
+- `342`
+- `+14.8%`
+- `582 tickets issued`
+- `CONFIRMED SALES`
+- `$2,890`
+- `+$412`
+- `$14.82 avg yield`
+- `OCCUPANCY RATE`
+- `74%`
+- `Cap: 360`
+- `Peak: 92%`
+- `Dune: Part Two`
+- `Hall 1 • IMAX`
+- `47m to Reel`
+- `Turnover clean completed • Gate check-in online (Kiosk #04)`
+- `Scan Gate`
+- `Chime`
+- `TURNSTILE FLOW`
+- `98.2%`
+- `214 entries`
+- `Filter by movie title, hall, or session...`
+- `All Statuses`
+- `Selling Fast (>80%)`
+- `Available`
+- `Sold Out`
+- `All Auditoriums`
+- `5`
+- `Hall 1 — IMAX Laser`
+- `2`
+- `Hall 2 — VIP Lux Lounge`
+- `1`
+- `Hall 3 — Standard 2D`
+- `Quick Schedule Hall 1`
+- `MOVIE & FORMAT`
+- `AUDITORIUM`
+- `SHOWTIME`
+- `PRICE`
+- `OCCUPANCY`
+- `STATUS`
+- `ACTIONS`
+- `Dune: Part`
+- `Two`
+- `IMAX`
+- `Atmos`
+- `Hall 1`
+- `19:30`
+- `$16.00`
+- `84 / 120`
+- `70%`
+- `Filling`
+- `VIP`
+- `Hall 2`
+- `20:30`
+- `$24.00`
+- `48 / 48`
+- `100%`
+- `Standard 2D`
+- `Hall 3`
+- `21:30`
+- `$10.50`
+- `36 / 120`
+- `30%`
+- `Oppenheimer`
+- `70mm`
+- `15:00`
+- `$14.50`
+- `112 / 120`
+- `93%`
+- `Spider-Man:`
+- `Across the`
+- `Spider-Verse`
+- `17:30`
+- `$9.50`
+- `95 / 120`
+- `79%`
+- `5 programmed showtimes`
+- `SuperAdmin #OP-449`
+- `Synced`
+- `SYSTEM ONLINE`
+- `NODE:`
+- `HALL-OPERATIONS-PRIME`
+- `Hall Operations`
+- `Admin Access`
+- `Cine Lux`
+- `OPERATIONS CORE`
+- `AUDITORIUM MGMT`
+- `Dashboard & Reports`
+- `Movies`
+- `Auditoriums & Seats`
+- `Showtimes`
+- `Bookings`
+- `Settings`
+- `CineLink v3.4`
+- `SECURE`

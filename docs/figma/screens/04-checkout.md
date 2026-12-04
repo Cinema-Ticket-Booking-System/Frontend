@@ -1,0 +1,197 @@
+# Checkout & Simulated Payment
+
+- **Figma Frame:** `Checkout & Simulated Payment`
+- **Node ID:** `1:4360` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x1516`
+- **Route(s):** `/checkout`
+- **Task(s):** `T-07`, `T-10`
+- **Fix(es):** FIX-02 (shared calculateOrderTotals parity with Seat Selection)
+
+## Palette & Typography
+
+- **Top Colors:** `#94a3b8` (47x), `#f8fafc` (42x), `#1d2026` (12x), `rgba(0,0,0,0.1)` (10x), `#f59e0b` (9x), `#ffc174` (9x), `#151a23` (9x), `#232a38` (7x), `#0b0e14` (6x), `#56e5a9` (6x), `#1e2436` (6x), `#d8c3ad` (5x)
+- **Fonts:** `Inter:Regular`, `JetBrains_Mono:Medium`, `Plus_Jakarta_Sans:SemiBold`, `JetBrains_Mono:Bold`, `Inter:Medium`, `Inter:Semi_Bold`, `Plus_Jakarta_Sans:Bold`, `JetBrains_Mono:Regular`
+- **Text Sizes:** `12px`, `11px`, `14px`, `16px`, `13px`, `20px`, `40px`
+- **Border Radii:** `12px`, `4px`, `8px`, `9999px`, `50px`, `2.5px`, `inherit`
+- **Shadows:** `0px_4px_6px_-1px_rgba(0,0,0,0.1),0px_2px_4px_-2px_rgba(0,0,0,0.1)`, `0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)`, `0px_25px_50px_-12px_rgba(0,0,0,0.25)`, `0px_20px_25px_-5px_rgba(245,158,11,0.1),0px_8px_10px_-6px_rgba(245,158,11,0.1)`
+
+## Named Figma Sections & Components
+
+- Main (`1:4361`)
+- Subtle Ambient Glow (`1:4362`)
+- Top Navigation & Stepper Bar (`1:4363`)
+- Back Link (`1:4364`)
+- Progress Stepper (`1:4369`)
+- Section - Seat Hold Countdown Banner (`1:4395`)
+- Paragraph (`1:4407`)
+- Paragraph (`1:4414`)
+- Animated Shrinking Progress Indicator (`1:4417`)
+- Two-Column Checkout Layout (`1:4419`)
+- LEFT COLUMN: Forms & Simulated Gateway Options (approx 62%) (`1:4420`)
+- Article - CARD 1: Delivery Details (`1:4421`)
+- Full Name (`1:4436`)
+- Label (`1:4437`)
+- Input (`1:4440`)
+- Email & Phone Split (`1:4444`)
+- Label (`1:4446`)
+- Input (`1:4449`)
+- Label (`1:4456`)
+- Input (`1:4459`)
+- Opt-in Checkbox → Label (`1:4465`)
+- Input:margin (`1:4466`)
+- Input (`1:4467`)
+- Article - CARD 2: Simulated Payment Selection (`1:4469`)
+- Prototype Sandbox Banner (`1:4479`)
+- Radio Options Group (`1:4484`)
+- OPTION 1: Simulated Card (Default Active) (`1:4485`)
+- Label (`1:4487`)
+- Input (`1:4488`)
+- Input:checked (`1:4489`)
+- Brand Badges (`1:4492`)
+- Nested Mock Card Fields (`1:4499`)
+- Label (`1:4508`)
+- Input (`1:4510`)
+- Label (`1:4515`)
+- Input (`1:4518`)
+- Label (`1:4524`)
+- Input (`1:4526`)
+- Label (`1:4530`)
+- Input (`1:4532`)
+- OPTION 2: Apple Pay / Google Pay (`1:4535`)
+- Label (`1:4537`)
+- Input (`1:4538`)
+- OPTION 3: CineLux Cinema Wallet (`1:4548`)
+- Label (`1:4550`)
+- Input (`1:4551`)
+- Article - CARD 3: Guarantee & Policies (`1:4558`)
+- List (`1:4564`)
+- Item (`1:4565`)
+- Item (`1:4569`)
+- Item (`1:4573`)
+- Aside - RIGHT COLUMN: Sticky Order Summary & Direct Actions (approx 38%) (`1:4578`)
+- Card Header & Booking Hold Reference (`1:4580`)
+- Movie Thumbnail & Showtime Snapshot (`1:4590`)
+- Poster (`1:4591`)
+- Info (`1:4593`)
+- Allocated Seats Manifest (`1:4615`)
+- Seat 1 (`1:4621`)
+- Seat 2 (`1:4631`)
+- Itemized Financial Breakdown (`1:4641`)
+- Primary CTA Button (`1:4671`)
+- Release Hold Action (`1:4681`)
+- Mini Visual Helper / Seat Comfort Detail (`1:4692`)
+- Heading 4 (`1:4697`)
+- Footer (`1:4701`)
+- HorizontalBorder (`1:4703`)
+- CineLux Brand Logo (`1:4705`)
+- Background+Border (`1:4709`)
+- Header (`1:4727`)
+- CineLux Brand Logo (`1:4731`)
+- Nav (`1:4734`)
+- Input (`1:4741`)
+- Profile (`1:4755`)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `Back to Seat Selection`
+- `1. Showtime`
+- `/`
+- `2. Seats (D5, D6)`
+- `3. Payment`
+- `4. Digital QR`
+- `Seats Temporarily Reserved`
+- `HOLD ACTIVE`
+- `Held seats`
+- `D5, D6`
+- `in Auditorium 1 will be released to public if timer expires.`
+- `TIME REMAINING`
+- `04:45`
+- `min`
+- `Ticket Delivery Details`
+- `Verified Profile`
+- `Your encrypted boarding QR tickets will be issued instantly to this email and telephone.`
+- `Full Name (Primary Ticket Holder)`
+- `Alex Rivera`
+- `Email for QR Tickets`
+- `alex.rivera@cinelux.com`
+- `Passes arrive within 10 seconds of confirmation`
+- `Mobile Phone (SMS Passes)`
+- `+1 (555) 234-8901`
+- `Gate turnstile scan link sent via SMS`
+- `Send live cinema boarding notifications, direct gate links, and Apple/Google Wallet pass additions.`
+- `Payment Simulation Method`
+- `NO REAL CHARGE`
+- `Demo Mode MVP (CS Capstone): This is a sandbox prototype. No actual banking data or real credit cards`
+- `are processed. Use pre-filled test credentials to complete the simulated checkout.`
+- `Simulated Credit / Debit Card`
+- `VISA`
+- `MC`
+- `AMEX`
+- `TEST CARD PRE-LOADED`
+- `Regenerate Mock Card`
+- `Cardholder Name`
+- `Mock Card Number`
+- `4242 •••• •••• 4242`
+- `Expires`
+- `12 / 28`
+- `CVV`
+- `888`
+- `Simulated Apple Pay / Google Wallet`
+- `1-CLICK PASS`
+- `Bypasses manual forms using simulated device biometric authentication token.`
+- `CineLux Student CinePass Credit`
+- `Current Balance: $50.00 USD`
+- `Covers $37.24`
+- `CineLux Guarantee & Entry Terms`
+- `Free cancellation & instant refund up to 45 minutes prior to screening start (until 18:45 today).`
+- `High-density QR boarding passes generated instantly without paper or kiosk queue requirements.`
+- `VIP Technology Included: RealD 3D / IMAX Dual Laser projection alignment with calibrated 64-channel Dolby`
+- `Atmos.`
+- `SESSION INVOICE`
+- `Booking Summary`
+- `HOLD CODE`
+- `#HLD-84920`
+- `Dune: Part Two`
+- `IMAX Dual Laser`
+- `•`
+- `Dolby Atmos`
+- `Auditorium 1 (Main Hall)`
+- `Today, Oct 24 • 19:30 - 22:16 (166 min)`
+- `SELECTED SEATS (2)`
+- `RATE`
+- `D5`
+- `Row D, Seat 5`
+- `Prime Sweet Spot • Center-Left`
+- `$16.00`
+- `D6`
+- `Row D, Seat 6`
+- `Prime Sweet Spot • Center-Right`
+- `Standard Admissions (2x $16.00)`
+- `$32.00`
+- `IMAX Dual Laser Tech Surcharge`
+- `$2.00`
+- `Digital Processing & Gate Service`
+- `$0.40`
+- `State & Municipal Sales Tax (8.25%)`
+- `$2.84`
+- `Total Payable`
+- `All Taxes & Surcharges Included`
+- `$37.24`
+- `Confirm & Simulate Payment`
+- `Clicking confirms reservation and issues 2 Digital QR Passes .`
+- `Cancel Hold and Release Reserved Seats`
+- `Mock SSL Gate v4.2 • Instant Authorization`
+- `Ultra-Plush Heated Recliners`
+- `Row D features motorized footrests and direct unobstructed IMAX`
+- `sightlines.`
+- `Cine Lux`
+- `CINEMA EXPERIENCE`
+- `Now Showing`
+- `Coming Soon`
+- `My Tickets`
+- `VIP Auds & Tech`
+- `Support`
+- `© 2025 CineLux Entertainment Group. All rights reserved.`
+- `University MVP Project • CS Capstone Initiative`
+- `Search movies by title, genre...`
+- `2`

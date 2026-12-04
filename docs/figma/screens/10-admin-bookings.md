@@ -1,0 +1,284 @@
+# Admin — Bookings Ledger
+
+- **Figma Frame:** `Admin — Bookings Ledger`
+- **Node ID:** `1:1926` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x1689.5`
+- **Route(s):** `/admin/bookings`
+- **Task(s):** `T-16`, `T-19`
+- **Fix(es):** FIX-04 (remove duplicate customer/payment block at top of Live Ticket Inspector; keep clean bottom summary with qrcode.react)
+
+## Palette & Typography
+
+- **Top Colors:** `#94a3b8` (73x), `#f8fafc` (44x), `#1d2026` (27x), `rgba(0,0,0,0.1)` (20x), `#ffc174` (20x), `#151a23` (16x), `#56e5a9` (10x), `#0b0e14` (9x), `#ffb3b6` (9x), `rgba(76,5,25,0.4)` (7x), `#e1e2eb` (7x), `#1e2436` (6x)
+- **Fonts:** `JetBrains_Mono:Medium`, `JetBrains_Mono:Bold`, `Inter:Regular`, `Inter:Semi_Bold`, `Plus_Jakarta_Sans:ExtraBold`, `Inter:Medium`, `Plus_Jakarta_Sans:SemiBold`, `Plus_Jakarta_Sans:Bold`
+- **Text Sizes:** `11px`, `12px`, `13px`, `16px`, `40px`, `14px`, `20px`
+- **Border Radii:** `4px`, `9999px`, `12px`, `8px`
+- **Shadows:** `0px_4px_6px_-1px_rgba(0,0,0,0.1),0px_2px_4px_-2px_rgba(0,0,0,0.1)`, `0px_1px_1px_rgba(0,0,0,0.05)`, `0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)`, `0px_25px_50px_-12px_rgba(0,0,0,0.25)`
+
+## Named Figma Sections & Components
+
+- Bento KPI Metrics Matrix:margin (`1:1981`)
+- Bento KPI Metrics Matrix (`1:1982`)
+- Metric 1: Confirmed Revenue (`1:1983`)
+- Metric 2: Holds Countdown (`1:2006`)
+- Metric 3: Gate Scanned / Turnstile (`1:2027`)
+- Paragraph (`1:2036`)
+- Metric 4: Cancellations & Disputes (`1:2047`)
+- Main Content Layout Grid (Table & Side Inspection Drawer preview) (`1:2068`)
+- Ledger Table & Search Filters Column (8 cols on XL) (`1:2069`)
+- Filter & Search Toolbar Container (`1:2070`)
+- Search Input (`1:2072`)
+- Input (`1:2073`)
+- Filter Pills & Date Picker (`1:2077`)
+- Ledger Data Table Card (`1:2096`)
+- Table (`1:2098`)
+- Header → Row (`1:2099`)
+- Cell (`1:2100`)
+- Cell (`1:2102`)
+- Cell (`1:2104`)
+- Cell (`1:2106`)
+- Cell (`1:2108`)
+- Cell (`1:2110`)
+- Cell (`1:2112`)
+- Cell (`1:2114`)
+- Body (`1:2116`)
+- Row (`1:2117`)
+- Data (`1:2118`)
+- Data (`1:2126`)
+- Data (`1:2134`)
+- Data (`1:2143`)
+- Data (`1:2147`)
+- Data (`1:2152`)
+- Data (`1:2156`)
+- Paragraph+Overlay (`1:2157`)
+- Data (`1:2160`)
+- Row (`1:2167`)
+- Data (`1:2168`)
+- Data (`1:2174`)
+- Data (`1:2182`)
+- Data (`1:2191`)
+- Data (`1:2195`)
+- Data (`1:2198`)
+- Data (`1:2202`)
+- Paragraph+Overlay (`1:2203`)
+- Data (`1:2206`)
+- Row (`1:2213`)
+- Data (`1:2214`)
+- Data (`1:2220`)
+- Data (`1:2229`)
+- Data (`1:2238`)
+- Data (`1:2242`)
+- Data (`1:2249`)
+- Data (`1:2253`)
+- Data (`1:2257`)
+- Row (`1:2260`)
+- Data (`1:2261`)
+- Data (`1:2267`)
+- Data (`1:2275`)
+- Data (`1:2284`)
+- Data (`1:2288`)
+- Data (`1:2293`)
+- Data (`1:2297`)
+- Paragraph+Overlay (`1:2298`)
+- Data (`1:2301`)
+- Row (`1:2306`)
+- Data (`1:2307`)
+- Data (`1:2313`)
+- Data (`1:2321`)
+- Data (`1:2330`)
+- Data (`1:2334`)
+- Data (`1:2339`)
+- Data (`1:2343`)
+- Paragraph+Overlay (`1:2344`)
+- Data (`1:2347`)
+- Table Pagination Footer (`1:2350`)
+- Right Column: Detail Quick View Drawer / Live Ticket Inspection (4 cols on XL) (`1:2377`)
+- Ticket Detail Card (`1:2378`)
+- Ambient Backlight Arc for Cinema Atmosphere (`1:2379`)
+- HorizontalBorder (`1:2380`)
+- Cinema Perforated Boarding Pass Component (`1:2388`)
+- ... (+23 nested items)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `CONFIRMED TODAY`
+- `342`
+- `+14.2%`
+- `Gross`
+- `$4,912.50`
+- `PENDING HOLDS`
+- `18`
+- `11 seats`
+- `Countdown`
+- `< 5m left`
+- `TURNSTILE CHECK-IN`
+- `286`
+- `83.6%`
+- `Remaining`
+- `56 seats`
+- `CANCELLED / REFUND`
+- `4`
+- `1.1%`
+- `Ledger Impact`
+- `-$64.00`
+- `Search BK-ID, name, email, seat (e.g. D5)...`
+- `All`
+- `(364)`
+- `Confirmed`
+- `Held`
+- `(18)`
+- `Checked-`
+- `in`
+- `Refunded`
+- `Today • Oct 24, 2024`
+- `ORDER`
+- `ID`
+- `CUSTOMER PROFILE`
+- `FILM & HALL`
+- `SHOWTIME`
+- `SEATS`
+- `TOTAL`
+- `STATE`
+- `GATE ACTION`
+- `BK-`
+- `88419`
+- `POS-`
+- `WEB-01`
+- `SL`
+- `Samantha Laurent`
+- `s.laurent@cinevault.io`
+- `Dune: Part Two`
+- `IMAX`
+- `70MM`
+- `Hall`
+- `01`
+- `17:15`
+- `Started 27m ago`
+- `D5`
+- `D6`
+- `$37.00`
+- `Visa •• 4912`
+- `Checked`
+- `In`
+- `88418`
+- `APP-`
+- `IOS-99`
+- `MR`
+- `Marcus Reid`
+- `m.reid88@outlook.com`
+- `Challengers`
+- `ATMOS`
+- `Hall 04`
+- `18:30`
+- `In 48m`
+- `F12`
+- `$18.50`
+- `Apple Pay`
+- `Valid`
+- `Quick In`
+- `88417`
+- `TEMP-`
+- `HOLD`
+- `Guest Checkout`
+- `198.51.100.24`
+- `Civil War`
+- `STANDARD`
+- `02`
+- `19:00`
+- `In 1h 18m`
+- `H8`
+- `H9`
+- `H10`
+- `$49.50`
+- `Pending Auth`
+- `Expiring:`
+- `03:12`
+- `Release`
+- `88416`
+- `KIOSK-`
+- `03`
+- `EH`
+- `Elena Rostova`
+- `e.rostova@nexusfilm.org`
+- `Furiosa: Mad`
+- `Max Saga`
+- `3D`
+- `Turnstile A`
+- `VIP-`
+- `B1`
+- `B2`
+- `$54.00`
+- `Amex •• 1009`
+- `88415`
+- `REVOKED`
+- `DK`
+- `David Kim`
+- `dkim_design@gmail.com`
+- `Cancelled 14:20`
+- `C3`
+- `C4`
+- `Audit`
+- `Showing 1 - 5 of`
+- `364 entries`
+- `•`
+- `Ledger Hash:`
+- `0x9d4a...f72b`
+- `1`
+- `2`
+- `3`
+- `...`
+- `73`
+- `Live Ticket`
+- `Inspector`
+- `VERIFIED`
+- `PASS`
+- `Customer`
+- `Contact`
+- `Payment`
+- `TXN-CARD-99042 • Stripe`
+- `Settled`
+- `$37.00 USD`
+- `FEATURE FILM`
+- `English (Atmos 7.1) • PG-`
+- `13 • 166m`
+- `DATE`
+- `Oct 24`
+- `TIME`
+- `HALL`
+- `IMAX 1`
+- `Allocated`
+- `Seats (2)`
+- `Row D •`
+- `Seats 05,`
+- `06`
+- `Premium`
+- `Center`
+- `TCK-88419-IMX`
+- `Gate Validated at 17:04:12`
+- `• Turnstile B`
+- `Resend`
+- `Pass`
+- `Issue`
+- `Refund`
+- `SECURITY TRAIL`
+- `Turnstile B unlatched`
+- `17:04:12`
+- `Wallet pass issued`
+- `16:48:02`
+- `Seats locked`
+- `16:45:19`
+- `Gate Scanner`
+- `Ready`
+- `Open Camera`
+- `LEDGER ENGINE V4.8`
+- `Live Gate Check-in Telemetry:`
+- `Turnstile A, B, C Online`
+- `Syncing every 1.5s`
+- `Oct 24, 2024 • 17:42:08 UTC`
+- `BOX OFFICE MANAGEMENT`
+- `/`
+- `RECONCILIATION & ENTRY`
+- `Bookings & Ticket Orders`
+- `Export CSV`
+- `Print Manifest`
+- `+ Manual Box Office Sale`

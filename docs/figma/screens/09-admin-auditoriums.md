@@ -1,0 +1,194 @@
+# Admin — Auditoriums & Seats
+
+- **Figma Frame:** `Admin — Auditoriums & Seats`
+- **Node ID:** `1:1187` (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
+- **Canvas Size:** `1280x1214`
+- **Route(s):** `/admin/auditoriums`
+- **Task(s):** `T-24`, `T-25`, `T-29`
+
+## Palette & Typography
+
+- **Top Colors:** `#1e2436` (140x), `#94a3b8` (118x), `#ffc174` (65x), `rgba(245,158,11,0.2)` (31x), `#f8fafc` (22x), `#0b0e14` (22x), `#e1e2eb` (18x), `#232a38` (8x), `#151a23` (7x), `#56e5a9` (6x), `rgba(0,0,0,0.1)` (6x), `rgba(48,200,143,0.2)` (4x)
+- **Fonts:** `JetBrains_Mono:Medium`, `JetBrains_Mono:Bold`, `Plus_Jakarta_Sans:SemiBold`, `Inter:Regular`, `Plus_Jakarta_Sans:Bold`, `FreeSans:Semi_Bold`, `Inter:Semi_Bold`
+- **Text Sizes:** `11px`, `13px`, `12px`, `16px`, `20px`, `10px`, `14px`
+- **Border Radii:** `4px`, `8px`, `12px`, `9999px`
+- **Shadows:** `0px_0px_4px_rgba(245,158,11,0.2)`, `0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)`, `0px_1px_1px_rgba(0,0,0,0.05)`, `0px_0px_12px_0px_rgba(245,158,11,0.8)`
+
+## Named Figma Sections & Components
+
+- Hall Overview Cards: 3 Halls Mosaic:margin (`1:1214`)
+- Hall Overview Cards: 3 Halls Mosaic (`1:1215`)
+- Hall 1 (Active Focus) (`1:1216`)
+- Paragraph (`1:1225`)
+- Spec pills (`1:1228`)
+- Action row (`1:1249`)
+- Horizontal Divider (`1:1257`)
+- Hall 2 (`1:1258`)
+- Paragraph (`1:1267`)
+- Spec pills (`1:1270`)
+- Hall 3 (`1:1299`)
+- Paragraph (`1:1308`)
+- Spec pills (`1:1311`)
+- Interactive Seat Map Workspace (Main Grid + Inspector Side Panel) (`1:1340`)
+- Theater Visual Editor Canvas (8 cols) (`1:1341`)
+- Canvas Control Bar:margin (`1:1342`)
+- Canvas Control Bar (`1:1343`)
+- Paragraph (`1:1346`)
+- Tier Legend Bar:margin (`1:1361`)
+- Tier Legend Bar (`1:1362`)
+- The Seat Matrix Grid (A to H) (`1:1387`)
+- Row A: ADA + Standard (`1:1389`)
+- Left Wing (`1:1392`)
+- Center Aisle Marker (`1:1411`)
+- Right Wing (`1:1413`)
+- Row B: Standard (`1:1434`)
+- Row C: Standard with 1 blocked seat (`1:1475`)
+- Button - Broken/Maintenance seat (`1:1489`)
+- Row D: Standard (`1:1516`)
+- Row E: VIP Transition Tier (`1:1557`)
+- Row F: Prime VIP (F-08 Currently Selected) (`1:1598`)
+- Row G: VIP Recliner (`1:1639`)
+- Row H: Premium Rear Balcony (`1:1680`)
+- Canvas Footer Quick Actions:margin (`1:1721`)
+- Canvas Footer Quick Actions (`1:1722`)
+- Projection Screen Ambient Arc:margin (`1:1741`)
+- Projection Screen Ambient Arc (`1:1742`)
+- Curving Cinema Screen Arc SVG (`1:1744`)
+- Vector (`1:1745`)
+- Radiance down onto seats (`1:1746`)
+- Configuration & Node Inspector Side Panel (4 cols) (`1:1749`)
+- Seat Inspector Card (`1:1750`)
+- Heading 4 (`1:1756`)
+- Form fields for selected node (`1:1760`)
+- Label (`1:1762`)
+- Input (`1:1764`)
+- Label (`1:1768`)
+- Options (`1:1770`)
+- Label (`1:1774`)
+- Label (`1:1786`)
+- Quick Row Batch Editor Card (`1:1807`)
+- Heading 4 (`1:1813`)
+- Label (`1:1817`)
+- Options (`1:1819`)
+- Label (`1:1823`)
+- Options (`1:1825`)
+- Hall Capacity Summary Counter (`1:1833`)
+- Paragraph (`1:1837`)
+- Operational Breadcrumb & Top Bar (1:1191)
+- Actions (1:1202)
+
+## Extracted UI Copy, Labels & Sample Data
+
+- `HALL 01`
+- `Active`
+- `Utilization: 92.4%`
+- `IMAX Grand Theater`
+- `140 Seats`
+- `Dolby Atmos 12.1`
+- `4K Laser IMAX`
+- `Standard + VIP D-Box`
+- `1.43:1 Aspect Ratio`
+- `Edit Specs`
+- `Seat Map`
+- `HALL 02`
+- `Utilization: 88.1%`
+- `VIP Lux Lounge`
+- `48 Recliners`
+- `Dolby 7.1 Surround`
+- `Dine-in Console`
+- `100% Leather Recliner`
+- `Dual Micro-Lamps`
+- `HALL 03`
+- `Utilization: 76.3%`
+- `Standard Screen 3`
+- `96 Seats`
+- `7.1 Surround Spec`
+- `Christie CP4325`
+- `Standard Ergo Seats`
+- `4 ADA Positions`
+- `Hall 1 — Seating Grid Layout`
+- `Matrix: Rows A–H • 140 Verified Positions • Center`
+- `Walkway Split`
+- `Grid`
+- `Snapped`
+- `Standard ($12.00)`
+- `VIP Recliner ($18.00)`
+- `ADA Accessible ($12.00)`
+- `✕`
+- `Blocked / Maint.`
+- `Selected Node: F-08 (VIP)`
+- `A`
+- `3`
+- `4`
+- `5`
+- `6`
+- `7`
+- `8`
+- `AISLE`
+- `9`
+- `10`
+- `11`
+- `12`
+- `13`
+- `14`
+- `B`
+- `1`
+- `2`
+- `15`
+- `16`
+- `C`
+- `D`
+- `E`
+- `F`
+- `G`
+- `H`
+- `Spacing:`
+- `1150 mm`
+- `Aisle:`
+- `1400 mm`
+- `Incline:`
+- `18.5° Rake`
+- `Bulk Row Generator`
+- `Clear Broken Flags`
+- `CURVED IMAX DUAL LASER SCREEN`
+- `Seat Configuration`
+- `NODE: F-08`
+- `ASSIGNED SEAT ID`
+- `F-08`
+- `PRICING TIER CATEGORY`
+- `OPERATIONAL STATE`
+- `Active /`
+- `Bookable`
+- `Maintenance`
+- `PHYSICAL SEAT HARDWARE SPECS`
+- `Model:`
+- `Ferco Opus Recliner 5`
+- `Power Actuator:`
+- `Online (100%)`
+- `Seatbelt /`
+- `Sensor:`
+- `Capacitive Pad`
+- `#91`
+- `Apply to Selected Node`
+- `Row Batch Operations`
+- `TARGET ROW`
+- `Row F (16 Seats)`
+- `SET ENTIRE ROW`
+- `TIER`
+- `VIP Recliner`
+- `Toggle Row Active`
+- `Shift Seat Numbers`
+- `CALCULATED MAX GROSS`
+- `$2,112.00`
+- `/`
+- `screening`
+- `BOOKABLE /`
+- `TOTAL`
+- `139 /`
+- `140`
+- `Save Seating Layout`
+- `INFRASTRUCTURE`
+- `Auditoriums & Floorplans`
+- `Auditoriums & Seating Configuration`
+- `Import CAD / JSON`
+- `+ Add Auditorium`

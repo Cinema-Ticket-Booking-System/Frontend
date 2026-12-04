@@ -49,6 +49,7 @@
 - `eslint.config.js` — Flat ESLint config with React hooks and refresh plugins.
 - `AGENTS.md` — ⚠ Agent rules: tracker Sheet sync, Figma key `my4V8oncIa4rgg2yYUEXD8`, status human-only, Self-Update Rule.
 - `docs/TASK_TRACKER.md` — Task source mirror: `T-01`–`T-30`, `FIX-01`–`FIX-05`, `API-01`–`API-13`, owners, routes, Figma node IDs.
+- `docs/figma/README.md` — Local Figma mirror index (`Cinema-Page` / `my4V8oncIa4rgg2yYUEXD8`) linking all 13 screens (`docs/figma/screens/*.md`) and shared `docs/figma/tokens.json` so agents avoid re-scraping Figma.
 - `docs/AGENT_CONTEXT_BRIEF.md` — One-line pointer to tracker, repo map, contracts, handoffs, lessons.
 - `docs/ai/contracts.md` — ⚠ Data shapes plus `cinemaService` signatures and mock toggle behavior.
 - `docs/ai/handoff-protocol.md` — Agent ownership table, handoff templates, Token Discipline.
