@@ -6,8 +6,9 @@
     "showtimeId": "sess_103",
     "movieId": "mov_dune_p2",
     "hallId": "hall_01",
+    "date": "2026-10-24",
     "source": "POS-WEB-01",
-    "status": "CONFIRMED",
+    "status": "CHECKED_IN",
     "customer": {
       "name": "Samantha Laurent",
       "email": "s.laurent@cinevault.io",
@@ -43,6 +44,7 @@
     "showtimeId": "st_01",
     "movieId": "mov_dune_p2",
     "hallId": "hall_01",
+    "date": "2026-10-24",
     "source": "POS-WEB-01",
     "status": "CONFIRMED",
     "customer": {
@@ -80,6 +82,7 @@
     "showtimeId": "st_04",
     "movieId": "mov_oppenheimer",
     "hallId": "hall_01",
+    "date": "2026-10-24",
     "source": "POS-WEB-01",
     "status": "CHECKED_IN",
     "customer": {
@@ -108,6 +111,274 @@
       "validated": true,
       "timestamp": "14:48:09",
       "turnstile": "Turnstile A"
+    }
+  },
+  {
+    "orderId": "BK-88418",
+    "holdCode": "#HLD-84919",
+    "ticketCode": "TCK-88418-VIP",
+    "showtimeId": "st_02",
+    "movieId": "mov_dune_p2",
+    "hallId": "hall_02",
+    "date": "2026-10-24",
+    "source": "APP-IOS-99",
+    "status": "CONFIRMED",
+    "customer": {
+      "name": "Marcus Reid",
+      "email": "m.reid88@outlook.com",
+      "phone": "+1 (555) 301-4419"
+    },
+    "movieTitle": "Dune: Part Two",
+    "format": "VIP",
+    "hall": "Hall 2",
+    "showtime": "20:30",
+    "seats": ["B4"],
+    "pricingBreakdown": {
+      "subtotal": 24.0,
+      "imaxSurcharge": 1.0,
+      "serviceFee": 0.2,
+      "tax": 2.08,
+      "total": 27.28
+    },
+    "payment": {
+      "method": "Apple Pay",
+      "transactionId": "TXN-AP-88418",
+      "gateway": "Stripe"
+    },
+    "gateValidation": {
+      "validated": false,
+      "timestamp": "",
+      "turnstile": "Pending"
+    }
+  },
+  {
+    "orderId": "BK-88417",
+    "holdCode": "#HLD-84918",
+    "ticketCode": "TCK-88417-HLD",
+    "showtimeId": "st_01",
+    "movieId": "mov_dune_p2",
+    "hallId": "hall_01",
+    "date": "2026-10-24",
+    "source": "TEMP-HOLD",
+    "status": "HELD",
+    "holdExpiresInSeconds": 192,
+    "customer": {
+      "name": "Guest Checkout",
+      "email": "guest.198.51.100@temp.cinelux.io",
+      "phone": "+1 (555) 010-2400"
+    },
+    "movieTitle": "Dune: Part Two",
+    "format": "IMAX Atmos",
+    "hall": "Hall 1",
+    "showtime": "19:30",
+    "seats": ["H5", "H12"],
+    "pricingBreakdown": {
+      "subtotal": 32.0,
+      "imaxSurcharge": 2.0,
+      "serviceFee": 0.4,
+      "tax": 2.84,
+      "total": 37.24
+    },
+    "payment": {
+      "method": "Pending Auth",
+      "transactionId": "HLD-AUTH-84918",
+      "gateway": "Hold Engine"
+    },
+    "gateValidation": {
+      "validated": false,
+      "timestamp": "",
+      "turnstile": "Hold Locked"
+    }
+  },
+  {
+    "orderId": "BK-88416",
+    "holdCode": "#HLD-84917",
+    "ticketCode": "TCK-88416-HLD",
+    "showtimeId": "st_03",
+    "movieId": "mov_dune_p2",
+    "hallId": "hall_03",
+    "date": "2026-10-24",
+    "source": "TEMP-HOLD",
+    "status": "HELD",
+    "holdExpiresInSeconds": 265,
+    "customer": {
+      "name": "Liam Vance",
+      "email": "l.vance@horizon.dev",
+      "phone": "+1 (555) 619-3302"
+    },
+    "movieTitle": "Dune: Part Two",
+    "format": "Standard 2D",
+    "hall": "Hall 3",
+    "showtime": "21:30",
+    "seats": ["C4"],
+    "pricingBreakdown": {
+      "subtotal": 10.5,
+      "imaxSurcharge": 1.0,
+      "serviceFee": 0.2,
+      "tax": 0.97,
+      "total": 12.67
+    },
+    "payment": {
+      "method": "Pending Auth",
+      "transactionId": "HLD-AUTH-84917",
+      "gateway": "Hold Engine"
+    },
+    "gateValidation": {
+      "validated": false,
+      "timestamp": "",
+      "turnstile": "Hold Locked"
+    }
+  },
+  {
+    "orderId": "BK-88415",
+    "holdCode": "#HLD-84916",
+    "ticketCode": "TCK-88415-STD",
+    "showtimeId": "st_03",
+    "movieId": "mov_dune_p2",
+    "hallId": "hall_03",
+    "date": "2026-10-24",
+    "source": "REVOKED",
+    "status": "REFUNDED",
+    "customer": {
+      "name": "David Kim",
+      "email": "dkim_design@gmail.com",
+      "phone": "+1 (555) 892-4012"
+    },
+    "movieTitle": "Dune: Part Two",
+    "format": "Standard 2D",
+    "hall": "Hall 3",
+    "showtime": "21:30",
+    "seats": ["A1", "A2"],
+    "pricingBreakdown": {
+      "subtotal": 21.0,
+      "imaxSurcharge": 2.0,
+      "serviceFee": 0.4,
+      "tax": 1.93,
+      "total": 25.33
+    },
+    "payment": {
+      "method": "Simulated Card",
+      "transactionId": "TXN-CARD-88415",
+      "gateway": "Stripe"
+    },
+    "gateValidation": {
+      "validated": false,
+      "timestamp": "14:20:05",
+      "turnstile": "Revoked"
+    }
+  },
+  {
+    "orderId": "BK-88414",
+    "holdCode": "#HLD-84915",
+    "ticketCode": "TCK-88414-VIP",
+    "showtimeId": "st_02",
+    "movieId": "mov_dune_p2",
+    "hallId": "hall_02",
+    "date": "2026-10-24",
+    "source": "KIOSK-03",
+    "status": "CHECKED_IN",
+    "customer": {
+      "name": "Chloe Mercer",
+      "email": "c.mercer@nexusfilm.org",
+      "phone": "+1 (555) 703-8821"
+    },
+    "movieTitle": "Dune: Part Two",
+    "format": "VIP",
+    "hall": "Hall 2",
+    "showtime": "20:30",
+    "seats": ["C5", "C6"],
+    "pricingBreakdown": {
+      "subtotal": 48.0,
+      "imaxSurcharge": 2.0,
+      "serviceFee": 0.4,
+      "tax": 4.16,
+      "total": 54.56
+    },
+    "payment": {
+      "method": "Amex •• 1009",
+      "transactionId": "TXN-AMEX-88414",
+      "gateway": "Stripe"
+    },
+    "gateValidation": {
+      "validated": true,
+      "timestamp": "20:11:04",
+      "turnstile": "Turnstile A"
+    }
+  },
+  {
+    "orderId": "BK-88413",
+    "holdCode": "#HLD-84914",
+    "ticketCode": "TCK-88413-IMX",
+    "showtimeId": "sess_201",
+    "movieId": "mov_interstellar",
+    "hallId": "hall_01",
+    "date": "2026-10-25",
+    "source": "POS-WEB-01",
+    "status": "CONFIRMED",
+    "customer": {
+      "name": "Noah Sterling",
+      "email": "n.sterling@orbitmail.io",
+      "phone": "+1 (555) 941-2207"
+    },
+    "movieTitle": "Interstellar",
+    "format": "IMAX Dual Laser",
+    "hall": "Hall 1",
+    "showtime": "18:00",
+    "seats": ["D7", "D8", "D9"],
+    "pricingBreakdown": {
+      "subtotal": 48.0,
+      "imaxSurcharge": 3.0,
+      "serviceFee": 0.6,
+      "tax": 4.26,
+      "total": 55.86
+    },
+    "payment": {
+      "method": "Simulated Card",
+      "transactionId": "TXN-CARD-88413",
+      "gateway": "Stripe"
+    },
+    "gateValidation": {
+      "validated": false,
+      "timestamp": "",
+      "turnstile": "Pending"
+    }
+  },
+  {
+    "orderId": "BK-88412",
+    "holdCode": "#HLD-84913",
+    "ticketCode": "TCK-88412-ATM",
+    "showtimeId": "sess_101",
+    "movieId": "mov_spiderman",
+    "hallId": "hall_03",
+    "date": "2026-10-25",
+    "source": "APP-IOS-99",
+    "status": "REFUNDED",
+    "customer": {
+      "name": "Aria Patel",
+      "email": "aria.patel@studioflow.io",
+      "phone": "+1 (555) 519-7734"
+    },
+    "movieTitle": "Spider-Man: Across the Spider-Verse",
+    "format": "Dolby Atmos",
+    "hall": "Hall 3",
+    "showtime": "14:00",
+    "seats": ["E5", "E6"],
+    "pricingBreakdown": {
+      "subtotal": 21.0,
+      "imaxSurcharge": 2.0,
+      "serviceFee": 0.4,
+      "tax": 1.93,
+      "total": 25.33
+    },
+    "payment": {
+      "method": "CinePass Wallet",
+      "transactionId": "TXN-CP-88412",
+      "gateway": "CinePass"
+    },
+    "gateValidation": {
+      "validated": false,
+      "timestamp": "11:15:40",
+      "turnstile": "Revoked"
     }
   }
 ]

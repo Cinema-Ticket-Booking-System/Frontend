@@ -138,7 +138,7 @@ export default function AdminTopbar({
   const roleSubtitle = getRoleSubtitle(user);
 
   return (
-    <header className="h-16 sticky top-0 z-30 border-b border-[#1E2638] bg-[#0F141F]/85 backdrop-blur-xl px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+    <header className="h-16 sticky top-0 z-30 print:hidden border-b border-[#1E2638] bg-[#0F141F]/85 backdrop-blur-xl px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
       {/* Left: Sidebar Toggle & Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button

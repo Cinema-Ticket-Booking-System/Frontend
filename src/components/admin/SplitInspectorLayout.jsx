@@ -26,6 +26,7 @@ export default function SplitInspectorLayout({
   className = "",
   mainClassName = "",
   inspectorClassName = "",
+  inspectorHeaderClassName = "",
 }) {
   const hasInspectorContent = Boolean(inspector);
   const showAside = hasInspectorContent || (!hideWhenEmpty && Boolean(emptyInspector));
@@ -54,12 +55,14 @@ export default function SplitInspectorLayout({
           {topAccent && (
             <div
               aria-hidden="true"
-              className="h-0.5 w-full bg-gradient-to-r from-transparent via-[#F59E0B]/70 to-transparent shrink-0"
+              className={`h-0.5 w-full bg-gradient-to-r from-transparent via-[#F59E0B]/70 to-transparent shrink-0 ${inspectorHeaderClassName}`.trim()}
             />
           )}
 
           {(inspectorTitle || inspectorBadge || inspectorHeaderActions || onCloseInspector) && (
-            <div className="px-4 py-3.5 border-b border-[#1E2638] flex items-start justify-between gap-3 shrink-0">
+            <div
+              className={`px-4 py-3.5 border-b border-[#1E2638] flex items-start justify-between gap-3 shrink-0 ${inspectorHeaderClassName}`.trim()}
+            >
               <div className="min-w-0 space-y-0.5">
                 {inspectorTitle && (
                   <h2 className="text-sm font-semibold text-[#F8FAFC] truncate">

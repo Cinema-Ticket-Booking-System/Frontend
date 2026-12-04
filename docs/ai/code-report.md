@@ -1,7 +1,7 @@
-TASK: T-14 | STATUS: Done (Sheet + tracker updated; normalized seatInventory model)
+TASK: T-16 | STATUS: Done (Sheet + tracker updated; FIX-04 fixed)
 
-- FILES: src/data/seatInventory.json, src/data/bookings.json, src/services/cinemaService.js, docs/ai/contracts.md, docs/ai/repo-map.md, docs/ai/lessons.md
-- DONE: Normalized per-showtime seat availability into seatInventory.json (linked to bookings.json, halls.json, dashboard.json); holdSeats/createBooking mutate showtime inventory + dashboard KPIs
-- VERIFY: verify_cinema_service.mjs + verify_ssr_render.mjs (pass); npx eslint (pass); npm run build (pass)
-- BLOCK: Live Chrome DevTools browser pass awaits user enabling chrome://inspect/#remote-debugging
-- NEXT: T-16 Bookings & Orders Ledger (/admin/bookings) + FIX-04
+- FILES: package.json, src/data/bookings.json, src/services/cinemaService.js, src/pages/admin/AdminBookingsPage.jsx, src/components/admin/bookings/*, src/App.jsx, docs/ai/contracts.md, docs/ai/repo-map.md, docs/TASK_TRACKER.md
+- DONE: Installed qrcode.react; enriched bookings.json + added checkInBooking/refundBooking/releaseBookingHold; built /admin/bookings with 4 KPI cards, filterable orders table, CSV export, manual sale & refund modals, and FIX-04 Live Ticket Inspector
+- VERIFY: npx eslint src/pages/admin/AdminBookingsPage.jsx src/components/admin/bookings src/services/cinemaService.js src/App.jsx (pass); npm run build (pass)
+- BLOCK: none
+- NEXT: T-17 Live Camera QR Scanner Modal (/admin/bookings)

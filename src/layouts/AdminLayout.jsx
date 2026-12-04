@@ -59,7 +59,7 @@ export default function AdminLayout() {
           activeNavItem={activeNavItem}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto print:p-0 print:overflow-visible">
           <Outlet context={{ searchQuery, setSearchQuery }} />
         </main>
       </div>

@@ -8,6 +8,7 @@
 - `src/pages/auth/LoginPage.jsx` — Sign-in/register tabs, 3 demo role shortcuts, role-to-route redirect; uses `useAuth().login/register`; no props.
 - `src/pages/admin/AdminDashboardPage.jsx` — Sales & Occupancy Dashboard (`/admin/dashboard`); 3 KPI cards (`FIX-03`), turnover alert + turnstile flow chart, status/hall filters from `cinemaService`, sortable occupancy table; reuses `PosterThumbnail`.
 - `src/pages/admin/AdminMoviesPage.jsx` — Movie Catalog Management (`/admin/movies`); 4 KPI cards, search/filters, table/grid toggle, CRUD + bulk import modals, 3 bottom telemetry widgets (DCP, Genre, Terms).
+- `src/pages/admin/AdminBookingsPage.jsx` — Bookings & Orders Ledger (`/admin/bookings`); 4 KPI cards, filterable orders table with pagination & CSV export, Manual Box Office Sale & Refund modals, Live Ticket Inspector (`FIX-04`).
 - `src/pages/customer/SeatGridPreview.jsx` — Dev demo of SeatGrid with booking/editor toggle and live totals; no props; route `/dev/seat-grid`.
 - `src/pages/Placeholder.jsx` — Stub screen showing task title and owner; props `title`, `owner`.
 - `src/layouts/CustomerLayout.jsx` — Public dark navbar with search, My Tickets link and `Outlet`; no props.
@@ -27,6 +28,7 @@
 - `src/components/admin/SplitInspectorLayout.jsx` — Responsive two-column layout with fluid main left workspace and sticky `~360px` right inspector aside.
 - `src/components/admin/index.js` — Barrel re-exports for admin shell and UI primitives.
 - `src/components/admin/movies/*` — `MovieFormModal`, `MovieActionModals` (`DeleteMovieModal`, `MovieDetailModal`, `BulkImportModal`), `MovieTelemetryWidgets`, `PosterThumbnail`, `movieCatalogUtils` for `AdminMoviesPage`.
+- `src/components/admin/bookings/*` — `LiveTicketInspector` (`qrcode.react`, `FIX-04` clean bottom summary, PNG card export), `MiniTicketPrintModal` (58mm/80mm B&W laser/thermal stub), `BookingActionModals` (`ManualSaleModal`, `RefundConfirmModal`), `bookingUtils` for `AdminBookingsPage`.
 - `src/components/common/ProtectedRoute.jsx` — RBAC route guard; props `allowedRoles`, `currentRole`; redirects to `/login` with `state.from`.
 - `src/context/AuthContext.jsx` — Session provider; exports `AuthProvider`; context value `user`, `token`, `role`, `isAuthenticated`, `remembered`, `login`, `register`, `logout`; storage keys `cinelux_token` and `cinelux_user`.
 - `src/context/useAuth.js` — Auth context and hook; exports `AuthContext`, `useAuth`; throws outside `AuthProvider`.
@@ -35,7 +37,7 @@
 ## Services / API
 
 - `src/services/apiClient.js` — ⚠ Axios instance; default export with baseURL `VITE_API_BASE_URL` and Bearer token from `cinelux_token` localStorage/sessionStorage.
-- `src/services/cinemaService.js` — ⚠ Single mock/live service object toggled by `VITE_USE_MOCK_API`; exports `cinemaService` with `getUsers`, `login`, `register`, `getMovies`, `getMovieById`, `getDashboardMetrics`, `getHalls`, `updateHallLayout`, `getShowtimes`, `createShowtime`, `getSeatMap`, `holdSeats`, `getBookings`, `createBooking`.
+- `src/services/cinemaService.js` — ⚠ Single mock/live service object toggled by `VITE_USE_MOCK_API`; exports `cinemaService` with `getUsers`, `login`, `register`, `getMovies`, `getMovieById`, `getDashboardMetrics`, `getHalls`, `updateHallLayout`, `getShowtimes`, `createShowtime`, `getSeatMap`, `holdSeats`, `getBookings`, `createBooking`, `checkInBooking`, `refundBooking`, `releaseBookingHold`.
 - `src/utils/pricingCalculator.js` — ⚠ Shared pricing contract for seats/checkout; exports `calculateOrderTotals(seats, options)` returning `ticketCount`, `subtotal`, `imaxSurcharge`, `serviceFee`, `tax`, `total`; defaults surcharge 1.00, service fee 0.20, tax 8.25%.
 
 ## Mock Data
@@ -53,7 +55,7 @@
 ## Config / Env
 
 - `.env.example` — ⚠ Mock/live switch; `VITE_USE_MOCK_API=true` (mock unless value is `"false"`), `VITE_API_BASE_URL=http://localhost:8000/api/v1`.
-- `package.json` — Scripts `dev`, `build`, `lint`, `preview`; React 19, Vite 8, Tailwind 4, React Router 7, axios, lucide-react.
+- `package.json` — Scripts `dev`, `build`, `lint`, `preview`; React 19, Vite 8, Tailwind 4, React Router 7, axios, lucide-react, qrcode.react.
 - `vite.config.js` — Vite plugins `react()` and `tailwindcss()`; no aliases or proxies.
 - `index.html` — Vite HTML entry mounting `#root`.
 - `src/main.jsx` — Client entry; imports `index.css` and `App`, renders under `StrictMode`.

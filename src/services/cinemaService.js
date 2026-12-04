@@ -557,7 +557,33 @@ export const cinemaService = {
   // --- Bookings & Checkout ---
   async getBookings(params = {}) {
     if (USE_MOCK_API) {
-      return delay([...runtimeBookings]);
+      let list = runtimeBookings.map((b) => ({ ...b }));
+      if (params.status && params.status !== "ALL") {
+        const targetStatus = String(params.status).toUpperCase();
+        list = list.filter(
+          (b) => String(b.status || "").toUpperCase() === targetStatus,
+        );
+      }
+      if (params.date && params.date !== "ALL") {
+        list = list.filter((b) => b.date === params.date);
+      }
+      if (params.search) {
+        const q = String(params.search).trim().toLowerCase();
+        list = list.filter((b) => {
+          const seatMatch = (b.seats || []).some((s) =>
+            String(s).toLowerCase().includes(q),
+          );
+          return (
+            String(b.orderId || "").toLowerCase().includes(q) ||
+            String(b.ticketCode || "").toLowerCase().includes(q) ||
+            String(b.customer?.name || "").toLowerCase().includes(q) ||
+            String(b.customer?.email || "").toLowerCase().includes(q) ||
+            String(b.movieTitle || "").toLowerCase().includes(q) ||
+            seatMatch
+          );
+        });
+      }
+      return delay(list);
     }
     const { data } = await apiClient.get("/bookings", { params });
     return data;
@@ -565,20 +591,62 @@ export const cinemaService = {
 
   async createBooking(payload = {}) {
     if (USE_MOCK_API) {
+      const inv = payload.showtimeId
+        ? runtimeSeatInventory[payload.showtimeId]
+        : null;
+      const requestedSeats = Array.isArray(payload.seats) ? payload.seats : [];
+
+      if (inv && requestedSeats.length > 0) {
+        const soldConflicts = requestedSeats.filter((id) =>
+          inv.soldSeats.includes(id),
+        );
+        const blockedConflicts = requestedSeats.filter((id) =>
+          inv.blockedSeats.includes(id),
+        );
+        const checkHeld = payload.rejectHeldSeats || !payload.holdCode;
+        const heldConflicts = checkHeld
+          ? requestedSeats.filter((id) => inv.heldSeats.includes(id))
+          : [];
+
+        if (
+          soldConflicts.length > 0 ||
+          blockedConflicts.length > 0 ||
+          heldConflicts.length > 0
+        ) {
+          const parts = [];
+          if (soldConflicts.length > 0) {
+            parts.push(`Sold: ${soldConflicts.join(", ")}`);
+          }
+          if (heldConflicts.length > 0) {
+            parts.push(`Held: ${heldConflicts.join(", ")}`);
+          }
+          if (blockedConflicts.length > 0) {
+            parts.push(`Blocked: ${blockedConflicts.join(", ")}`);
+          }
+          return Promise.reject(
+            new Error(`Order unavailable — ${parts.join(" • ")}`),
+          );
+        }
+      }
+
+      const randNum = Math.floor(88500 + Math.random() * 900);
       const newOrder = {
-        orderId: `BK-${Math.floor(88500 + Math.random() * 900)}`,
-        holdCode: payload.holdCode || "#HLD-84920",
-        ticketCode: `TCK-${Math.floor(88500 + Math.random() * 900)}-IMX`,
-        source: "POS-WEB-01",
+        orderId: `BK-${randNum}`,
+        holdCode: payload.holdCode || `#HLD-${randNum}`,
+        ticketCode: `TCK-${randNum}-IMX`,
+        date: payload.date || dashboardData.systemStatus.date,
+        source: payload.source || "POS-WEB-01",
         status: "CONFIRMED",
+        gateValidation: {
+          validated: false,
+          timestamp: "",
+          turnstile: "Pending",
+        },
         ...payload,
       };
       runtimeBookings.unshift(newOrder);
       sessionOrders.push(newOrder);
 
-      const inv = newOrder.showtimeId
-        ? runtimeSeatInventory[newOrder.showtimeId]
-        : null;
       if (inv && Array.isArray(newOrder.seats)) {
         for (const seatId of newOrder.seats) {
           inv.heldSeats = inv.heldSeats.filter((id) => id !== seatId);
@@ -586,9 +654,125 @@ export const cinemaService = {
         }
       }
 
-      return delay(newOrder);
+      return delay({ ...newOrder });
     }
     const { data } = await apiClient.post("/bookings", payload);
+    return data;
+  },
+
+  async checkInBooking(orderId, turnstile = "Turnstile A") {
+    if (USE_MOCK_API) {
+      const idx = runtimeBookings.findIndex((b) => b.orderId === orderId);
+      if (idx === -1) {
+        return Promise.reject(new Error(`Booking ${orderId} not found.`));
+      }
+      const now = new Date();
+      const timestamp = now.toTimeString().slice(0, 8);
+      const existing = runtimeBookings[idx];
+      const updated = {
+        ...existing,
+        status: "CHECKED_IN",
+        gateValidation: {
+          validated: true,
+          timestamp,
+          turnstile,
+        },
+      };
+      runtimeBookings[idx] = updated;
+
+      const inv = updated.showtimeId
+        ? runtimeSeatInventory[updated.showtimeId]
+        : null;
+      if (inv && Array.isArray(updated.seats)) {
+        for (const seatId of updated.seats) {
+          inv.heldSeats = inv.heldSeats.filter((id) => id !== seatId);
+          if (!inv.soldSeats.includes(seatId)) inv.soldSeats.push(seatId);
+        }
+      }
+
+      return delay({ ...updated });
+    }
+    const { data } = await apiClient.post(
+      `/admin/bookings/${orderId}/verify-qr`,
+      { turnstile },
+    );
+    return data;
+  },
+
+  async refundBooking(orderId, reason = "Box office refund") {
+    if (USE_MOCK_API) {
+      const idx = runtimeBookings.findIndex((b) => b.orderId === orderId);
+      if (idx === -1) {
+        return Promise.reject(new Error(`Booking ${orderId} not found.`));
+      }
+      const now = new Date();
+      const timestamp = now.toTimeString().slice(0, 8);
+      const existing = runtimeBookings[idx];
+      const updated = {
+        ...existing,
+        status: "REFUNDED",
+        refundReason: reason,
+        gateValidation: {
+          validated: false,
+          timestamp,
+          turnstile: "Revoked",
+        },
+      };
+      runtimeBookings[idx] = updated;
+
+      const inv = updated.showtimeId
+        ? runtimeSeatInventory[updated.showtimeId]
+        : null;
+      if (inv && Array.isArray(updated.seats)) {
+        const seatSet = new Set(updated.seats);
+        inv.soldSeats = inv.soldSeats.filter((id) => !seatSet.has(id));
+        inv.heldSeats = inv.heldSeats.filter((id) => !seatSet.has(id));
+      }
+
+      return delay({ ...updated });
+    }
+    const { data } = await apiClient.post(
+      `/admin/bookings/${orderId}/refund`,
+      { reason },
+    );
+    return data;
+  },
+
+  async releaseBookingHold(orderId) {
+    if (USE_MOCK_API) {
+      const idx = runtimeBookings.findIndex((b) => b.orderId === orderId);
+      if (idx === -1) {
+        return Promise.reject(new Error(`Booking ${orderId} not found.`));
+      }
+      const now = new Date();
+      const timestamp = now.toTimeString().slice(0, 8);
+      const existing = runtimeBookings[idx];
+      const updated = {
+        ...existing,
+        status: "REFUNDED",
+        source: "RELEASED",
+        refundReason: "Held seats released manually",
+        gateValidation: {
+          validated: false,
+          timestamp,
+          turnstile: "Released",
+        },
+      };
+      runtimeBookings[idx] = updated;
+
+      const inv = updated.showtimeId
+        ? runtimeSeatInventory[updated.showtimeId]
+        : null;
+      if (inv && Array.isArray(updated.seats)) {
+        const seatSet = new Set(updated.seats);
+        inv.heldSeats = inv.heldSeats.filter((id) => !seatSet.has(id));
+      }
+
+      return delay({ ...updated });
+    }
+    const { data } = await apiClient.post(
+      `/admin/bookings/${orderId}/release`,
+    );
     return data;
   },
 };

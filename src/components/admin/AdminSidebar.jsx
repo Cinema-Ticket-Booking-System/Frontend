@@ -129,7 +129,7 @@ export default function AdminSidebar({
     <>
       {/* Desktop Sticky Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 bg-[#0B0E14] border-r border-[#1E2638] sticky top-0 h-screen transition-[width] duration-200 ease-out ${
+        className={`hidden lg:flex print:hidden flex-col shrink-0 bg-[#0B0E14] border-r border-[#1E2638] sticky top-0 h-screen transition-[width] duration-200 ease-out ${
           collapsed ? "w-[76px]" : "w-64"
         }`}
       >
