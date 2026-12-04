@@ -7,7 +7,7 @@ Source: `src/data/*.json` and `src/services/cinemaService.js`. Update every cons
 ```ts
 type Role = "customer" | "scanner" | "admin";
 type SeatStatus = "AVAILABLE" | "SELECTED" | "HELD" | "SOLD" | "BLOCKED";
-type MovieStatus = "NOW_SHOWING" | "COMING_SOON";
+type MovieStatus = "NOW_SHOWING" | "COMING_SOON" | "ARCHIVED";
 type Tier = "STANDARD" | "SWEET_SPOT" | "VIP_RECLINER" | "ADA_ACCESSIBLE";
 interface Matrix {
   rows: string[];
@@ -73,6 +73,9 @@ interface Booking {
   orderId: string;
   holdCode: string;
   ticketCode: string;
+  showtimeId?: string;
+  movieId?: string;
+  hallId?: string;
   source: string;
   status: string;
   seats: string[];
@@ -173,6 +176,14 @@ interface ShowtimeDay {
 
 ```ts
 interface Dashboard {
+  date: string;
+  availableDates: { date: string; label: string }[];
+  hallFilters: {
+    id: string;
+    hallKey: string;
+    label: string;
+    totalSeats: number;
+  }[];
   systemStatus: {
     online: boolean;
     node: string;
@@ -197,14 +208,22 @@ interface Dashboard {
     status: string;
     subtext: string;
     countdownText: string;
-    turnstileFlow: { totalEntries: number; flowDistribution: number[] };
+    turnstileFlow: {
+      gateHealthPercent: number;
+      totalEntries: number;
+      flowDistribution: number[];
+      buckets: { label: string; entries: number }[];
+    };
   };
   showtimesOccupancy: {
     id: string;
+    movieId: string;
     movieTitle: string;
     format: string;
     posterUrl: string;
+    hallId: string;
     hall: string;
+    hallName?: string;
     time: string;
     price: number;
     status: string;
@@ -212,6 +231,23 @@ interface Dashboard {
   }[];
 }
 ```
+Note: `dashboard.json` also stores `snapshotsByDate` keyed by `YYYY-MM-DD` (`2026-10-25`, `2026-10-26`); `cinemaService.getDashboardMetrics({ date })` resolves the matching snapshot, computes live occupancy from `seatInventory.json` + session orders, and enriches `hallFilters`, `activeHalls`, and `posterUrl` from `halls.json` and `movies.json`.
+
+## src/data/seatInventory.json — Record<string, ShowtimeSeatInventory>
+
+```ts
+interface ShowtimeSeatInventory {
+  movieId: string;
+  movieTitle: string;
+  hallId: string;
+  date: string;
+  time: string;
+  soldSeats: string[];
+  heldSeats: string[];
+  blockedSeats: string[];
+}
+```
+Note: Seat availability is scoped per `showtimeId` (which links `movieId` + `hallId` + `date` + `time`), never shared globally across movies in the same hall. Initialized with `bookings.json` at startup and mutated in memory by `holdSeats()` and `createBooking()`.
 
 ## cinemaService methods
 
@@ -224,12 +260,12 @@ interface Dashboard {
 | `register({ name, email, password, phone })` | `Promise<{ user: User without password; token: string }>`                                        | requires name/email/password, rejects duplicate email, role customer, cinePassBalance 25, in-memory only  | `POST /auth/register`                               |
 | `getMovies({ status, search } = {})`         | `Promise<Movie[]>`                                                                               | filters status unless ALL and title/genre contains search                                                 | `GET /movies` with params                           |
 | `getMovieById(id)`                           | `Promise<Movie \| null>`                                                                         | returns match or null                                                                                     | `GET /movies/:id`                                   |
-| `getDashboardMetrics({ date } = {})`         | `Promise<Dashboard>`                                                                             | dashboard.json with date overriding systemStatus.date                                                     | `GET /admin/dashboard/metrics`                      |
+| `getDashboardMetrics({ date } = {})`         | `Promise<Dashboard>`                                                                             | resolves snapshot from dashboard.json snapshotsByDate[date], enriches hallFilters/activeHalls from halls.json & posterUrl from movies.json | `GET /admin/dashboard/metrics`                      |
 | `getHalls()`                                 | `Promise<Hall[]>`                                                                                | cloned halls.json                                                                                         | `GET /admin/auditoriums`                            |
 | `updateHallLayout(hallId, layoutPayload)`    | `Promise<Hall>`                                                                                  | merges hall or builds new object; not persisted                                                           | `PUT /admin/auditoriums/:hallId/layout`             |
 | `getShowtimes({ date } = {})`                | `Promise<ShowtimeDay>`                                                                           | showtimes.json with date override                                                                         | `GET /admin/showtimes`                              |
 | `createShowtime(payload)`                    | `Promise<{ id: string } & typeof payload>`                                                       | returns id sess_timestamp plus payload                                                                    | `POST /admin/showtimes`                             |
-| `getSeatMap(showtimeId)`                     | `Promise<SeatMap>`                                                                               | seats.json with showtimeId override                                                                       | `GET /showtimes/:showtimeId/seats`                  |
-| `holdSeats(showtimeId, seatIds)`             | `Promise<{ holdCode: string; showtimeId: string; seatIds: string[]; expiresInSeconds: number }>` | fixed holdCode #HLD-84920 and 300 seconds                                                                 | `POST /showtimes/:showtimeId/hold` body { seatIds } |
-| `getBookings(params = {})`                   | `Promise<Booking[]>`                                                                             | cloned bookings.json; params ignored                                                                      | `GET /bookings` with params                         |
-| `createBooking(payload)`                     | `Promise<Booking>`                                                                               | generates orderId, ticketCode, source POS-WEB-01, status CONFIRMED; payload spread last and overrides all | `POST /bookings`                                    |
+| `getSeatMap(showtimeId)`                     | `Promise<SeatMap>`                                                                               | builds SeatMap from halls.json matrix + explicit sold/held/blocked sets in seatInventory.json (+ bookings.json); falls back to seats.json for st_1024_01 | `GET /showtimes/:showtimeId/seats`                  |
+| `holdSeats(showtimeId, seatIds)`             | `Promise<{ holdCode: string; showtimeId: string; seatIds: string[]; expiresInSeconds: number }>` | rejects if any seat is sold/blocked; adds seatIds to in-memory heldSeats for showtimeId; returns #HLD-84920 and 300s | `POST /showtimes/:showtimeId/hold` body { seatIds } |
+| `getBookings(params = {})`                   | `Promise<Booking[]>`                                                                             | bookings.json plus session orders created via createBooking                                               | `GET /bookings` with params                         |
+| `createBooking(payload)`                     | `Promise<Booking>`                                                                               | generates orderId, ticketCode, source POS-WEB-01, status CONFIRMED; moves seats from heldSeats to soldSeats in showtimeId inventory & updates dashboard KPIs | `POST /bookings`                                    |

@@ -57,7 +57,7 @@ function resolveSeatState(seat, selectedIds, mode) {
 
 function getSeatClasses(state, tier, accessible) {
   const base =
-    "size-7 sm:size-8 md:size-9 flex items-center justify-center rounded-lg border p-px transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 font-mono text-[9px] sm:text-[10px] md:text-[11px] tracking-[0.44px] leading-none text-center font-medium shrink-0";
+    "w-full aspect-square max-w-[38px] min-w-0 flex items-center justify-center rounded-[5px] sm:rounded-lg border p-px transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 font-mono text-[8px] min-[420px]:text-[9px] sm:text-[10px] md:text-[11px] tracking-[0.2px] sm:tracking-[0.44px] leading-none text-center font-medium select-none";
 
   switch (state) {
     case SEAT_STATES.SELECTED:
@@ -79,24 +79,25 @@ function getSeatClasses(state, tier, accessible) {
 
 function SeatCellContent({ state, seat }) {
   if (state === SEAT_STATES.SOLD)
-    return <X className="w-2.5 h-2.5 md:w-3 md:h-3" strokeWidth={2.5} />;
+    return <X className="w-[52%] h-[52%] max-w-3 max-h-3" strokeWidth={2.5} />;
   if (state === SEAT_STATES.HELD)
-    return <Lock className="w-2.5 h-2.5 md:w-3 md:h-3" strokeWidth={2.5} />;
+    return <Lock className="w-[48%] h-[48%] max-w-3 max-h-3" strokeWidth={2.5} />;
   if (state === SEAT_STATES.SELECTED)
-    return <Check className="w-3 h-3 md:w-3.5 md:h-3.5" strokeWidth={3} />;
+    return <Check className="w-[55%] h-[55%] max-w-3.5 max-h-3.5" strokeWidth={3} />;
   if (seat?.accessible)
-    return <Accessibility className="w-3 h-3 md:w-3.5 md:h-3.5" strokeWidth={2} />;
-  return <span>{seat?.col ?? ""}</span>;
+    return <Accessibility className="w-[55%] h-[55%] max-w-3.5 max-h-3.5" strokeWidth={2} />;
+  return <span className="truncate">{seat?.col ?? ""}</span>;
 }
 
-function SeatCell({ seat, state, mode, onSeatClick }) {
+function SeatCell({ seat, state, tier, mode, onSeatClick }) {
+  const effectiveTier = seat?.tier || tier;
   const isInteractive =
     mode === "editor"
       ? state !== SEAT_STATES.BLOCKED
       : state === SEAT_STATES.AVAILABLE || state === SEAT_STATES.SELECTED;
 
   const title = seat
-    ? `${seat.id} · ${seat.tier}${seat.price != null ? ` · $${Number(seat.price).toFixed(2)}` : ""} · ${state}`
+    ? `${seat.id} · ${effectiveTier}${seat.price != null ? ` · $${Number(seat.price).toFixed(2)}` : ""} · ${state}`
     : "Unavailable position";
 
   return (
@@ -108,7 +109,7 @@ function SeatCell({ seat, state, mode, onSeatClick }) {
       aria-disabled={!isInteractive}
       disabled={!isInteractive}
       onClick={() => isInteractive && onSeatClick?.(seat, state)}
-      className={getSeatClasses(state, seat?.tier, seat?.accessible)}
+      className={getSeatClasses(state, effectiveTier, seat?.accessible)}
     >
       <SeatCellContent state={state} seat={seat} />
     </button>
@@ -263,16 +264,15 @@ function StateLegend() {
 
 // ─── SeatRow ─────────────────────────────────────────────────────────────────
 //
-// Responsive strategy:
-//   - Seats are `size-7 sm:size-8 md:size-9` (28/32/36px)
-//   - Gap between seats: `gap-1 sm:gap-1.5 md:gap-2`
-//   - Center aisle gap: `gap-3 sm:gap-4 md:gap-6`
-//   - Row label: `w-5 sm:w-6` text-[11px] sm:text-[13px]
-//   On very narrow screens the outer scroll wrapper handles overflow.
+// Fluid auto-resizing strategy (no horizontal scroll at any column count):
+//   - Seat wings use CSS Grid `repeat(cols, minmax(0, 1fr))` with `aspect-square`
+//   - Center aisle scales smoothly between 10px and 28px
+//   - Seats cap at 38px on wide screens and shrink proportionally for 12/16/20 cols
 //
 
 function SeatRow({
   row,
+  rowTier,
   columns,
   aisleAfterColumn,
   seatIndex,
@@ -281,24 +281,37 @@ function SeatRow({
   onSeatClick,
   showRowLabels,
 }) {
-  const leftCols = aisleAfterColumn;
-  const rightCols = columns - aisleAfterColumn;
+  const leftCols = Math.max(0, aisleAfterColumn);
+  const rightCols = Math.max(0, columns - leftCols);
 
   return (
-    <div className="flex items-center w-full">
+    <div className="flex items-center w-full min-w-0">
       {/* Left row label */}
       {showRowLabels && (
-        <div className="w-5 sm:w-6 shrink-0 flex items-center justify-center mr-1 sm:mr-3">
-          <span className="font-mono font-bold text-[11px] sm:text-[13px] tracking-[0.26px] text-[#94a3b8]">
+        <div className="w-4 sm:w-6 shrink-0 flex items-center justify-center mr-1 sm:mr-2.5">
+          <span className="font-mono font-bold text-[10px] sm:text-[13px] tracking-[0.26px] text-[#94a3b8]">
             {row}
           </span>
         </div>
       )}
 
-      {/* Seat wings + aisle */}
-      <div className="flex flex-1 items-center justify-center min-w-0">
+      {/* Seat wings + aisle — fluid CSS Grid so all seats fit container width */}
+      <div
+        className="flex-1 grid items-center min-w-0"
+        style={{
+          gridTemplateColumns:
+            rightCols > 0
+              ? `minmax(0, ${leftCols}fr) minmax(10px, 28px) minmax(0, ${rightCols}fr)`
+              : "minmax(0, 1fr)",
+        }}
+      >
         {/* Left wing */}
-        <div className="flex items-center gap-1 sm:gap-1.5 md:gap-2 shrink-0">
+        <div
+          className="grid items-center justify-items-center gap-[2px] min-[420px]:gap-1 sm:gap-1.5 md:gap-2 min-w-0"
+          style={{
+            gridTemplateColumns: `repeat(${leftCols}, minmax(0, 1fr))`,
+          }}
+        >
           {Array.from({ length: leftCols }, (_, i) => {
             const col = i + 1;
             const seatId = `${row}${col}`;
@@ -309,6 +322,7 @@ function SeatRow({
                 key={seatId}
                 seat={seat}
                 state={state}
+                tier={rowTier}
                 mode={mode}
                 onSeatClick={onSeatClick}
               />
@@ -316,40 +330,50 @@ function SeatRow({
           })}
         </div>
 
-        {/* Center aisle — Figma: faint || text, 32px wide */}
-        <div className="w-5 sm:w-7 md:w-8 shrink-0 flex items-center justify-center mx-1 sm:mx-2 md:mx-3">
-          <span
-            className="font-mono text-[9px] sm:text-[11px] text-[rgba(148,163,184,0.2)] tracking-[-0.55px] select-none"
-            aria-hidden="true"
-          >
-            ||
-          </span>
-        </div>
+        {/* Center aisle */}
+        {rightCols > 0 && (
+          <div className="flex items-center justify-center min-w-0 px-0.5 sm:px-1">
+            <span
+              className="font-mono text-[8px] sm:text-[11px] text-[rgba(148,163,184,0.22)] tracking-[-0.55px] select-none"
+              aria-hidden="true"
+            >
+              ||
+            </span>
+          </div>
+        )}
 
         {/* Right wing */}
-        <div className="flex items-center gap-1 sm:gap-1.5 md:gap-2 shrink-0">
-          {Array.from({ length: rightCols }, (_, i) => {
-            const col = aisleAfterColumn + i + 1;
-            const seatId = `${row}${col}`;
-            const seat = seatIndex.get(seatId);
-            const state = resolveSeatState(seat, selectedIds, mode);
-            return (
-              <SeatCell
-                key={seatId}
-                seat={seat}
-                state={state}
-                mode={mode}
-                onSeatClick={onSeatClick}
-              />
-            );
-          })}
-        </div>
+        {rightCols > 0 && (
+          <div
+            className="grid items-center justify-items-center gap-[2px] min-[420px]:gap-1 sm:gap-1.5 md:gap-2 min-w-0"
+            style={{
+              gridTemplateColumns: `repeat(${rightCols}, minmax(0, 1fr))`,
+            }}
+          >
+            {Array.from({ length: rightCols }, (_, i) => {
+              const col = leftCols + i + 1;
+              const seatId = `${row}${col}`;
+              const seat = seatIndex.get(seatId);
+              const state = resolveSeatState(seat, selectedIds, mode);
+              return (
+                <SeatCell
+                  key={seatId}
+                  seat={seat}
+                  state={state}
+                  tier={rowTier}
+                  mode={mode}
+                  onSeatClick={onSeatClick}
+                />
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Right row label */}
       {showRowLabels && (
-        <div className="w-5 sm:w-6 shrink-0 flex items-center justify-center ml-1 sm:ml-3">
-          <span className="font-mono font-bold text-[11px] sm:text-[13px] tracking-[0.26px] text-[#94a3b8]">
+        <div className="w-4 sm:w-6 shrink-0 flex items-center justify-center ml-1 sm:ml-2.5">
+          <span className="font-mono font-bold text-[10px] sm:text-[13px] tracking-[0.26px] text-[#94a3b8]">
             {row}
           </span>
         </div>
@@ -389,6 +413,14 @@ export default function SeatGrid({
     () => new Set(selectedSeatIds),
     [selectedSeatIds],
   );
+  const rowTierMap = useMemo(() => {
+    const map = new Map();
+    (rowBands || []).forEach((band) => {
+      (band.rows || []).forEach((r) => map.set(r, band.tier));
+    });
+    return map;
+  }, [rowBands]);
+  const matrixMaxWidth = Math.min(820, Math.max(480, columns * 46));
 
   if (!rows.length || !columns) {
     return (
@@ -399,25 +431,24 @@ export default function SeatGrid({
   }
 
   return (
-    <div className={`flex flex-col items-center w-full ${className}`}>
+    <div className={`flex flex-col items-center w-full min-w-0 ${className}`}>
       {/* Screen arc + glow */}
       {showScreen && <ScreenArc label={screenLabel} />}
 
       {/* Pricing tier legend chips */}
       {showTierLegend && <TierLegend pricingTiers={pricingTiers} />}
 
-      {/*
-        Seat matrix — responsive strategy:
-        • On wide screens: all seats fit without scrolling (md: 36px × 12 + gaps ≈ 580px)
-        • On narrow screens (sm/mobile): seat size drops to 28px; if still too narrow, horizontal scroll kicks in
-        • `overflow-x-auto` only triggers when content truly overflows
-      */}
-      <div className="w-full overflow-x-auto pb-2 -mx-2 px-2">
-        <div className="flex flex-col gap-1.5 sm:gap-2 md:gap-[10px] min-w-min w-full">
+      {/* Fluid auto-resizing seat matrix — zero horizontal scroll */}
+      <div
+        className="w-full mx-auto overflow-hidden"
+        style={{ maxWidth: `${matrixMaxWidth}px` }}
+      >
+        <div className="flex flex-col gap-1.5 sm:gap-2 md:gap-[10px] w-full">
           {rows.map((row) => (
             <SeatRow
               key={row}
               row={row}
+              rowTier={rowTierMap.get(row) || "STANDARD"}
               columns={columns}
               aisleAfterColumn={aisleAfterColumn}
               seatIndex={seatIndex}

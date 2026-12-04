@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   Film,
   Loader2,
@@ -111,25 +112,48 @@ export default function SeatSelectionPage() {
     }
   };
 
+  const seatCounts = useMemo(() => {
+    const list = seatMap?.seats || [];
+    let available = 0;
+    let held = 0;
+    let sold = 0;
+    for (const seat of list) {
+      if (seat.status === "AVAILABLE") available += 1;
+      else if (seat.status === "HELD") held += 1;
+      else if (seat.status === "SOLD") sold += 1;
+    }
+    return { available, held, sold, total: list.length };
+  }, [seatMap]);
+
   const screenLabel = seatMap?.curvedScreenLabel || DEFAULT_SCREEN_LABEL;
+  const isSoldOut = Boolean(seatMap) && seatCounts.available === 0;
   const canCheckout = selectedSeatIds.length > 0 && !holding;
 
   return (
     <div className="min-h-screen bg-[#0B0E14] pb-28">
-      <div className="max-w-4xl mx-auto px-6 pt-8">
+      <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-6 sm:pt-8">
         {/* Screen header */}
-        <header className="flex flex-wrap items-start justify-between gap-4 mb-6">
-          <div>
+        <header className="flex flex-wrap items-start justify-between gap-4 mb-5 sm:mb-6">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] text-slate-500 mb-2">
+              <button
+                type="button"
+                onClick={() => navigate(-1)}
+                className="inline-flex items-center gap-1 text-slate-400 hover:text-amber-400 transition mr-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back</span>
+              </button>
+              <span className="text-slate-700">|</span>
               <Film className="w-3.5 h-3.5 text-amber-500" />
               <span className="font-mono tracking-wider">CINELUX</span>
               <span>•</span>
               <span>Seat Selection</span>
             </div>
-            <h1 className="text-xl font-bold text-slate-100">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-100">
               {seatMap?.hallName || "Select Your Seats"}
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               {seatMap?.showtimeLabel ? (
                 <span className="font-mono">{seatMap.showtimeLabel}</span>
               ) : (
@@ -137,7 +161,38 @@ export default function SeatSelectionPage() {
               )}
             </p>
           </div>
+
+          {!loading && !loadError && seatMap && (
+            <div className="flex items-center gap-2 flex-wrap font-mono text-[11px]">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                {seatCounts.available} Available
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#F59E0B]/30 bg-[#F59E0B]/10 text-[#FFC174]">
+                {seatCounts.held} Held
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700 bg-[#151a23] text-slate-400">
+                {seatCounts.sold} Sold
+              </span>
+            </div>
+          )}
         </header>
+
+        {/* Sold-out notice */}
+        {!loading && !loadError && isSoldOut && (
+          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-rose-200 font-medium">
+              This showtime is sold out — all {seatCounts.total} seats are currently reserved.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 text-xs font-medium text-rose-100 hover:bg-rose-500/25 transition"
+            >
+              Choose Another Showtime
+            </button>
+          </div>
+        )}
 
         {/* Loading state */}
         {loading && (
@@ -170,7 +225,7 @@ export default function SeatSelectionPage() {
 
         {/* Seat map card */}
         {!loading && !loadError && seatMap && (
-          <div className="rounded-2xl border border-slate-800 bg-[#0F141F] p-6 sm:p-8">
+          <div className="rounded-2xl border border-slate-800 bg-[#0F141F] p-3 sm:p-6 md:p-8">
             <SeatGrid
               seats={seatMap.seats}
               matrix={seatMap.matrix}
@@ -193,7 +248,7 @@ export default function SeatSelectionPage() {
       {/* Sticky checkout bar */}
       {!loading && !loadError && seatMap && (
         <div className="fixed bottom-0 inset-x-0 border-t border-slate-800 bg-[#0F141F]/95 backdrop-blur">
-          <div className="max-w-4xl mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-slate-500">

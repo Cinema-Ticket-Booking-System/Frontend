@@ -1,4 +1,9 @@
 {
+  "availableDates": [
+    { "date": "2026-10-24", "label": "Today, Oct 24" },
+    { "date": "2026-10-25", "label": "Sun, Oct 25" },
+    { "date": "2026-10-26", "label": "Mon, Oct 26" }
+  ],
   "systemStatus": {
     "online": true,
     "node": "HALL-OPERATIONS-PRIME",
@@ -20,48 +25,54 @@
     },
     "occupancyRate": {
       "ratePercent": 74,
-      "capacity": 360,
+      "capacity": 272,
       "peakTime": "19:30"
     }
   },
   "turnoverAlert": {
     "movieId": "mov_dune_p2",
     "movieTitle": "Dune: Part Two",
-    "hall": "Hall 1 \u2022 IMAX",
+    "hall": "Hall 1 • IMAX",
     "status": "Turnover clean completed",
     "subtext": "Gate check-in online (Kiosk #04)",
     "countdownText": "47m to Reel",
     "turnstileFlow": {
+      "gateHealthPercent": 98.2,
       "totalEntries": 214,
-      "flowDistribution": [
-        20,
-        35,
-        65,
-        94
+      "flowDistribution": [20, 35, 65, 94],
+      "buckets": [
+        { "label": "-60m", "entries": 20 },
+        { "label": "-45m", "entries": 35 },
+        { "label": "-30m", "entries": 65 },
+        { "label": "-15m", "entries": 94 }
       ]
     }
   },
   "showtimesOccupancy": [
     {
       "id": "st_01",
+      "movieId": "mov_dune_p2",
       "movieTitle": "Dune: Part Two",
       "format": "IMAX Atmos",
       "posterUrl": "/posters/dune-part-two.jpg",
+      "hallId": "hall_01",
       "hall": "Hall 1",
       "time": "19:30",
       "price": 16.0,
       "occupancy": {
-        "booked": 84,
-        "total": 120,
+        "booked": 90,
+        "total": 128,
         "percentage": 70
       },
       "status": "Filling"
     },
     {
       "id": "st_02",
+      "movieId": "mov_dune_p2",
       "movieTitle": "Dune: Part Two",
       "format": "VIP",
       "posterUrl": "/posters/dune-part-two.jpg",
+      "hallId": "hall_02",
       "hall": "Hall 2",
       "time": "20:30",
       "price": 24.0,
@@ -74,48 +85,291 @@
     },
     {
       "id": "st_03",
+      "movieId": "mov_dune_p2",
       "movieTitle": "Dune: Part Two",
       "format": "Standard 2D",
       "posterUrl": "/posters/dune-part-two.jpg",
+      "hallId": "hall_03",
       "hall": "Hall 3",
       "time": "21:30",
       "price": 10.5,
       "occupancy": {
-        "booked": 36,
-        "total": 120,
+        "booked": 29,
+        "total": 96,
         "percentage": 30
       },
       "status": "Available"
     },
     {
       "id": "st_04",
+      "movieId": "mov_oppenheimer",
       "movieTitle": "Oppenheimer",
       "format": "70mm",
       "posterUrl": "/posters/oppenheimer.jpg",
+      "hallId": "hall_01",
       "hall": "Hall 1",
       "time": "15:00",
       "price": 14.5,
       "occupancy": {
-        "booked": 112,
-        "total": 120,
+        "booked": 119,
+        "total": 128,
         "percentage": 93
       },
       "status": "Filling"
     },
     {
       "id": "st_05",
+      "movieId": "mov_spiderman",
       "movieTitle": "Spider-Man: Across the Spider-Verse",
       "format": "Standard 2D",
       "posterUrl": "/posters/spiderman.jpg",
+      "hallId": "hall_03",
       "hall": "Hall 3",
       "time": "17:30",
       "price": 9.5,
       "occupancy": {
-        "booked": 95,
-        "total": 120,
+        "booked": 76,
+        "total": 96,
         "percentage": 79
       },
       "status": "Available"
     }
-  ]
+  ],
+  "snapshotsByDate": {
+    "2026-10-25": {
+      "kpis": {
+        "totalBookings": {
+          "value": 418,
+          "deltaPercent": 18.4,
+          "subtext": "694 tickets issued"
+        },
+        "confirmedSales": {
+          "value": 3640,
+          "currency": "USD",
+          "deltaAmount": 580,
+          "subtext": "$15.40 avg yield"
+        },
+        "occupancyRate": {
+          "ratePercent": 86,
+          "capacity": 272,
+          "peakTime": "20:00"
+        }
+      },
+      "turnoverAlert": {
+        "movieId": "mov_interstellar",
+        "movieTitle": "Interstellar",
+        "hall": "Hall 1 • IMAX",
+        "status": "Turnover clean completed",
+        "subtext": "Gate check-in online (Kiosk #02)",
+        "countdownText": "28m to Reel",
+        "turnstileFlow": {
+          "gateHealthPercent": 99.1,
+          "totalEntries": 268,
+          "flowDistribution": [34, 52, 84, 98],
+          "buckets": [
+            { "label": "-60m", "entries": 34 },
+            { "label": "-45m", "entries": 52 },
+            { "label": "-30m", "entries": 84 },
+            { "label": "-15m", "entries": 98 }
+          ]
+        }
+      },
+      "showtimesOccupancy": [
+        {
+          "id": "st_25_01",
+          "movieId": "mov_interstellar",
+          "movieTitle": "Interstellar",
+          "format": "IMAX 70mm",
+          "posterUrl": "/posters/interstellar.jpg",
+          "hallId": "hall_01",
+          "hall": "Hall 1",
+          "time": "20:00",
+          "price": 18.5,
+          "occupancy": {
+            "booked": 128,
+            "total": 128,
+            "percentage": 100
+          },
+          "status": "Sold Out"
+        },
+        {
+          "id": "st_25_02",
+          "movieId": "mov_dune_p2",
+          "movieTitle": "Dune: Part Two",
+          "format": "VIP",
+          "posterUrl": "/posters/dune-part-two.jpg",
+          "hallId": "hall_02",
+          "hall": "Hall 2",
+          "time": "18:30",
+          "price": 24.0,
+          "occupancy": {
+            "booked": 45,
+            "total": 48,
+            "percentage": 94
+          },
+          "status": "Filling"
+        },
+        {
+          "id": "st_25_03",
+          "movieId": "mov_spiderman",
+          "movieTitle": "Spider-Man: Across the Spider-Verse",
+          "format": "Standard 2D",
+          "posterUrl": "/posters/spiderman.jpg",
+          "hallId": "hall_03",
+          "hall": "Hall 3",
+          "time": "14:00",
+          "price": 10.5,
+          "occupancy": {
+            "booked": 74,
+            "total": 96,
+            "percentage": 77
+          },
+          "status": "Available"
+        },
+        {
+          "id": "st_25_04",
+          "movieId": "mov_oppenheimer",
+          "movieTitle": "Oppenheimer",
+          "format": "70mm",
+          "posterUrl": "/posters/oppenheimer.jpg",
+          "hallId": "hall_01",
+          "hall": "Hall 1",
+          "time": "16:15",
+          "price": 16.0,
+          "occupancy": {
+            "booked": 111,
+            "total": 128,
+            "percentage": 87
+          },
+          "status": "Filling"
+        },
+        {
+          "id": "st_25_05",
+          "movieId": "mov_dune_p2",
+          "movieTitle": "Dune: Part Two",
+          "format": "Standard 2D",
+          "posterUrl": "/posters/dune-part-two.jpg",
+          "hallId": "hall_03",
+          "hall": "Hall 3",
+          "time": "21:00",
+          "price": 10.5,
+          "occupancy": {
+            "booked": 68,
+            "total": 96,
+            "percentage": 71
+          },
+          "status": "Available"
+        }
+      ]
+    },
+    "2026-10-26": {
+      "kpis": {
+        "totalBookings": {
+          "value": 215,
+          "deltaPercent": -6.2,
+          "subtext": "364 tickets issued"
+        },
+        "confirmedSales": {
+          "value": 1840,
+          "currency": "USD",
+          "deltaAmount": 124,
+          "subtext": "$13.65 avg yield"
+        },
+        "occupancyRate": {
+          "ratePercent": 58,
+          "capacity": 272,
+          "peakTime": "19:00"
+        }
+      },
+      "turnoverAlert": {
+        "movieId": "mov_oppenheimer",
+        "movieTitle": "Oppenheimer",
+        "hall": "Hall 1 • 70mm",
+        "status": "Projector calibration verified",
+        "subtext": "Gate check-in online (Kiosk #01)",
+        "countdownText": "62m to Reel",
+        "turnstileFlow": {
+          "gateHealthPercent": 97.4,
+          "totalEntries": 142,
+          "flowDistribution": [14, 28, 44, 56],
+          "buckets": [
+            { "label": "-60m", "entries": 14 },
+            { "label": "-45m", "entries": 28 },
+            { "label": "-30m", "entries": 44 },
+            { "label": "-15m", "entries": 56 }
+          ]
+        }
+      },
+      "showtimesOccupancy": [
+        {
+          "id": "st_26_01",
+          "movieId": "mov_oppenheimer",
+          "movieTitle": "Oppenheimer",
+          "format": "70mm",
+          "posterUrl": "/posters/oppenheimer.jpg",
+          "hallId": "hall_01",
+          "hall": "Hall 1",
+          "time": "19:00",
+          "price": 14.5,
+          "occupancy": {
+            "booked": 106,
+            "total": 128,
+            "percentage": 83
+          },
+          "status": "Filling"
+        },
+        {
+          "id": "st_26_02",
+          "movieId": "mov_interstellar",
+          "movieTitle": "Interstellar",
+          "format": "VIP",
+          "posterUrl": "/posters/interstellar.jpg",
+          "hallId": "hall_02",
+          "hall": "Hall 2",
+          "time": "19:45",
+          "price": 24.0,
+          "occupancy": {
+            "booked": 34,
+            "total": 48,
+            "percentage": 71
+          },
+          "status": "Available"
+        },
+        {
+          "id": "st_26_03",
+          "movieId": "mov_spiderman",
+          "movieTitle": "Spider-Man: Across the Spider-Verse",
+          "format": "Standard 2D",
+          "posterUrl": "/posters/spiderman.jpg",
+          "hallId": "hall_03",
+          "hall": "Hall 3",
+          "time": "16:30",
+          "price": 9.5,
+          "occupancy": {
+            "booked": 42,
+            "total": 96,
+            "percentage": 44
+          },
+          "status": "Available"
+        },
+        {
+          "id": "st_26_04",
+          "movieId": "mov_dune_p2",
+          "movieTitle": "Dune: Part Two",
+          "format": "IMAX Atmos",
+          "posterUrl": "/posters/dune-part-two.jpg",
+          "hallId": "hall_01",
+          "hall": "Hall 1",
+          "time": "21:45",
+          "price": 16.0,
+          "occupancy": {
+            "booked": 68,
+            "total": 128,
+            "percentage": 53
+          },
+          "status": "Available"
+        }
+      ]
+    }
+  }
 }

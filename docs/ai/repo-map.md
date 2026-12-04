@@ -6,6 +6,8 @@
 
 - `src/App.jsx` — Route table: `/login`, customer routes, protected `/admin/*`, `/dev/seat-grid`, 404 redirect; default export `App`; most routes still render `Placeholder`.
 - `src/pages/auth/LoginPage.jsx` — Sign-in/register tabs, 3 demo role shortcuts, role-to-route redirect; uses `useAuth().login/register`; no props.
+- `src/pages/admin/AdminDashboardPage.jsx` — Sales & Occupancy Dashboard (`/admin/dashboard`); 3 KPI cards (`FIX-03`), turnover alert + turnstile flow chart, status/hall filters from `cinemaService`, sortable occupancy table; reuses `PosterThumbnail`.
+- `src/pages/admin/AdminMoviesPage.jsx` — Movie Catalog Management (`/admin/movies`); 4 KPI cards, search/filters, table/grid toggle, CRUD + bulk import modals, 3 bottom telemetry widgets (DCP, Genre, Terms).
 - `src/pages/customer/SeatGridPreview.jsx` — Dev demo of SeatGrid with booking/editor toggle and live totals; no props; route `/dev/seat-grid`.
 - `src/pages/Placeholder.jsx` — Stub screen showing task title and owner; props `title`, `owner`.
 - `src/layouts/CustomerLayout.jsx` — Public dark navbar with search, My Tickets link and `Outlet`; no props.
@@ -24,6 +26,7 @@
 - `src/components/admin/SearchFilterBar.jsx` — Unified search input with clear button, quick filter pills with counts, optional select dropdowns, and right action slot.
 - `src/components/admin/SplitInspectorLayout.jsx` — Responsive two-column layout with fluid main left workspace and sticky `~360px` right inspector aside.
 - `src/components/admin/index.js` — Barrel re-exports for admin shell and UI primitives.
+- `src/components/admin/movies/*` — `MovieFormModal`, `MovieActionModals` (`DeleteMovieModal`, `MovieDetailModal`, `BulkImportModal`), `MovieTelemetryWidgets`, `PosterThumbnail`, `movieCatalogUtils` for `AdminMoviesPage`.
 - `src/components/common/ProtectedRoute.jsx` — RBAC route guard; props `allowedRoles`, `currentRole`; redirects to `/login` with `state.from`.
 - `src/context/AuthContext.jsx` — Session provider; exports `AuthProvider`; context value `user`, `token`, `role`, `isAuthenticated`, `remembered`, `login`, `register`, `logout`; storage keys `cinelux_token` and `cinelux_user`.
 - `src/context/useAuth.js` — Auth context and hook; exports `AuthContext`, `useAuth`; throws outside `AuthProvider`.
@@ -37,13 +40,15 @@
 
 ## Mock Data
 
-- `src/data/movies.json` — ⚠ Array; `id`, `title`, `slug`, `posterUrl`, `durationMinutes`, `director`, `rating`, `rottenTomatoesScore`, `genres`, `formats`, `status` (`NOW_SHOWING|COMING_SOON`), `releaseDate`, `grossVelocity`, `avgOccupancyRate`, `synopsis`.
-- `src/data/seats.json` — ⚠ Single showtime map; `showtimeId`, `hallId`, `hallName`, `showtimeLabel`, `holdDurationSeconds`, `matrix{rows,columns,aisleAfterColumn}`, `pricingTiers`, `seats[]{id,row,col,tier,price,status,accessible}`; 8 rows x 12 columns.
-- `src/data/bookings.json` — ⚠ Array; `orderId`, `holdCode`, `ticketCode`, `source`, `status`, `customer`, `movieTitle`, `format`, `hall`, `showtime`, `seats[]`, `pricingBreakdown`, `payment`, `gateValidation`.
+- `src/data/movies.json` — ⚠ Array (5 baseline titles: `mov_dune_p2`, `mov_oppenheimer`, `mov_spiderman`, `mov_interstellar`, `mov_furiosa`); `id`, `title`, `slug`, `posterUrl`, `durationMinutes`, `director`, `rating`, `rottenTomatoesScore`, `genres`, `formats`, `status` (`NOW_SHOWING|COMING_SOON|ARCHIVED`), `releaseDate`, `grossVelocity`, `avgOccupancyRate`, `synopsis`.
+- `src/data/seats.json` — ⚠ Single fallback showtime map (`st_1024_01`) used by `SeatGridPreview`; `showtimeId`, `hallId`, `hallName`, `showtimeLabel`, `holdDurationSeconds`, `matrix`, `pricingTiers`, `seats[]`.
+- `src/data/seatInventory.json` — ⚠ Per-showtime explicit `soldSeats[]`, `heldSeats[]`, `blockedSeats[]` keyed by `showtimeId` (links `movieId` + `hallId` + `date` + `time`).
+- `src/data/bookings.json` — ⚠ Array; `orderId`, `holdCode`, `ticketCode`, `showtimeId`, `movieId`, `hallId`, `source`, `status`, `customer`, `movieTitle`, `format`, `hall`, `showtime`, `seats[]`, `pricingBreakdown`, `payment`, `gateValidation`.
 - `src/data/users.json` — ⚠ Array of demo accounts; `id`, `name`, `email`, `password`, `role` (`customer|scanner|admin`), `phone`, `avatarUrl`, `cinePassBalance`, `token`.
 - `src/data/halls.json` — Array; `id`, `name`, `code`, `status`, `utilization`, `totalSeats`, `bookableSeats`, `features`, `curvedScreenLabel`, `specs`, `pricingTiers`, `matrix`.
 - `src/data/showtimes.json` — Object; `date`, `timelineWindow{startHour,endHour,stepMinutes}`, `kpis`, `halls[]{hallId,hallName,tag,capacity,sessions[]{id,movieId,movieTitle,startTime,endTime,occupancyPercent,status,basePrice}}`.
-- `src/data/dashboard.json` — Object; `systemStatus`, `kpis{totalBookings,confirmedSales,occupancyRate}`, `turnoverAlert`, `showtimesOccupancy[]` and telemetry widgets.
+- `src/data/dashboard.json` — Object; `availableDates[]`, `systemStatus`, `kpis{totalBookings,confirmedSales,occupancyRate}`, `turnoverAlert` (with `turnstileFlow.gateHealthPercent` + `buckets[]`), `showtimesOccupancy[]` (`movieId`, `hallId`), and `snapshotsByDate` (`2026-10-25`, `2026-10-26`).
+- `public/posters/*.jpg` — Figma-scraped movie poster JPEGs (`dune-part-two.jpg`, `oppenheimer.jpg`, `furiosa.jpg`, `interstellar.jpg`, `spiderman.jpg`, `spider-verse.jpg`) referenced by `movies.json` and `dashboard.json`.
 
 ## Config / Env
 

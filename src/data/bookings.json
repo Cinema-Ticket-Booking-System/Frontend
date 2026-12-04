@@ -3,6 +3,9 @@
     "orderId": "BK-88419",
     "holdCode": "#HLD-84920",
     "ticketCode": "TCK-88419-IMX",
+    "showtimeId": "sess_103",
+    "movieId": "mov_dune_p2",
+    "hallId": "hall_01",
     "source": "POS-WEB-01",
     "status": "CONFIRMED",
     "customer": {
@@ -31,6 +34,80 @@
       "validated": true,
       "timestamp": "17:04:12",
       "turnstile": "Turnstile B"
+    }
+  },
+  {
+    "orderId": "BK-88420",
+    "holdCode": "#HLD-84921",
+    "ticketCode": "TCK-88420-IMX",
+    "showtimeId": "st_01",
+    "movieId": "mov_dune_p2",
+    "hallId": "hall_01",
+    "source": "POS-WEB-01",
+    "status": "CONFIRMED",
+    "customer": {
+      "name": "Marcus Chen",
+      "email": "m.chen@cinelux.io",
+      "phone": "+1 (555) 412-9930"
+    },
+    "movieTitle": "Dune: Part Two",
+    "format": "IMAX Atmos",
+    "hall": "Hall 1",
+    "showtime": "19:30",
+    "seats": ["D5", "D6"],
+    "pricingBreakdown": {
+      "subtotal": 32.0,
+      "imaxSurcharge": 2.0,
+      "serviceFee": 0.4,
+      "tax": 2.84,
+      "total": 37.24
+    },
+    "payment": {
+      "method": "CinePass Wallet",
+      "transactionId": "TXN-CP-99081",
+      "gateway": "CinePass"
+    },
+    "gateValidation": {
+      "validated": false,
+      "timestamp": "",
+      "turnstile": "Pending"
+    }
+  },
+  {
+    "orderId": "BK-88421",
+    "holdCode": "#HLD-84922",
+    "ticketCode": "TCK-88421-70M",
+    "showtimeId": "st_04",
+    "movieId": "mov_oppenheimer",
+    "hallId": "hall_01",
+    "source": "POS-WEB-01",
+    "status": "CHECKED_IN",
+    "customer": {
+      "name": "Elena Rostova",
+      "email": "e.rostova@cinelux.io",
+      "phone": "+1 (555) 780-1142"
+    },
+    "movieTitle": "Oppenheimer",
+    "format": "70mm",
+    "hall": "Hall 1",
+    "showtime": "15:00",
+    "seats": ["A5", "A6"],
+    "pricingBreakdown": {
+      "subtotal": 26.0,
+      "imaxSurcharge": 2.0,
+      "serviceFee": 0.4,
+      "tax": 2.34,
+      "total": 30.74
+    },
+    "payment": {
+      "method": "Simulated Card",
+      "transactionId": "TXN-CARD-99104",
+      "gateway": "Stripe"
+    },
+    "gateValidation": {
+      "validated": true,
+      "timestamp": "14:48:09",
+      "turnstile": "Turnstile A"
     }
   }
 ]

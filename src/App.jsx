@@ -9,6 +9,8 @@ import Placeholder from "./pages/Placeholder";
 import LoginPage from "./pages/auth/LoginPage";
 import SeatGridPreview from "./pages/customer/SeatGridPreview";
 import SeatSelectionPage from "./pages/customer/SeatSelectionPage";
+import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
+import AdminMoviesPage from "./pages/admin/AdminMoviesPage";
 
 export default function App() {
   return (
@@ -88,21 +90,11 @@ export default function App() {
               />
               <Route
                 path="/admin/dashboard"
-                element={
-                  <Placeholder
-                    title="Sales & Occupancy Dashboard"
-                    owner="Yanpich"
-                  />
-                }
+                element={<AdminDashboardPage />}
               />
               <Route
                 path="/admin/movies"
-                element={
-                  <Placeholder
-                    title="Movie Catalog Management"
-                    owner="Yanpich"
-                  />
-                }
+                element={<AdminMoviesPage />}
               />
               <Route
                 path="/admin/auditoriums"

@@ -6,6 +6,7 @@ import bookingsData from "../data/bookings.json";
 import dashboardData from "../data/dashboard.json";
 import hallsData from "../data/halls.json";
 import showtimesData from "../data/showtimes.json";
+import seatInventoryData from "../data/seatInventory.json";
 
 const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== "false";
 
@@ -15,10 +16,226 @@ const delay = (result, ms = 150) =>
 // In-memory store for users created via mock registration during the session
 const registeredMockUsers = [];
 
+// In-memory normalized seat inventory & bookings synced from JSON contracts
+const runtimeBookings = bookingsData.map((b) => ({ ...b }));
+const sessionOrders = [];
+const runtimeSeatInventory = (() => {
+  const store = {};
+  for (const [showtimeId, entry] of Object.entries(seatInventoryData)) {
+    store[showtimeId] = {
+      ...entry,
+      soldSeats: [...(entry.soldSeats || [])],
+      heldSeats: [...(entry.heldSeats || [])],
+      blockedSeats: [...(entry.blockedSeats || [])],
+    };
+  }
+  for (const booking of runtimeBookings) {
+    const inv = booking.showtimeId ? store[booking.showtimeId] : null;
+    if (!inv || !Array.isArray(booking.seats)) continue;
+    const status = String(booking.status || "").toUpperCase();
+    if (status === "CONFIRMED" || status === "CHECKED_IN") {
+      for (const seatId of booking.seats) {
+        if (!inv.soldSeats.includes(seatId)) inv.soldSeats.push(seatId);
+        inv.heldSeats = inv.heldSeats.filter((id) => id !== seatId);
+      }
+    } else if (status === "HELD") {
+      for (const seatId of booking.seats) {
+        if (!inv.soldSeats.includes(seatId) && !inv.heldSeats.includes(seatId)) {
+          inv.heldSeats.push(seatId);
+        }
+      }
+    }
+  }
+  return store;
+})();
+
 function sanitizeUser(user) {
   const safeUser = { ...user };
   delete safeUser.password;
   return safeUser;
+}
+
+function findShowtimeRecord(showtimeId) {
+  if (!showtimeId) return null;
+
+  const dashDefaultMatch = (dashboardData.showtimesOccupancy || []).find(
+    (item) => item.id === showtimeId,
+  );
+  if (dashDefaultMatch) {
+    return {
+      id: dashDefaultMatch.id,
+      movieTitle: dashDefaultMatch.movieTitle,
+      format: dashDefaultMatch.format,
+      hallId: dashDefaultMatch.hallId,
+      hallLabel: dashDefaultMatch.hall,
+      date: dashboardData.systemStatus.date,
+      time: dashDefaultMatch.time,
+      price: dashDefaultMatch.price,
+      booked: dashDefaultMatch.occupancy?.booked,
+      percentage: dashDefaultMatch.occupancy?.percentage ?? 0,
+      status: dashDefaultMatch.status,
+    };
+  }
+
+  const snapshots = dashboardData.snapshotsByDate || {};
+  for (const [dateKey, snap] of Object.entries(snapshots)) {
+    const match = (snap?.showtimesOccupancy || []).find(
+      (item) => item.id === showtimeId,
+    );
+    if (match) {
+      return {
+        id: match.id,
+        movieTitle: match.movieTitle,
+        format: match.format,
+        hallId: match.hallId,
+        hallLabel: match.hall,
+        date: dateKey,
+        time: match.time,
+        price: match.price,
+        booked: match.occupancy?.booked,
+        percentage: match.occupancy?.percentage ?? 0,
+        status: match.status,
+      };
+    }
+  }
+
+  for (const hallEntry of showtimesData.halls || []) {
+    const sess = (hallEntry.sessions || []).find((s) => s.id === showtimeId);
+    if (sess) {
+      return {
+        id: sess.id,
+        movieTitle: sess.movieTitle,
+        format: hallEntry.tag,
+        hallId: hallEntry.hallId,
+        hallLabel: hallEntry.hallName,
+        date: showtimesData.date,
+        time: sess.startTime,
+        price: sess.basePrice,
+        booked: null,
+        percentage: sess.occupancyPercent ?? 0,
+        status: sess.status,
+      };
+    }
+  }
+
+  return null;
+}
+
+function resolveTierForRow(rowLabel, hallPricingTiers) {
+  const hasStandard = Boolean(hallPricingTiers?.STANDARD);
+  const hasVip = Boolean(hallPricingTiers?.VIP_RECLINER);
+  if (!hasStandard && hasVip) return "VIP_RECLINER";
+  if (hasStandard && hasVip) {
+    if (rowLabel === "G" || rowLabel === "H") return "VIP_RECLINER";
+    if (rowLabel === "D" || rowLabel === "E" || rowLabel === "F") {
+      return "SWEET_SPOT";
+    }
+    return "STANDARD";
+  }
+  return "STANDARD";
+}
+
+function buildSeatMapForShowtime(showtimeId) {
+  const inv = runtimeSeatInventory[showtimeId];
+  const record = findShowtimeRecord(showtimeId);
+  if (!inv && !record) return null;
+
+  const hallId = record?.hallId || inv?.hallId;
+  const hall = hallsData.find((h) => h.id === hallId) || hallsData[0];
+  const matrix = hall?.matrix || seatsData.matrix;
+  const rows = matrix.rows || [];
+  const columns = Number(matrix.columns || 12);
+  const totalSeats = rows.length * columns;
+
+  const basePrice = Number(record?.price || 14.5);
+  const hallTiers = hall?.pricingTiers || {};
+  const pricingTiers = {};
+
+  if (!hallTiers.STANDARD && hallTiers.VIP_RECLINER) {
+    pricingTiers.VIP_RECLINER = {
+      label: hallTiers.VIP_RECLINER.label || "VIP Ultra Recliner",
+      price: basePrice,
+    };
+  } else if (hallTiers.STANDARD && hallTiers.VIP_RECLINER) {
+    pricingTiers.STANDARD = {
+      label: hallTiers.STANDARD.label || "Standard",
+      price: Number((basePrice - 1.5).toFixed(2)),
+    };
+    pricingTiers.SWEET_SPOT = {
+      label: "Sweet Spot",
+      price: basePrice,
+    };
+    pricingTiers.VIP_RECLINER = {
+      label: hallTiers.VIP_RECLINER.label || "VIP Recliner",
+      price: Number(
+        Math.max(
+          hallTiers.VIP_RECLINER.price || basePrice + 2,
+          basePrice + 2,
+        ).toFixed(2),
+      ),
+    };
+  } else {
+    pricingTiers.STANDARD = {
+      label: hallTiers.STANDARD?.label || "Standard",
+      price: basePrice,
+    };
+  }
+
+  const soldSet = new Set(inv?.soldSeats || []);
+  const heldSet = new Set(inv?.heldSeats || []);
+  const blockedSet = new Set(inv?.blockedSeats || []);
+
+  const seats = [];
+  for (let rIdx = 0; rIdx < rows.length; rIdx += 1) {
+    const rowLabel = rows[rIdx];
+    const tier = resolveTierForRow(rowLabel, hallTiers);
+    const tierPrice = pricingTiers[tier]?.price ?? basePrice;
+    for (let col = 1; col <= columns; col += 1) {
+      const id = `${rowLabel}${col}`;
+      const accessible =
+        rowLabel === "C" &&
+        (col === 1 || col === columns) &&
+        Boolean(hallTiers.ADA_ACCESSIBLE);
+      let status = "AVAILABLE";
+      if (blockedSet.has(id)) status = "BLOCKED";
+      else if (soldSet.has(id)) status = "SOLD";
+      else if (heldSet.has(id)) status = "HELD";
+
+      seats.push({
+        id,
+        row: rowLabel,
+        col,
+        tier,
+        price: tierPrice,
+        status,
+        accessible,
+      });
+    }
+  }
+
+  const bookedCount = seats.filter(
+    (s) => s.status === "SOLD" || s.status === "HELD",
+  ).length;
+  const pct = totalSeats > 0 ? Math.round((bookedCount / totalSeats) * 100) : 0;
+  const movieTitle = record?.movieTitle || inv?.movieTitle || "Showtime";
+  const formatTag = record?.format ? ` (${record.format})` : "";
+  const dateText = record?.date || inv?.date ? `${record?.date || inv?.date} • ` : "";
+  const timeText = record?.time || inv?.time || "";
+  const statusTag = pct >= 100 ? "Sold Out" : `${pct}% Booked`;
+
+  return {
+    showtimeId,
+    movieId: inv?.movieId || null,
+    movieTitle,
+    hallId: hall?.id || hallId,
+    hallName: `${record?.hallLabel || hall?.code || "Hall"} — ${hall?.name || "Cinema Hall"}`,
+    showtimeLabel: `${movieTitle}${formatTag} • ${dateText}${timeText} • ${bookedCount}/${totalSeats} seats (${statusTag})`,
+    curvedScreenLabel: hall?.curvedScreenLabel,
+    holdDurationSeconds: seatsData.holdDurationSeconds,
+    matrix,
+    pricingTiers,
+    seats,
+  };
 }
 
 export const cinemaService = {
@@ -124,9 +341,114 @@ export const cinemaService = {
   // --- Admin Dashboard ---
   async getDashboardMetrics(params = {}) {
     if (USE_MOCK_API) {
+      const targetDate = params.date || dashboardData.systemStatus.date;
+      const snapshot = dashboardData.snapshotsByDate?.[targetDate] || {};
+      const activeHalls = hallsData.filter(
+        (h) => String(h.status || "").toLowerCase() === "active",
+      );
+      const totalFacilityCapacity = hallsData.reduce(
+        (sum, h) => sum + Number(h.totalSeats || 0),
+        0,
+      );
+      const hallFilters = hallsData.map((h) => {
+        const hallNumMatch = String(h.code || "").match(/\d+/);
+        const hallKey = hallNumMatch
+          ? `Hall ${Number(hallNumMatch[0])}`
+          : h.name;
+        return {
+          id: h.id,
+          hallKey,
+          label: `${hallKey} — ${h.name}`,
+          totalSeats: h.totalSeats,
+        };
+      });
+
+      const baseKpis = snapshot.kpis || dashboardData.kpis;
+      const rawShowtimes =
+        snapshot.showtimesOccupancy || dashboardData.showtimesOccupancy;
+
+      const enrichedShowtimes = rawShowtimes.map((row) => {
+        const movie = moviesData.find((m) => m.id === row.movieId);
+        const hall = hallsData.find((h) => h.id === row.hallId);
+        const inv = runtimeSeatInventory[row.id];
+        const total = hall?.matrix
+          ? hall.matrix.rows.length * hall.matrix.columns
+          : Number(row.occupancy?.total || 0);
+        const booked = inv
+          ? inv.soldSeats.length + inv.heldSeats.length
+          : Number(row.occupancy?.booked || 0);
+        const percentage = total > 0 ? Math.round((booked / total) * 100) : 0;
+        let status = row.status;
+        if (percentage >= 100) status = "Sold Out";
+        else if (percentage >= 85 || status === "Sold Out") status = "Filling";
+
+        return {
+          ...row,
+          movieTitle: row.movieTitle || movie?.title || "Untitled",
+          posterUrl: movie?.posterUrl || row.posterUrl,
+          hallName: hall?.name || row.hall,
+          occupancy: { booked, total, percentage },
+          status,
+        };
+      });
+
+      const showtimeIdsForDate = new Set(enrichedShowtimes.map((r) => r.id));
+      const newOrdersForDate = sessionOrders.filter((o) =>
+        showtimeIdsForDate.has(o.showtimeId),
+      );
+      const extraSales = newOrdersForDate.reduce(
+        (sum, o) => sum + Number(o.pricingBreakdown?.total || 0),
+        0,
+      );
+      const totalShowtimeBooked = enrichedShowtimes.reduce(
+        (sum, r) => sum + Number(r.occupancy?.booked || 0),
+        0,
+      );
+      const totalShowtimeSeats = enrichedShowtimes.reduce(
+        (sum, r) => sum + Number(r.occupancy?.total || 0),
+        0,
+      );
+
       return delay({
-        ...dashboardData,
-        date: params.date || dashboardData.systemStatus.date,
+        date: targetDate,
+        availableDates: dashboardData.availableDates || [
+          {
+            date: dashboardData.systemStatus.date,
+            label: dashboardData.systemStatus.date,
+          },
+        ],
+        hallFilters,
+        systemStatus: {
+          ...dashboardData.systemStatus,
+          ...(snapshot.systemStatus || {}),
+          activeHalls:
+            activeHalls.length || dashboardData.systemStatus.activeHalls,
+          date: targetDate,
+        },
+        kpis: {
+          ...baseKpis,
+          totalBookings: {
+            ...baseKpis.totalBookings,
+            value: baseKpis.totalBookings.value + newOrdersForDate.length,
+          },
+          confirmedSales: {
+            ...baseKpis.confirmedSales,
+            value: Number(
+              (baseKpis.confirmedSales.value + extraSales).toFixed(2),
+            ),
+          },
+          occupancyRate: {
+            ...baseKpis.occupancyRate,
+            ratePercent:
+              newOrdersForDate.length > 0 && totalShowtimeSeats > 0
+                ? Math.round((totalShowtimeBooked / totalShowtimeSeats) * 100)
+                : baseKpis.occupancyRate.ratePercent,
+            capacity:
+              baseKpis.occupancyRate?.capacity || totalFacilityCapacity,
+          },
+        },
+        turnoverAlert: snapshot.turnoverAlert || dashboardData.turnoverAlert,
+        showtimesOccupancy: enrichedShowtimes,
       });
     }
     const { data } = await apiClient.get("/admin/dashboard/metrics", {
@@ -185,6 +507,12 @@ export const cinemaService = {
   // --- Seats & Holds ---
   async getSeatMap(showtimeId) {
     if (USE_MOCK_API) {
+      if (showtimeId && showtimeId !== seatsData.showtimeId) {
+        const dynamicSeatMap = buildSeatMapForShowtime(showtimeId);
+        if (dynamicSeatMap) {
+          return delay(dynamicSeatMap);
+        }
+      }
       return delay({
         ...seatsData,
         showtimeId: showtimeId || seatsData.showtimeId,
@@ -194,8 +522,25 @@ export const cinemaService = {
     return data;
   },
 
-  async holdSeats(showtimeId, seatIds) {
+  async holdSeats(showtimeId, seatIds = []) {
     if (USE_MOCK_API) {
+      const inv = runtimeSeatInventory[showtimeId];
+      if (inv) {
+        const unavailable = seatIds.filter(
+          (id) =>
+            inv.soldSeats.includes(id) || inv.blockedSeats.includes(id),
+        );
+        if (unavailable.length > 0) {
+          return Promise.reject(
+            new Error(
+              `Seats no longer available: ${unavailable.join(", ")}`,
+            ),
+          );
+        }
+        for (const id of seatIds) {
+          if (!inv.heldSeats.includes(id)) inv.heldSeats.push(id);
+        }
+      }
       return delay({
         holdCode: "#HLD-84920",
         showtimeId,
@@ -212,13 +557,13 @@ export const cinemaService = {
   // --- Bookings & Checkout ---
   async getBookings(params = {}) {
     if (USE_MOCK_API) {
-      return delay([...bookingsData]);
+      return delay([...runtimeBookings]);
     }
     const { data } = await apiClient.get("/bookings", { params });
     return data;
   },
 
-  async createBooking(payload) {
+  async createBooking(payload = {}) {
     if (USE_MOCK_API) {
       const newOrder = {
         orderId: `BK-${Math.floor(88500 + Math.random() * 900)}`,
@@ -228,6 +573,19 @@ export const cinemaService = {
         status: "CONFIRMED",
         ...payload,
       };
+      runtimeBookings.unshift(newOrder);
+      sessionOrders.push(newOrder);
+
+      const inv = newOrder.showtimeId
+        ? runtimeSeatInventory[newOrder.showtimeId]
+        : null;
+      if (inv && Array.isArray(newOrder.seats)) {
+        for (const seatId of newOrder.seats) {
+          inv.heldSeats = inv.heldSeats.filter((id) => id !== seatId);
+          if (!inv.soldSeats.includes(seatId)) inv.soldSeats.push(seatId);
+        }
+      }
+
       return delay(newOrder);
     }
     const { data } = await apiClient.post("/bookings", payload);

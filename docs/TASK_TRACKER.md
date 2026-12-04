@@ -14,22 +14,22 @@
 | Metric           | Value       | Notes                         |
 | ---------------- | ----------- | ----------------------------- |
 | Total Tasks      | 30          | Master Tasks (`T-01`–`T-30`)  |
-| Completed        | 3           | `T-01`, `T-02`, `T-03`        |
-| In Progress      | 2           | `T-04`, `T-05`, `T-12` (In Review) |
-| Overall Progress | 10.0%       | 3 / 30                        |
+| Completed        | 9           | `T-01`–`T-05`, `T-12`–`T-15`  |
+| In Progress      | 1           | `T-06`                        |
+| Overall Progress | 30.0%       | 9 / 30                        |
 | Total Screens    | 11          | 11 Mapped Routes              |
 | Roadmap Duration | 6 Weeks     | 6-Week Sprint Cycle           |
-| Figma Fixes Open | 5           | `FIX-01`–`FIX-05`             |
+| Figma Fixes Open | 3           | `FIX-02`, `FIX-04`, `FIX-05`  |
 | Team Capacity    | 3 Engineers | Ra Vattra, Yanpich, Sam Visal |
 
 ### Teammate Progress Breakdown
 
 | Teammate            | Role & Track Assignment     | Total Tasks | Completed | In Progress | Not Started | Completion % | Work Status     |
 | ------------------- | --------------------------- | ----------: | --------: | ----------: | ----------: | -----------: | --------------- |
-| Ra Vattra           | Core Setup & Customer Flow  |          11 |         3 |           1 |           7 |        27.3% | In Progress     |
-| Yanpich             | Admin Core Management       |           9 |         0 |           1 |           8 |         0.0% | In Progress     |
+| Ra Vattra           | Core Setup & Customer Flow  |          11 |         5 |           1 |           5 |        45.5% | In Progress     |
+| Yanpich             | Admin Core Management       |           9 |         4 |           0 |           5 |        44.4% | In Progress     |
 | Sam Visal           | Movie Discovery & Admin Ops |          10 |         0 |           0 |          10 |         0.0% | Not Started     |
-| **Total / Overall** | **All Frontend Tracks**     |      **30** |     **3** |       **2** |      **25** |    **10.0%** | **In Progress** |
+| **Total / Overall** | **All Frontend Tracks**     |      **30** |     **9** |       **1** |      **20** |    **30.0%** | **In Progress** |
 
 ---
 
@@ -63,8 +63,8 @@
 | T-11    | Ra Vattra | Core & Customer Booking | W6: QA & Deploy     | Week 6 | Global                               | Concurrency Testing & Prod Build      | Prevent seat-lock race conditions, tune React Query caching, optimize Vite chunks, and deploy production build            | High     | `main`                       | Not Started | Production release & performance sign-off                                                                                                                          |
 | T-12    | Yanpich   | Admin Core Management   | W1: Foundation      | Week 1 | `/admin/*`                           | AdminLayout Shell                     | Persistent collapsible sidebar (CineLux Operations Core nav + status badge) and topbar (search, live pill, profile)       | High     | `feat/admin-management`      | Completed   | Collapsible `AdminSidebar`, `AdminTopbar` (search/live pill/profile), `AdminLayout` (`Sheet sync pending`; `npm install` needed for `axios` build)             |
 | T-13    | Yanpich   | Admin Core Management   | W1: Foundation      | Week 1 | Shared                               | Shared Admin UI Primitives            | Build `KpiCard`, `StatusBadge`, `SearchFilterBar`, and `SplitInspectorLayout` (main left + ~360px right inspector)        | High     | `feat/admin-management`      | Done        | `KpiCard`, `StatusBadge`, `SearchFilterBar`, `SplitInspectorLayout` + barrel in `src/components/admin/`                                                            |
-| T-14    | Yanpich   | Admin Core Management   | W2: Mock UI         | Week 2 | `/admin/dashboard`                   | Sales & Occupancy Dashboard           | 3 KPI cards (fix overflowing blue bar), turnover alert + turnstile flow chart, status/hall filters, occupancy table       | High     | `feat/admin-management`      | Not Started | Addresses FIX-03 KPI bar overflow                                                                                                                                  |
-| T-15    | Yanpich   | Admin Core Management   | W3: Mock UI         | Week 3 | `/admin/movies`                      | Movie Catalog Management              | 4 KPI cards, search/filters, grid/table toggle, movie CRUD modals, 3 bottom telemetry widgets (DCP, Genre, Terms)         | High     | `feat/admin-management`      | Not Started | Admin movie management & storage telemetry                                                                                                                         |
+| T-14    | Yanpich   | Admin Core Management   | W2: Mock UI         | Week 2 | `/admin/dashboard`                   | Sales & Occupancy Dashboard           | 3 KPI cards (fix overflowing blue bar), turnover alert + turnstile flow chart, status/hall filters, occupancy table       | High     | `feat/admin-management`      | Done        | Addresses FIX-03 KPI bar overflow; `src/pages/admin/AdminDashboardPage.jsx` wired at `/admin/dashboard`                                                            |
+| T-15    | Yanpich   | Admin Core Management   | W3: Mock UI         | Week 3 | `/admin/movies`                      | Movie Catalog Management              | 4 KPI cards, search/filters, grid/table toggle, movie CRUD modals, 3 bottom telemetry widgets (DCP, Genre, Terms)         | High     | `feat/admin-management`      | Done        | AdminMoviesPage.jsx wired at /admin/movies (4 KPIs, search/filters, table/grid toggle, CRUD + bulk import modals, DCP/Genre/Terms telemetry)                       |
 | T-16    | Yanpich   | Admin Core Management   | W4: Mock UI         | Week 4 | `/admin/bookings`                    | Bookings & Orders Ledger              | 4 KPI cards, filterable orders table, and Live Ticket Inspector with `qrcode.react` (remove duplicate top customer block) | High     | `feat/admin-management`      | Not Started | Addresses FIX-04 duplicate inspector                                                                                                                               |
 | T-17    | Yanpich   | Admin Core Management   | W4: Mock UI         | Week 4 | `/admin/bookings`                    | Live Camera QR Scanner Modal          | Add gate scanner modal in Bookings inspector for Scanner/Admin roles with validation feedback and audit trail             | Medium   | `feat/admin-management`      | Not Started | Hardware QR gate scanning verification                                                                                                                             |
 | T-18    | Yanpich   | Admin Core Management   | W5: API Integration | Week 5 | `/admin/dashboard` & `/admin/movies` | Dashboard & Movie CRUD API Wiring     | Connect live occupancy metrics and `GET/POST/PUT/DELETE /admin/movies` endpoints via TanStack Query mutations             | High     | `integration/api-endpoints`  | Not Started | Live operations telemetry & movie CRUD                                                                                                                             |
@@ -89,7 +89,7 @@
 | ------ | --------- | ------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------- |
 | FIX-01 | Ra Vattra | `/login`                             | White `'CINE'` text invisible on white outer background                                  | Apply `#0B0E14` dark theme background across full viewport and ensure high-contrast gold/white brand typography         | Fixed  | Week 2 (`feat/auth-customer-flow`)    |
 | FIX-02 | Ra Vattra | `/showtimes/:id/seats` & `/checkout` | Total mismatch (`$34.40` on Seat Selection vs `$37.24` on Checkout)                      | Centralize calculation in shared `calculateOrderTotals()` utility; guarantee identical pricing across booking & payment | Open   | Week 4 (`feat/auth-customer-flow`)    |
-| FIX-03 | Yanpich   | `/admin/dashboard`                   | Blue bar overflows vertically over `'Cap: 360'` in Occupancy Rate KPI                    | Replace with contained horizontal progress bar with strict `overflow-hidden` and relative height bounds                 | Open   | Week 2 (`feat/admin-management`)      |
+| FIX-03 | Yanpich   | `/admin/dashboard`                   | Blue bar overflows vertically over `'Cap: 360'` in Occupancy Rate KPI                    | Replace with contained horizontal progress bar with strict `overflow-hidden` and relative height bounds                 | Fixed  | Week 2 (`feat/admin-management`)      |
 | FIX-04 | Yanpich   | `/admin/bookings`                    | Live Ticket Inspector duplicates customer/payment block at top with broken spacing       | Remove top duplicate customer block; keep clean bottom summary with `qrcode.react` and action buttons                   | Open   | Week 4 (`feat/admin-management`)      |
 | FIX-05 | Sam Visal | `/admin/showtimes`                   | Gantt hours (`10:00–00:00`) stacked vertically; KPI values wrap mid-word (`'11 Sho ws'`) | Render hours horizontally across top axis using CSS grid/flex; add `whitespace-nowrap` to prevent mid-word wrapping     | Open   | Week 4 (`feat/catalog-scheduler-ops`) |
 
