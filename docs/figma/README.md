@@ -7,7 +7,7 @@
 
 ## Usage for AI Agents
 
-Read the target file in `docs/figma/screens/` + `docs/figma/tokens.json` before calling Figma MCP tools again. Only call `get_screenshot` / `get_design_context` if a frame was updated in Figma after `2026-12-04` or if visual verification requires a fresh PNG.
+Check `.figma-refs/` (cached screenshots/assets) + the target file in `docs/figma/screens/` + `docs/figma/tokens.json` before calling Figma MCP tools again. Only call `get_screenshot` / `get_design_context` if a frame is missing or was updated in Figma after `2026-12-04`, and store any newly downloaded screenshots/references in `.figma-refs/` for reuse to save tokens and time.
 
 ## Mirrored Screens (13 / 13)
 

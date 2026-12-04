@@ -9,6 +9,8 @@ import Placeholder from "./pages/Placeholder";
 import LoginPage from "./pages/auth/LoginPage";
 import SeatGridPreview from "./pages/customer/SeatGridPreview";
 import SeatSelectionPage from "./pages/customer/SeatSelectionPage";
+import CheckoutPage from "./pages/customer/CheckoutPage";
+import MyTicketsPage from "./pages/customer/MyTicketsPage";
 import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import AdminMoviesPage from "./pages/admin/AdminMoviesPage";
 import AdminBookingsPage from "./pages/admin/AdminBookingsPage";
@@ -66,18 +68,8 @@ export default function App() {
               element={<SeatSelectionPage />}
             />
             <Route path="/dev/seat-grid" element={<SeatGridPreview />} />
-            <Route
-              path="/checkout"
-              element={
-                <Placeholder title="Checkout & Payment" owner="Ra Vattra" />
-              }
-            />
-            <Route
-              path="/my-tickets"
-              element={
-                <Placeholder title="My Tickets & QR Pass" owner="Ra Vattra" />
-              }
-            />
+            <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/my-tickets" element={<MyTicketsPage />} />
           </Route>
 
           {/* Admin Operations Core (Protected) */}

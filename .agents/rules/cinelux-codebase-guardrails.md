@@ -21,4 +21,4 @@ description: CineLux theme, ownership, data, Figma invariants, and anti-loop rul
 - `FIX-01` no white logo on light bg · `FIX-02` shared pricing · `FIX-03` bounded KPI bar · `FIX-04` no duplicate inspector · `FIX-05` horizontal Gantt hours.
 - Max 2 attempts or duplicate commands per sub-goal; then report failure and ask.
 - Never read `node_modules/`; unknown icon -> known Lucide icon; missing contract detail: one `BLOCK:` line, no guessing; cosmetic gap: `// TODO:` and continue.
-- Follow `docs/ai/handoff-protocol.md` Token Discipline; log lessons per `AGENTS.md`; done = changed paths stated, `npm run build` run or skip explained.
+- Follow `docs/ai/handoff-protocol.md` Token Discipline; check `.figma-refs/` + `docs/figma/` before Figma MCP and store any new Figma refs in `.figma-refs/`; set completed work to `In Review` (never `Done` before user review); log lessons per `AGENTS.md`; done = changed paths stated, `npm run build` run or skip explained.

@@ -100,6 +100,8 @@ export default function SeatSelectionPage() {
           showtimeId: hold?.showtimeId ?? id,
           seatIds: hold?.seatIds ?? selectedSeatIds,
           expiresInSeconds: hold?.expiresInSeconds,
+          movieId: seatMap.movieId,
+          movieTitle: seatMap.movieTitle,
           hallName: seatMap.hallName,
           showtimeLabel: seatMap.showtimeLabel,
           seats: selectedSeats,

@@ -2,3 +2,5 @@
 2026-12-04 | T-15 | Built AdminMoviesPage (/admin/movies) + CRUD/import modals + DCP/Genre/Terms widgets; Sheet+tracker Done
 2026-12-04 | T-14 | Wired AdminDashboardPage 100% to src/data/*.json (multi-date snapshots, halls/movies enrichment, SVG posters) + updated docs/ai/*
 2026-12-04 | T-14 | Normalized per-showtime seatInventory.json + bookings.json links; hold/order mutations sync seat map & dashboard KPIs
+2026-12-04 | T-07 | Built CheckoutPage (/checkout) w/ timer, delivery, Card/Wallet/CinePass & FIX-02 totals; set In Review; added .figma-refs rule
+2026-12-04 | T-08 | Built MyTicketsPage (/my-tickets) w/ upcoming/past tabs, QR passes, Wallet download & cancel/refund; refined T-07 handoff; In Review

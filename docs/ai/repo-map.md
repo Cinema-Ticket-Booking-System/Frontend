@@ -10,6 +10,9 @@
 - `src/pages/admin/AdminMoviesPage.jsx` — Movie Catalog Management (`/admin/movies`); 4 KPI cards, search/filters, table/grid toggle, CRUD + bulk import modals, 3 bottom telemetry widgets (DCP, Genre, Terms).
 - `src/pages/admin/AdminBookingsPage.jsx` — Bookings & Orders Ledger (`/admin/bookings`); 4 KPI cards, filterable orders table with pagination & CSV export, Manual Box Office Sale & Refund modals, Live Ticket Inspector (`FIX-04`).
 - `src/pages/customer/SeatGridPreview.jsx` — Dev demo of SeatGrid with booking/editor toggle and live totals; no props; route `/dev/seat-grid`.
+- `src/pages/customer/SeatSelectionPage.jsx` — Customer Seat Selection (`/showtimes/:id/seats`); integrates `SeatGrid` (`mode="booking"`), `calculateOrderTotals()`, and `holdSeats`→`/checkout`.
+- `src/pages/customer/CheckoutPage.jsx` — Checkout & Simulated Payment (`/checkout`); 4-step progress header, live 5-min hold timer bar, delivery form, Card/Wallet/CinePass mock payment, sticky order summary with `calculateOrderTotals()` (`FIX-02`), `createBooking`→`/my-tickets`.
+- `src/pages/customer/MyTicketsPage.jsx` — My Tickets & Digital QR Pass (`/my-tickets`); upcoming/past tabs, perforated boarding passes with `qrcode.react`, gate status badges, Wallet `.pkpass.json` & QR PNG download, receipt modal, and self-service cancel/refund.
 - `src/pages/Placeholder.jsx` — Stub screen showing task title and owner; props `title`, `owner`.
 - `src/layouts/CustomerLayout.jsx` — Public dark navbar with search, My Tickets link and `Outlet`; no props.
 - `src/layouts/AdminLayout.jsx` — Persistent admin shell (`AdminSidebar` + `AdminTopbar`), `localStorage` collapse state, search `Outlet` context; no props.
@@ -37,7 +40,7 @@
 ## Services / API
 
 - `src/services/apiClient.js` — ⚠ Axios instance; default export with baseURL `VITE_API_BASE_URL` and Bearer token from `cinelux_token` localStorage/sessionStorage.
-- `src/services/cinemaService.js` — ⚠ Single mock/live service object toggled by `VITE_USE_MOCK_API`; exports `cinemaService` with `getUsers`, `login`, `register`, `getMovies`, `getMovieById`, `getDashboardMetrics`, `getHalls`, `updateHallLayout`, `getShowtimes`, `createShowtime`, `getSeatMap`, `holdSeats`, `getBookings`, `createBooking`, `checkInBooking`, `refundBooking`, `releaseBookingHold`.
+- `src/services/cinemaService.js` — ⚠ Single mock/live service object toggled by `VITE_USE_MOCK_API`; exports `cinemaService` with `getUsers`, `login`, `register`, `getMovies`, `getMovieById`, `getDashboardMetrics`, `getHalls`, `updateHallLayout`, `getShowtimes`, `createShowtime`, `getSeatMap`, `holdSeats`, `releaseSeats`, `getBookings`, `createBooking`, `checkInBooking`, `refundBooking`, `releaseBookingHold`.
 - `src/utils/pricingCalculator.js` — ⚠ Shared pricing contract for seats/checkout; exports `calculateOrderTotals(seats, options)` returning `ticketCount`, `subtotal`, `imaxSurcharge`, `serviceFee`, `tax`, `total`; defaults surcharge 1.00, service fee 0.20, tax 8.25%.
 
 ## Mock Data
@@ -65,6 +68,7 @@
 - `AGENTS.md` — ⚠ Agent rules: conditional Sheet/tracker status sync, Figma mirror (`docs/figma/README.md`) & key `my4V8oncIa4rgg2yYUEXD8`, Self-Update Rule.
 - `docs/TASK_TRACKER.md` — Task source mirror: `T-01`–`T-30`, `FIX-01`–`FIX-05`, `API-01`–`API-13`, owners, routes, Figma node IDs.
 - `docs/figma/README.md` — Local Figma mirror index (`Cinema-Page` / `my4V8oncIa4rgg2yYUEXD8`) linking all 13 screens (`docs/figma/screens/*.md`) and shared `docs/figma/tokens.json` so agents avoid re-scraping Figma.
+- `.figma-refs/` — Local cached Figma screenshots and design reference assets (`seat-map.png`, etc.) stored in-repo for reuse without repeated Figma MCP downloads.
 - `docs/AGENT_CONTEXT_BRIEF.md` — One-line pointer to tracker, repo map, contracts, handoffs, lessons.
 - `docs/ai/contracts.md` — ⚠ Data shapes plus `cinemaService` signatures and mock toggle behavior.
 - `docs/ai/handoff-protocol.md` — Agent ownership table, handoff templates, Token Discipline.

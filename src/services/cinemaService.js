@@ -554,6 +554,21 @@ export const cinemaService = {
     return data;
   },
 
+  async releaseSeats(showtimeId, seatIds = []) {
+    if (USE_MOCK_API) {
+      const inv = runtimeSeatInventory[showtimeId];
+      if (inv && Array.isArray(seatIds) && seatIds.length > 0) {
+        const seatSet = new Set(seatIds);
+        inv.heldSeats = inv.heldSeats.filter((id) => !seatSet.has(id));
+      }
+      return delay({ showtimeId, seatIds, released: true });
+    }
+    const { data } = await apiClient.post(`/showtimes/${showtimeId}/release`, {
+      seatIds,
+    });
+    return data;
+  },
+
   // --- Bookings & Checkout ---
   async getBookings(params = {}) {
     if (USE_MOCK_API) {
