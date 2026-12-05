@@ -24,11 +24,12 @@ export default function MiniTicketPrintModal({ booking, movieMeta = null, onClos
   const activePaper =
     PAPER_SIZES.find((p) => p.id === paperSize) || PAPER_SIZES[0];
   const status = normalizeBookingStatus(booking.status);
-  const isRefunded = status === "REFUNDED";
-  const isHeld = status === "HELD";
   const admission = getAdmissionSummary(booking);
+  const isRefunded = status === "REFUNDED" || admission.fullyRefunded;
+  const isHeld = status === "HELD";
   const isCheckedIn = admission.allAdmitted;
   const isPartiallyCheckedIn = admission.partiallyAdmitted;
+  const isPartiallyRefunded = admission.partiallyRefunded;
   const qrPayload = buildQrPayload(booking);
   const seats = booking.seats || [];
 
@@ -189,7 +190,9 @@ export default function MiniTicketPrintModal({ booking, movieMeta = null, onClos
                       ? `GATE CLEARED (${booking.gateValidation?.turnstile || "GATE"})`
                       : isPartiallyCheckedIn
                         ? `PARTIAL ADMIT ${admission.admittedCount}/${admission.totalSeats}`
-                        : "VALID • SCAN AT TURNSTILE"}
+                        : isPartiallyRefunded
+                          ? `PARTIAL REFUND ${admission.refundedCount}/${admission.purchasedCount}`
+                          : "VALID • SCAN AT TURNSTILE"}
               </div>
             </div>
 

@@ -396,6 +396,13 @@ export default function GateScannerModal({
         return;
       }
 
+      if (seatId && admission.refundedSeats.includes(seatId)) {
+        const reason = `Seat ${seatId} was refunded — pass revoked.`;
+        setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
+        onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
+        return;
+      }
+
       if (seatId && admission.admittedSeats.includes(seatId)) {
         const seatStamp = booking.gateValidation?.seatValidations?.[seatId];
         const stamp = seatStamp?.timestamp || booking.gateValidation?.timestamp || "earlier";

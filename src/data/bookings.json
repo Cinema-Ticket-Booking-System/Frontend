@@ -40,7 +40,9 @@
           "turnstile": "Turnstile A"
         }
       }
-    }
+    },
+    "refundedSeats": [],
+    "seatRefunds": {}
   },
   {
     "orderId": "BK-88420",
@@ -71,7 +73,9 @@
       "turnstile": "Pending",
       "checkedInSeats": [],
       "seatValidations": {}
-    }
+    },
+    "refundedSeats": [],
+    "seatRefunds": {}
   },
   {
     "orderId": "BK-88421",
@@ -114,7 +118,9 @@
           "turnstile": "Turnstile A"
         }
       }
-    }
+    },
+    "refundedSeats": [],
+    "seatRefunds": {}
   },
   {
     "orderId": "BK-88418",
@@ -146,7 +152,9 @@
       "turnstile": "Pending",
       "checkedInSeats": [],
       "seatValidations": {}
-    }
+    },
+    "refundedSeats": [],
+    "seatRefunds": {}
   },
   {
     "orderId": "BK-88417",
@@ -176,7 +184,9 @@
       "turnstile": "Hold Locked",
       "checkedInSeats": [],
       "seatValidations": {}
-    }
+    },
+    "refundedSeats": [],
+    "seatRefunds": {}
   },
   {
     "orderId": "BK-88416",
@@ -205,7 +215,9 @@
       "turnstile": "Hold Locked",
       "checkedInSeats": [],
       "seatValidations": {}
-    }
+    },
+    "refundedSeats": [],
+    "seatRefunds": {}
   },
   {
     "orderId": "BK-88415",
@@ -237,6 +249,22 @@
       "turnstile": "Revoked",
       "checkedInSeats": [],
       "seatValidations": {}
+    },
+    "refundedSeats": [
+      "F7",
+      "F8"
+    ],
+    "seatRefunds": {
+      "F7": {
+        "timestamp": "09:14:22",
+        "reason": "Customer changed screening time",
+        "amount": 0
+      },
+      "F8": {
+        "timestamp": "09:14:22",
+        "reason": "Customer changed screening time",
+        "amount": 0
+      }
     }
   },
   {
@@ -280,7 +308,9 @@
           "turnstile": "Turnstile A"
         }
       }
-    }
+    },
+    "refundedSeats": [],
+    "seatRefunds": {}
   },
   {
     "orderId": "BK-88413",
@@ -311,7 +341,9 @@
       "turnstile": "Pending",
       "checkedInSeats": [],
       "seatValidations": {}
-    }
+    },
+    "refundedSeats": [],
+    "seatRefunds": {}
   },
   {
     "orderId": "BK-88412",
@@ -341,6 +373,22 @@
       "turnstile": "Revoked",
       "checkedInSeats": [],
       "seatValidations": {}
+    },
+    "refundedSeats": [
+      "H1",
+      "H2"
+    ],
+    "seatRefunds": {
+      "H1": {
+        "timestamp": "16:12:03",
+        "reason": "Duplicate POS order",
+        "amount": 0
+      },
+      "H2": {
+        "timestamp": "16:12:03",
+        "reason": "Duplicate POS order",
+        "amount": 0
+      }
     }
   }
 ]

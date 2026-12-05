@@ -534,18 +534,26 @@ function applyBookingToInventory(booking) {
   if (!inventory || !Array.isArray(booking.seats)) return;
   const status = String(booking.status || "").toUpperCase();
   const seatSet = new Set(booking.seats);
+  const refundedSet = new Set(resolveRefundedSeats(booking));
+  const activeSeats = booking.seats.filter((id) => !refundedSet.has(id));
 
   inventory.heldSeats = inventory.heldSeats.filter((id) => !seatSet.has(id));
+  // Refunded / cancelled seats always go back on sale.
+  if (refundedSet.size > 0) {
+    inventory.soldSeats = inventory.soldSeats.filter(
+      (id) => !refundedSet.has(id),
+    );
+  }
 
   if (status === "CONFIRMED" || status === "CHECKED_IN") {
-    for (const seatId of seatSet) {
+    for (const seatId of activeSeats) {
       if (!inventory.soldSeats.includes(seatId)) {
         inventory.soldSeats.push(seatId);
       }
     }
   } else if (status === "HELD") {
     inventory.soldSeats = inventory.soldSeats.filter((id) => !seatSet.has(id));
-    for (const seatId of seatSet) {
+    for (const seatId of activeSeats) {
       if (!inventory.heldSeats.includes(seatId)) {
         inventory.heldSeats.push(seatId);
       }
@@ -590,6 +598,23 @@ function resolveAdmittedSeats(booking) {
   }
   const status = String(booking?.status || "").toUpperCase();
   if (gate.validated || status === "CHECKED_IN") return [...seats];
+  return [];
+}
+
+/**
+ * Per-seat refunds. Legacy orders that only flipped the booking-level status to
+ * REFUNDED are treated as every seat refunded.
+ */
+function resolveRefundedSeats(booking) {
+  const seats = Array.isArray(booking?.seats) ? booking.seats : [];
+  const recorded = Array.isArray(booking?.refundedSeats)
+    ? booking.refundedSeats
+    : [];
+  if (recorded.length > 0) {
+    return recorded.filter((seat) => seats.includes(seat));
+  }
+  const status = String(booking?.status || "").toUpperCase();
+  if (status === "REFUNDED" || status === "CANCELLED") return [...seats];
   return [];
 }
 
@@ -1543,6 +1568,8 @@ export const cinemaService = {
           checkedInSeats: [],
           seatValidations: {},
         },
+        refundedSeats: [],
+        seatRefunds: {},
       };
 
       applyBookingToInventory(newOrder);
@@ -1581,6 +1608,8 @@ export const cinemaService = {
       const seats = Array.isArray(current.seats) ? current.seats : [];
       const gate = current.gateValidation || {};
       const admittedSeats = resolveAdmittedSeats(current);
+      const refundedSeats = resolveRefundedSeats(current);
+      const activeSeats = seats.filter((seat) => !refundedSeats.includes(seat));
       const priorSeatValidations =
         gate.seatValidations && typeof gate.seatValidations === "object"
           ? { ...gate.seatValidations }
@@ -1590,6 +1619,11 @@ export const cinemaService = {
       if (targetSeat && !seats.includes(targetSeat)) {
         return Promise.reject(
           new Error(`Seat ${targetSeat} is not part of booking ${orderId}.`),
+        );
+      }
+      if (targetSeat && refundedSeats.includes(targetSeat)) {
+        return Promise.reject(
+          new Error(`Seat ${targetSeat} was refunded — pass revoked.`),
         );
       }
       if (targetSeat && admittedSeats.includes(targetSeat)) {
@@ -1602,7 +1636,15 @@ export const cinemaService = {
           ),
         );
       }
-      if (!targetSeat && seats.length > 0 && admittedSeats.length >= seats.length) {
+      if (activeSeats.length === 0) {
+        return Promise.reject(
+          new Error(`Booking ${orderId} has no valid seats left to admit.`),
+        );
+      }
+      if (
+        !targetSeat &&
+        activeSeats.every((seat) => admittedSeats.includes(seat))
+      ) {
         return Promise.reject(
           new Error(`Booking ${orderId} is already fully checked in.`),
         );
@@ -1610,7 +1652,7 @@ export const cinemaService = {
 
       const seatsToAdmit = targetSeat
         ? [targetSeat]
-        : seats.filter((seat) => !admittedSeats.includes(seat));
+        : activeSeats.filter((seat) => !admittedSeats.includes(seat));
       if (seatsToAdmit.length === 0) {
         return Promise.reject(
           new Error(`No pending seats remain for booking ${orderId}.`),
@@ -1624,7 +1666,8 @@ export const cinemaService = {
         seatValidations[seat] = { timestamp, turnstile };
       }
       const allAdmitted =
-        seats.length > 0 && seats.every((seat) => nextAdmitted.includes(seat));
+        activeSeats.length > 0 &&
+        activeSeats.every((seat) => nextAdmitted.includes(seat));
 
       const updated = {
         ...current,
@@ -1650,7 +1693,7 @@ export const cinemaService = {
     return data;
   },
 
-  async refundBooking(orderId, reason = "Box office refund") {
+  async refundBooking(orderId, reason = "Box office refund", seatIds = null) {
     if (USE_MOCK_API) {
       const index = runtimeBookings.findIndex(
         (booking) => booking.orderId === orderId,
@@ -1658,19 +1701,95 @@ export const cinemaService = {
       if (index === -1) {
         return Promise.reject(new Error(`Booking ${orderId} not found.`));
       }
+
+      const current = runtimeBookings[index];
+      const status = String(current.status || "").toUpperCase();
+      const seats = Array.isArray(current.seats) ? current.seats : [];
+      if (seats.length === 0) {
+        return Promise.reject(new Error(`Booking ${orderId} has no seats.`));
+      }
+
+      const refundedSeats = resolveRefundedSeats(current);
+      const admittedSeats = resolveAdmittedSeats(current);
+      const pendingSeats = seats.filter(
+        (seat) => !refundedSeats.includes(seat),
+      );
+      if (pendingSeats.length === 0) {
+        return Promise.reject(
+          new Error(`Booking ${orderId} is already fully refunded.`),
+        );
+      }
+
+      const requested = (
+        Array.isArray(seatIds) && seatIds.length > 0 ? seatIds : pendingSeats
+      ).map((seat) => String(seat).trim().toUpperCase());
+
+      const unknown = requested.filter((seat) => !seats.includes(seat));
+      if (unknown.length > 0) {
+        return Promise.reject(
+          new Error(`Seat ${unknown.join(", ")} is not part of ${orderId}.`),
+        );
+      }
+      const already = requested.filter((seat) => refundedSeats.includes(seat));
+      if (already.length > 0) {
+        return Promise.reject(
+          new Error(`Seat ${already.join(", ")} is already refunded.`),
+        );
+      }
+      const admitted = requested.filter((seat) => admittedSeats.includes(seat));
+      if (admitted.length > 0) {
+        return Promise.reject(
+          new Error(
+            `Seat ${admitted.join(", ")} already entered the auditorium and cannot be refunded.`,
+          ),
+        );
+      }
+      if (status === "HELD" && requested.length !== pendingSeats.length) {
+        return Promise.reject(
+          new Error("Held seats can only be released as a whole order."),
+        );
+      }
+
+      const seatPrices = new Map(
+        hydrateBooking(current).seatDetails.map((seat) => [
+          seat.id,
+          seat.price,
+        ]),
+      );
       const timestamp = new Date().toTimeString().slice(0, 8);
-      const updated = {
-        ...runtimeBookings[index],
-        status: "REFUNDED",
-        refundReason: reason,
-        gateValidation: {
-          validated: false,
+      const nextRefunded = [...new Set([...refundedSeats, ...requested])];
+      const allRefunded = seats.every((seat) => nextRefunded.includes(seat));
+      const priorSeatRefunds =
+        current.seatRefunds && typeof current.seatRefunds === "object"
+          ? { ...current.seatRefunds }
+          : {};
+      const seatRefunds = { ...priorSeatRefunds };
+      for (const seat of requested) {
+        seatRefunds[seat] = {
           timestamp,
-          turnstile: "Revoked",
-          checkedInSeats: [],
-          seatValidations: {},
-        },
+          reason,
+          amount: seatPrices.get(seat) ?? 0,
+        };
+      }
+
+      const updated = {
+        ...current,
+        status: allRefunded ? "REFUNDED" : current.status,
+        refundReason: reason,
+        refundedSeats: nextRefunded,
+        seatRefunds,
+        gateValidation: allRefunded
+          ? {
+              ...(current.gateValidation || {}),
+              validated: false,
+              timestamp,
+              turnstile: "Revoked",
+              checkedInSeats: [],
+              seatValidations: {},
+            }
+          : current.gateValidation,
       };
+
       runtimeBookings[index] = updated;
       applyBookingToInventory(updated);
       rememberOrderUpdate(updated);
@@ -1678,7 +1797,7 @@ export const cinemaService = {
     }
     const { data } = await apiClient.post(
       `/admin/bookings/${orderId}/refund`,
-      { reason },
+      { reason, seatIds: Array.isArray(seatIds) ? seatIds : undefined },
     );
     return data;
   },

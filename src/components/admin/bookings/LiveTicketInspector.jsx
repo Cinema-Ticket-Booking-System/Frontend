@@ -60,11 +60,12 @@ export default function LiveTicketInspector({
   if (!booking) return null;
 
   const status = normalizeBookingStatus(booking.status);
-  const isRefunded = status === "REFUNDED";
-  const isHeld = status === "HELD";
   const admission = getAdmissionSummary(booking);
+  const isRefunded = status === "REFUNDED" || admission.fullyRefunded;
+  const isHeld = status === "HELD";
   const isCheckedIn = admission.allAdmitted;
   const isPartiallyCheckedIn = admission.partiallyAdmitted;
+  const isPartiallyRefunded = admission.partiallyRefunded;
   const qrPayload = buildQrPayload(booking);
   const auditTrail = buildAuditTrail(booking);
   const seatCount = booking.seats?.length || 0;
@@ -164,14 +165,31 @@ export default function LiveTicketInspector({
               </p>
             </div>
             <div className="flex items-center gap-1 flex-wrap justify-end shrink-0">
-              {(booking.seats || []).map((seat) => (
-                <span
-                  key={seat}
-                  className="px-2 py-0.5 rounded-md border border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[11px] font-mono font-bold text-[#FFC174]"
-                >
-                  {seat}
-                </span>
-              ))}
+              {(booking.seats || []).map((seat) => {
+                const refundedSeat = admission.refundedSeats.includes(seat);
+                const admittedSeat = admission.admittedSeats.includes(seat);
+                return (
+                  <span
+                    key={seat}
+                    title={
+                      refundedSeat
+                        ? `Seat ${seat} refunded & released`
+                        : admittedSeat
+                          ? `Seat ${seat} admitted at the gate`
+                          : `Seat ${seat} awaiting gate scan`
+                    }
+                    className={`px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold ${
+                      refundedSeat
+                        ? "border-rose-500/40 bg-rose-500/10 text-rose-300 line-through"
+                        : admittedSeat
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                          : "border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#FFC174]"
+                    }`}
+                  >
+                    {seat}
+                  </span>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -252,6 +270,14 @@ export default function LiveTicketInspector({
                 <Clock className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   Hold expires in {formatHoldCountdown(effectiveHoldSeconds)}
+                </span>
+              </div>
+            ) : isPartiallyRefunded ? (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-rose-500/30 bg-rose-500/10 text-[11px] font-mono text-rose-300">
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {admission.refundedCount}/{admission.purchasedCount} seats
+                  refunded • {admission.totalSeats} still valid
                 </span>
               </div>
             ) : isPartiallyCheckedIn ? (
@@ -449,7 +475,11 @@ export default function LiveTicketInspector({
               className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-rose-500/25 bg-rose-500/10 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-40 transition"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Issue Refund</span>
+              <span>
+                {isPartiallyRefunded
+                  ? `Refund Remaining (${admission.totalSeats})`
+                  : "Issue Refund"}
+              </span>
             </button>
           </>
         ) : (

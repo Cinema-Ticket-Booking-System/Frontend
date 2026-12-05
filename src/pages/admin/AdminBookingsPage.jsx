@@ -746,9 +746,10 @@ export default function AdminBookingsPage() {
                     const isSelected = activeBooking?.orderId === booking.orderId;
                     const status = normalizeBookingStatus(booking.status);
                     const isHeld = status === "HELD";
-                    const isRefunded = status === "REFUNDED";
                     const admission = getAdmissionSummary(booking);
                     const isCheckedIn = admission.allAdmitted;
+                    const fullyRefunded =
+                      status === "REFUNDED" || admission.fullyRefunded;
                     const rowHoldRem = isHeld
                       ? Math.max(
                           0,
@@ -813,20 +814,26 @@ export default function AdminBookingsPage() {
                         <td className="py-3 px-2.5 align-middle">
                           <div className="flex items-center gap-1 flex-wrap max-w-[84px]">
                             {(booking.seats || []).map((seat) => {
+                              const refundedSeat =
+                                admission.refundedSeats.includes(seat);
                               const admittedSeat =
                                 admission.admittedSeats.includes(seat);
                               return (
                                 <span
                                   key={seat}
                                   title={
-                                    admittedSeat
-                                      ? `Seat ${seat} admitted`
-                                      : `Seat ${seat} pending gate scan`
+                                    refundedSeat
+                                      ? `Seat ${seat} refunded & released`
+                                      : admittedSeat
+                                        ? `Seat ${seat} admitted`
+                                        : `Seat ${seat} pending gate scan`
                                   }
                                   className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-semibold ${
-                                    admittedSeat
-                                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                                      : "border-[#232A38] bg-[#161B26] text-[#F8FAFC]"
+                                    refundedSeat
+                                      ? "border-rose-500/40 bg-rose-500/10 text-rose-300 line-through"
+                                      : admittedSeat
+                                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                                        : "border-[#232A38] bg-[#161B26] text-[#F8FAFC]"
                                   }`}
                                 >
                                   {seat}
@@ -855,6 +862,11 @@ export default function AdminBookingsPage() {
                                 {admission.admittedCount}/{admission.totalSeats} admitted
                               </span>
                             )}
+                            {admission.partiallyRefunded && (
+                              <span className="font-mono text-[10px] text-rose-300">
+                                {admission.refundedCount}/{admission.purchasedCount} refunded
+                              </span>
+                            )}
                             {isHeld && rowHoldRem !== null && (
                               <span className="font-mono text-[10px] text-[#FFC174] tabular-nums">
                                 Exp: {formatHoldCountdown(rowHoldRem)}
@@ -868,7 +880,7 @@ export default function AdminBookingsPage() {
                           className="py-3 pl-2 pr-4 align-middle text-right whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {isRefunded ? (
+                          {fullyRefunded ? (
                             <button
                               type="button"
                               onClick={() => setSelectedOrderId(booking.orderId)}
