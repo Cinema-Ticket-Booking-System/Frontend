@@ -9,13 +9,25 @@ import {
 } from "../../components/customer";
 import { cinemaService } from "../../services/cinemaService";
 
-const DEMO_SLOTS = [
-  { times: ["14:30", "17:45", "20:30"], hall: "Hall 1", seatsLeft: 42 },
-  { times: ["13:15", "16:45", "21:00"], hall: "Hall 2", seatsLeft: 12 },
-  { times: ["15:00", "18:30", "21:45"], hall: "Hall 3", seatsLeft: 0 },
-  { times: [], hall: "Hall 4", seatsLeft: 88 },
-  { times: ["16:15", "19:15", "22:00"], hall: "Hall 5", seatsLeft: 5 },
-];
+function buildSlots(day) {
+  const map = new Map();
+  for (const hall of day?.halls || []) {
+    for (const session of hall.sessions || []) {
+      const list = map.get(session.movieId) || [];
+      list.push({
+        time: session.startTime,
+        sessionId: session.id,
+        hallName: hall.hallName,
+        seatsLeft: Number(session.availableSeats || 0),
+      });
+      map.set(session.movieId, list);
+    }
+  }
+  for (const list of map.values()) {
+    list.sort((left, right) => left.time.localeCompare(right.time));
+  }
+  return map;
+}
 
 /**
  * T-21 dev preview for the base MovieCard UI (mirrors the /dev/seat-grid pattern).
@@ -23,16 +35,17 @@ const DEMO_SLOTS = [
 export default function MovieCardPreview() {
   const navigate = useNavigate();
   const [movies, setMovies] = useState([]);
+  const [slotsByMovie, setSlotsByMovie] = useState(() => new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    cinemaService
-      .getMovies()
-      .then((list) => {
+    Promise.all([cinemaService.getMovies(), cinemaService.getShowtimes()])
+      .then(([list, day]) => {
         if (!active) return;
         setMovies(Array.isArray(list) ? list : []);
+        setSlotsByMovie(buildSlots(day));
         setError("");
       })
       .catch((err) => {
@@ -85,20 +98,35 @@ export default function MovieCardPreview() {
                 className="h-[420px] animate-pulse rounded-2xl border border-[#1E2436] bg-[#111622]"
               />
             ))
-          : movies.map((movie, index) => {
-              const slot = DEMO_SLOTS[index % DEMO_SLOTS.length];
+          : movies.map((movie) => {
+              const slots = slotsByMovie.get(movie.id) || [];
               const isComingSoon = movie.status === "COMING_SOON";
+              const nextAvailable = slots.find((slot) => slot.seatsLeft > 0);
               return (
                 <MovieCard
                   key={movie.id}
                   movie={movie}
-                  hallLabel={slot.hall}
-                  showtimes={isComingSoon ? [] : slot.times}
-                  seatsLeft={isComingSoon ? null : slot.seatsLeft}
-                  href={`/movies/${movie.id}`}
-                  onBook={(selected, time) =>
-                    navigate(`/showtimes/${selected.id}/seats${time ? `?time=${encodeURIComponent(time)}` : ""}`)
+                  hallLabel={slots[0]?.hallName || ""}
+                  showtimes={isComingSoon ? [] : slots}
+                  seatsLeft={
+                    isComingSoon
+                      ? null
+                      : nextAvailable
+                        ? nextAvailable.seatsLeft
+                        : slots.length > 0
+                          ? 0
+                          : null
                   }
+                  href={`/movies/${movie.id}`}
+                  onBook={(selected, time) => {
+                    const target =
+                      slots.find((slot) => slot.time === time) || slots[0];
+                    navigate(
+                      target
+                        ? `/showtimes/${target.sessionId}/seats`
+                        : `/movies/${selected.id}`,
+                    );
+                  }}
                 />
               );
             })}

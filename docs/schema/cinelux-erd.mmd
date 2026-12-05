@@ -1,0 +1,119 @@
+erDiagram
+    USER ||--o{ BOOKING : owns
+    MOVIE ||--o{ SHOWTIME : scheduled_as
+    HALL ||--o{ SHOWTIME : hosts
+    HALL ||--o{ HALL_SEAT : defines
+    SHOWTIME ||--|| SEAT_INVENTORY : has
+    SHOWTIME ||--o{ BOOKING : sold_for
+    BOOKING ||--|{ BOOKING_SEAT : contains
+    SEAT_INVENTORY ||--o{ INVENTORY_SEAT : tracks
+    SEAT_INVENTORY }o--|| HALL_SEAT : references
+
+    USER {
+        string id PK
+        string name
+        string email UK
+        string role "customer | scanner | admin"
+        string phone
+        string avatarUrl
+        number cinePassBalance
+        string assignedGate
+        string title
+        string badge
+        string token
+    }
+
+    MOVIE {
+        string id PK
+        string title
+        string slug UK
+        string posterUrl
+        number durationMinutes "nullable while unreleased"
+        string director
+        string_array cast
+        string rating
+        number rottenTomatoesScore "nullable when unscored"
+        string_array genres
+        string_array formats
+        string status "NOW_SHOWING | COMING_SOON | ARCHIVED"
+        date releaseDate
+        text synopsis
+        string trailerUrl "nullable"
+        string distributor
+        number revenueSplitPercent "nullable"
+        string dcpStatus
+        number runWeeks
+    }
+
+    HALL {
+        string id PK
+        string name
+        string code UK
+        string tag "IMAX Laser | VIP Lux | Standard"
+        string status
+        string_array features
+        string curvedScreenLabel
+        object specs "spacing | aisle | incline"
+        object pricingTiers "TIER -> {label, price}"
+        object matrix "rows[] | columns | aisleAfterColumn"
+        object_array seats "optional overrides"
+    }
+
+    HALL_SEAT {
+        string id PK "row + column"
+        string row
+        number column
+        string tier "STANDARD | SWEET_SPOT | VIP_RECLINER | ADA_ACCESSIBLE"
+        number price
+        string status "AVAILABLE | BLOCKED"
+        boolean accessible
+    }
+
+    SHOWTIME {
+        string id PK
+        date date
+        string hallId FK
+        string movieId FK
+        string startTime "HH:mm"
+        string endTime "HH:mm"
+        number basePrice
+        number cleaningBufferMinutes "optional"
+        number vipPodReserve "optional"
+    }
+
+    SEAT_INVENTORY {
+        string showtimeId PK
+        string hallId FK
+        string_array soldSeats "derived + booking overlay"
+        string_array heldSeats "derived + booking overlay"
+        string_array blockedSeats "derived"
+    }
+
+    INVENTORY_SEAT {
+        string seatId FK
+        string status "AVAILABLE | HELD | SOLD | BLOCKED"
+    }
+
+    BOOKING {
+        string orderId PK
+        string ticketCode UK
+        string holdCode
+        string showtimeId FK
+        string_array seats
+        string status "CONFIRMED | HELD | CHECKED_IN | REFUNDED"
+        string source
+        string accountId FK "nullable"
+        string accountEmail "nullable"
+        object customer "name | email | phone"
+        object payment "method | transactionId | gateway"
+        object gateValidation "validated | timestamp | turnstile"
+        string refundReason "nullable"
+        number holdExpiresInSeconds "nullable"
+    }
+
+    BOOKING_SEAT {
+        string orderId FK
+        string seatId FK
+        string tier "derived"
+        number price "derived from session basePrice"
+    }

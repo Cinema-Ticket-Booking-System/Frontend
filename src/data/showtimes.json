@@ -8,128 +8,74 @@
   "days": [
     {
       "date": "2026-12-05",
-      "kpis": {
-        "scheduledShows": 8,
-        "collisionStatus": "No Collisions",
-        "occupancyPercent": 84.6,
-        "dayGross": 14449,
-        "sanitizationPercent": 100
-      },
       "halls": [
         {
           "hallId": "hall_01",
-          "hallName": "Hall 1",
-          "tag": "IMAX Laser",
-          "capacity": 140,
           "sessions": [
             {
               "id": "sess_101",
-              "date": "2026-12-05",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "10:30",
               "endTime": "13:15",
-              "occupancyPercent": 88,
-              "status": "Available",
               "basePrice": 16
             },
             {
               "id": "sess_102",
-              "date": "2026-12-05",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "13:45",
               "endTime": "16:45",
-              "occupancyPercent": 95,
-              "status": "Filling",
               "basePrice": 16
             },
             {
               "id": "sess_103",
-              "date": "2026-12-05",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "17:15",
               "endTime": "20:00",
-              "occupancyPercent": 100,
-              "status": "Sold Out",
-              "basePrice": 18.5,
-              "grossRevenue": 2590,
-              "foodAndBeverageYield": 420,
-              "vipPodReserve": 8,
-              "cleaningBufferMinutes": 30
+              "basePrice": 18.5
             }
           ]
         },
         {
           "hallId": "hall_02",
-          "hallName": "Hall 2",
-          "tag": "VIP Lux",
-          "capacity": 64,
           "sessions": [
             {
               "id": "sess_201",
-              "date": "2026-12-05",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "12:00",
               "endTime": "14:45",
-              "occupancyPercent": 100,
-              "status": "Sold Out",
-              "basePrice": 24,
-              "vipPodReserve": 8
+              "basePrice": 24
             },
             {
               "id": "sess_202",
-              "date": "2026-12-05",
               "movieId": "mov_interstellar",
-              "movieTitle": "Interstellar",
               "startTime": "15:30",
               "endTime": "18:00",
-              "occupancyPercent": 82,
-              "status": "Available",
-              "basePrice": 22,
-              "vipPodReserve": 8
+              "basePrice": 22
             }
           ]
         },
         {
           "hallId": "hall_03",
-          "hallName": "Hall 3",
-          "tag": "Standard",
-          "capacity": 210,
           "sessions": [
             {
               "id": "sess_301",
-              "date": "2026-12-05",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "11:00",
               "endTime": "13:20",
-              "occupancyPercent": 70,
-              "status": "Available",
               "basePrice": 10.5
             },
             {
               "id": "sess_302",
-              "date": "2026-12-05",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "14:00",
               "endTime": "16:20",
-              "occupancyPercent": 85,
-              "status": "Available",
               "basePrice": 10.5
             },
             {
               "id": "sess_303",
-              "date": "2026-12-05",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "17:00",
               "endTime": "19:45",
-              "occupancyPercent": 75,
-              "status": "Available",
               "basePrice": 10.5
             }
           ]
@@ -138,136 +84,81 @@
     },
     {
       "date": "2026-12-06",
-      "kpis": {
-        "scheduledShows": 9,
-        "collisionStatus": "No Collisions",
-        "occupancyPercent": 86.6,
-        "dayGross": 15623,
-        "sanitizationPercent": 100
-      },
       "halls": [
         {
           "hallId": "hall_01",
-          "hallName": "Hall 1",
-          "tag": "IMAX Laser",
-          "capacity": 140,
           "sessions": [
             {
               "id": "sess_101_20261206",
-              "date": "2026-12-06",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "10:45",
               "endTime": "13:31",
-              "occupancyPercent": 90,
-              "status": "Filling",
               "basePrice": 16
             },
             {
               "id": "sess_102_20261206",
-              "date": "2026-12-06",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "14:15",
               "endTime": "17:15",
-              "occupancyPercent": 97,
-              "status": "Filling",
               "basePrice": 16
             },
             {
               "id": "sess_103_20261206",
-              "date": "2026-12-06",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "18:00",
               "endTime": "20:46",
-              "occupancyPercent": 100,
-              "status": "Sold Out",
               "basePrice": 18.5
             }
           ]
         },
         {
           "hallId": "hall_02",
-          "hallName": "Hall 2",
-          "tag": "VIP Lux",
-          "capacity": 64,
           "sessions": [
             {
               "id": "sess_201_20261206",
-              "date": "2026-12-06",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "11:30",
               "endTime": "14:30",
-              "occupancyPercent": 100,
-              "status": "Sold Out",
-              "basePrice": 18,
-              "vipPodReserve": 8
+              "basePrice": 18
             },
             {
               "id": "sess_202_20261206",
-              "date": "2026-12-06",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "15:30",
               "endTime": "18:16",
-              "occupancyPercent": 86,
-              "status": "Filling",
-              "basePrice": 24,
-              "vipPodReserve": 8
+              "basePrice": 24
             },
             {
               "id": "sess_203_20261206",
-              "date": "2026-12-06",
               "movieId": "mov_interstellar",
-              "movieTitle": "Interstellar",
               "startTime": "19:15",
               "endTime": "22:04",
-              "occupancyPercent": 74,
-              "status": "Available",
-              "basePrice": 22,
-              "vipPodReserve": 8
+              "basePrice": 22
             }
           ]
         },
         {
           "hallId": "hall_03",
-          "hallName": "Hall 3",
-          "tag": "Standard",
-          "capacity": 210,
           "sessions": [
             {
               "id": "sess_301_20261206",
-              "date": "2026-12-06",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "10:30",
               "endTime": "12:50",
-              "occupancyPercent": 72,
-              "status": "Available",
               "basePrice": 10.5
             },
             {
               "id": "sess_302_20261206",
-              "date": "2026-12-06",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "13:45",
               "endTime": "16:05",
-              "occupancyPercent": 90,
-              "status": "Filling",
               "basePrice": 10.5
             },
             {
               "id": "sess_303_20261206",
-              "date": "2026-12-06",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "17:00",
               "endTime": "19:46",
-              "occupancyPercent": 80,
-              "status": "Filling",
               "basePrice": 10.5
             }
           ]
@@ -276,113 +167,67 @@
     },
     {
       "date": "2026-12-07",
-      "kpis": {
-        "scheduledShows": 7,
-        "collisionStatus": "No Collisions",
-        "occupancyPercent": 54.9,
-        "dayGross": 6598,
-        "sanitizationPercent": 100
-      },
       "halls": [
         {
           "hallId": "hall_01",
-          "hallName": "Hall 1",
-          "tag": "IMAX Laser",
-          "capacity": 140,
           "sessions": [
             {
               "id": "sess_101_20261207",
-              "date": "2026-12-07",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "13:00",
               "endTime": "16:00",
-              "occupancyPercent": 62,
-              "status": "Available",
               "basePrice": 14
             },
             {
               "id": "sess_102_20261207",
-              "date": "2026-12-07",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "17:00",
               "endTime": "19:46",
-              "occupancyPercent": 58,
-              "status": "Available",
               "basePrice": 14
             }
           ]
         },
         {
           "hallId": "hall_02",
-          "hallName": "Hall 2",
-          "tag": "VIP Lux",
-          "capacity": 64,
           "sessions": [
             {
               "id": "sess_201_20261207",
-              "date": "2026-12-07",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "12:30",
               "endTime": "15:16",
-              "occupancyPercent": 64,
-              "status": "Available",
-              "basePrice": 20,
-              "vipPodReserve": 8
+              "basePrice": 20
             },
             {
               "id": "sess_202_20261207",
-              "date": "2026-12-07",
               "movieId": "mov_interstellar",
-              "movieTitle": "Interstellar",
               "startTime": "16:30",
               "endTime": "19:19",
-              "occupancyPercent": 48,
-              "status": "Available",
-              "basePrice": 20,
-              "vipPodReserve": 8
+              "basePrice": 20
             }
           ]
         },
         {
           "hallId": "hall_03",
-          "hallName": "Hall 3",
-          "tag": "Standard",
-          "capacity": 210,
           "sessions": [
             {
               "id": "sess_301_20261207",
-              "date": "2026-12-07",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "11:00",
               "endTime": "13:20",
-              "occupancyPercent": 45,
-              "status": "Available",
               "basePrice": 8.5
             },
             {
               "id": "sess_302_20261207",
-              "date": "2026-12-07",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "14:15",
               "endTime": "16:35",
-              "occupancyPercent": 52,
-              "status": "Available",
               "basePrice": 8.5
             },
             {
               "id": "sess_303_20261207",
-              "date": "2026-12-07",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "17:30",
               "endTime": "20:16",
-              "occupancyPercent": 60,
-              "status": "Available",
               "basePrice": 8.5
             }
           ]
@@ -391,124 +236,74 @@
     },
     {
       "date": "2026-12-08",
-      "kpis": {
-        "scheduledShows": 8,
-        "collisionStatus": "No Collisions",
-        "occupancyPercent": 59.3,
-        "dayGross": 10087,
-        "sanitizationPercent": 100
-      },
       "halls": [
         {
           "hallId": "hall_01",
-          "hallName": "Hall 1",
-          "tag": "IMAX Laser",
-          "capacity": 140,
           "sessions": [
             {
               "id": "sess_101_20261208",
-              "date": "2026-12-08",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "10:30",
               "endTime": "13:16",
-              "occupancyPercent": 55,
-              "status": "Available",
               "basePrice": 16
             },
             {
               "id": "sess_102_20261208",
-              "date": "2026-12-08",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "14:00",
               "endTime": "17:00",
-              "occupancyPercent": 68,
-              "status": "Available",
               "basePrice": 16
             },
             {
               "id": "sess_103_20261208",
-              "date": "2026-12-08",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "18:00",
               "endTime": "20:46",
-              "occupancyPercent": 72,
-              "status": "Available",
               "basePrice": 18.5
             }
           ]
         },
         {
           "hallId": "hall_02",
-          "hallName": "Hall 2",
-          "tag": "VIP Lux",
-          "capacity": 64,
           "sessions": [
             {
               "id": "sess_201_20261208",
-              "date": "2026-12-08",
               "movieId": "mov_interstellar",
-              "movieTitle": "Interstellar",
               "startTime": "13:00",
               "endTime": "15:49",
-              "occupancyPercent": 58,
-              "status": "Available",
-              "basePrice": 22,
-              "vipPodReserve": 8
+              "basePrice": 22
             },
             {
               "id": "sess_202_20261208",
-              "date": "2026-12-08",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "17:00",
               "endTime": "19:46",
-              "occupancyPercent": 66,
-              "status": "Available",
-              "basePrice": 24,
-              "vipPodReserve": 8
+              "basePrice": 24
             }
           ]
         },
         {
           "hallId": "hall_03",
-          "hallName": "Hall 3",
-          "tag": "Standard",
-          "capacity": 210,
           "sessions": [
             {
               "id": "sess_301_20261208",
-              "date": "2026-12-08",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "10:45",
               "endTime": "13:05",
-              "occupancyPercent": 48,
-              "status": "Available",
               "basePrice": 10.5
             },
             {
               "id": "sess_302_20261208",
-              "date": "2026-12-08",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "14:00",
               "endTime": "17:00",
-              "occupancyPercent": 55,
-              "status": "Available",
               "basePrice": 10.5
             },
             {
               "id": "sess_303_20261208",
-              "date": "2026-12-08",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "18:00",
               "endTime": "20:20",
-              "occupancyPercent": 62,
-              "status": "Available",
               "basePrice": 10.5
             }
           ]
@@ -517,136 +312,81 @@
     },
     {
       "date": "2026-12-09",
-      "kpis": {
-        "scheduledShows": 9,
-        "collisionStatus": "No Collisions",
-        "occupancyPercent": 81.2,
-        "dayGross": 14911,
-        "sanitizationPercent": 100
-      },
       "halls": [
         {
           "hallId": "hall_01",
-          "hallName": "Hall 1",
-          "tag": "IMAX Laser",
-          "capacity": 140,
           "sessions": [
             {
               "id": "sess_101_20261209",
-              "date": "2026-12-09",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "11:00",
               "endTime": "14:00",
-              "occupancyPercent": 74,
-              "status": "Available",
               "basePrice": 16
             },
             {
               "id": "sess_102_20261209",
-              "date": "2026-12-09",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "15:00",
               "endTime": "17:46",
-              "occupancyPercent": 82,
-              "status": "Filling",
               "basePrice": 16
             },
             {
               "id": "sess_103_20261209",
-              "date": "2026-12-09",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "19:00",
               "endTime": "22:00",
-              "occupancyPercent": 95,
-              "status": "Filling",
               "basePrice": 18.5
             }
           ]
         },
         {
           "hallId": "hall_02",
-          "hallName": "Hall 2",
-          "tag": "VIP Lux",
-          "capacity": 64,
           "sessions": [
             {
               "id": "sess_201_20261209",
-              "date": "2026-12-09",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "12:00",
               "endTime": "14:46",
-              "occupancyPercent": 100,
-              "status": "Sold Out",
-              "basePrice": 24,
-              "vipPodReserve": 8
+              "basePrice": 24
             },
             {
               "id": "sess_202_20261209",
-              "date": "2026-12-09",
               "movieId": "mov_interstellar",
-              "movieTitle": "Interstellar",
               "startTime": "16:00",
               "endTime": "18:49",
-              "occupancyPercent": 78,
-              "status": "Available",
-              "basePrice": 22,
-              "vipPodReserve": 8
+              "basePrice": 22
             },
             {
               "id": "sess_203_20261209",
-              "date": "2026-12-09",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "19:45",
               "endTime": "22:31",
-              "occupancyPercent": 70,
-              "status": "Available",
-              "basePrice": 24,
-              "vipPodReserve": 8
+              "basePrice": 24
             }
           ]
         },
         {
           "hallId": "hall_03",
-          "hallName": "Hall 3",
-          "tag": "Standard",
-          "capacity": 210,
           "sessions": [
             {
               "id": "sess_301_20261209",
-              "date": "2026-12-09",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "11:30",
               "endTime": "13:50",
-              "occupancyPercent": 65,
-              "status": "Available",
               "basePrice": 10.5
             },
             {
               "id": "sess_302_20261209",
-              "date": "2026-12-09",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "15:00",
               "endTime": "17:20",
-              "occupancyPercent": 88,
-              "status": "Filling",
               "basePrice": 10.5
             },
             {
               "id": "sess_303_20261209",
-              "date": "2026-12-09",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "18:30",
               "endTime": "21:16",
-              "occupancyPercent": 84,
-              "status": "Filling",
               "basePrice": 10.5
             }
           ]
@@ -655,124 +395,74 @@
     },
     {
       "date": "2026-12-10",
-      "kpis": {
-        "scheduledShows": 8,
-        "collisionStatus": "No Collisions",
-        "occupancyPercent": 67.4,
-        "dayGross": 11070,
-        "sanitizationPercent": 100
-      },
       "halls": [
         {
           "hallId": "hall_01",
-          "hallName": "Hall 1",
-          "tag": "IMAX Laser",
-          "capacity": 140,
           "sessions": [
             {
               "id": "sess_101_20261210",
-              "date": "2026-12-10",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "10:30",
               "endTime": "13:16",
-              "occupancyPercent": 60,
-              "status": "Available",
               "basePrice": 16
             },
             {
               "id": "sess_102_20261210",
-              "date": "2026-12-10",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "14:30",
               "endTime": "17:30",
-              "occupancyPercent": 70,
-              "status": "Available",
               "basePrice": 16
             },
             {
               "id": "sess_103_20261210",
-              "date": "2026-12-10",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "18:30",
               "endTime": "21:16",
-              "occupancyPercent": 78,
-              "status": "Available",
               "basePrice": 18.5
             }
           ]
         },
         {
           "hallId": "hall_02",
-          "hallName": "Hall 2",
-          "tag": "VIP Lux",
-          "capacity": 64,
           "sessions": [
             {
               "id": "sess_201_20261210",
-              "date": "2026-12-10",
               "movieId": "mov_interstellar",
-              "movieTitle": "Interstellar",
               "startTime": "12:30",
               "endTime": "15:19",
-              "occupancyPercent": 68,
-              "status": "Available",
-              "basePrice": 22,
-              "vipPodReserve": 8
+              "basePrice": 22
             },
             {
               "id": "sess_202_20261210",
-              "date": "2026-12-10",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "16:15",
               "endTime": "19:15",
-              "occupancyPercent": 74,
-              "status": "Available",
-              "basePrice": 18,
-              "vipPodReserve": 8
+              "basePrice": 18
             }
           ]
         },
         {
           "hallId": "hall_03",
-          "hallName": "Hall 3",
-          "tag": "Standard",
-          "capacity": 210,
           "sessions": [
             {
               "id": "sess_301_20261210",
-              "date": "2026-12-10",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "11:00",
               "endTime": "13:20",
-              "occupancyPercent": 58,
-              "status": "Available",
               "basePrice": 10.5
             },
             {
               "id": "sess_302_20261210",
-              "date": "2026-12-10",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "14:30",
               "endTime": "16:50",
-              "occupancyPercent": 66,
-              "status": "Available",
               "basePrice": 10.5
             },
             {
               "id": "sess_303_20261210",
-              "date": "2026-12-10",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "18:00",
               "endTime": "20:46",
-              "occupancyPercent": 72,
-              "status": "Available",
               "basePrice": 10.5
             }
           ]
@@ -781,147 +471,88 @@
     },
     {
       "date": "2026-12-11",
-      "kpis": {
-        "scheduledShows": 10,
-        "collisionStatus": "No Collisions",
-        "occupancyPercent": 87.2,
-        "dayGross": 17716,
-        "sanitizationPercent": 100
-      },
       "halls": [
         {
           "hallId": "hall_01",
-          "hallName": "Hall 1",
-          "tag": "IMAX Laser",
-          "capacity": 140,
           "sessions": [
             {
               "id": "sess_101_20261211",
-              "date": "2026-12-11",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "10:00",
               "endTime": "12:46",
-              "occupancyPercent": 85,
-              "status": "Filling",
               "basePrice": 16
             },
             {
               "id": "sess_102_20261211",
-              "date": "2026-12-11",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "13:30",
               "endTime": "16:30",
-              "occupancyPercent": 96,
-              "status": "Filling",
               "basePrice": 16
             },
             {
               "id": "sess_103_20261211",
-              "date": "2026-12-11",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "17:30",
               "endTime": "20:16",
-              "occupancyPercent": 100,
-              "status": "Sold Out",
               "basePrice": 18.5
             }
           ]
         },
         {
           "hallId": "hall_02",
-          "hallName": "Hall 2",
-          "tag": "VIP Lux",
-          "capacity": 64,
           "sessions": [
             {
               "id": "sess_201_20261211",
-              "date": "2026-12-11",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "11:30",
               "endTime": "14:16",
-              "occupancyPercent": 96,
-              "status": "Filling",
-              "basePrice": 24,
-              "vipPodReserve": 8
+              "basePrice": 24
             },
             {
               "id": "sess_202_20261211",
-              "date": "2026-12-11",
               "movieId": "mov_interstellar",
-              "movieTitle": "Interstellar",
               "startTime": "15:00",
               "endTime": "17:49",
-              "occupancyPercent": 88,
-              "status": "Filling",
-              "basePrice": 22,
-              "vipPodReserve": 8
+              "basePrice": 22
             },
             {
               "id": "sess_203_20261211",
-              "date": "2026-12-11",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "18:45",
               "endTime": "21:45",
-              "occupancyPercent": 92,
-              "status": "Filling",
-              "basePrice": 18,
-              "vipPodReserve": 8
+              "basePrice": 18
             }
           ]
         },
         {
           "hallId": "hall_03",
-          "hallName": "Hall 3",
-          "tag": "Standard",
-          "capacity": 210,
           "sessions": [
             {
               "id": "sess_301_20261211",
-              "date": "2026-12-11",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "10:15",
               "endTime": "12:35",
-              "occupancyPercent": 78,
-              "status": "Available",
               "basePrice": 10.5
             },
             {
               "id": "sess_302_20261211",
-              "date": "2026-12-11",
               "movieId": "mov_spiderman",
-              "movieTitle": "Spider-Man",
               "startTime": "13:30",
               "endTime": "15:50",
-              "occupancyPercent": 92,
-              "status": "Filling",
               "basePrice": 10.5
             },
             {
               "id": "sess_303_20261211",
-              "date": "2026-12-11",
               "movieId": "mov_dune_p2",
-              "movieTitle": "Dune: Part Two",
               "startTime": "16:45",
               "endTime": "19:31",
-              "occupancyPercent": 88,
-              "status": "Filling",
               "basePrice": 10.5
             },
             {
               "id": "sess_304_20261211",
-              "date": "2026-12-11",
               "movieId": "mov_oppenheimer",
-              "movieTitle": "Oppenheimer",
               "startTime": "20:15",
               "endTime": "23:15",
-              "occupancyPercent": 74,
-              "status": "Available",
               "basePrice": 10.5
             }
           ]

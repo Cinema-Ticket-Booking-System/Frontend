@@ -37,10 +37,11 @@ VITE_API_BASE_URL=http://localhost:8000/api/v1
 
 - `src/layouts/` — `CustomerLayout`, `AdminLayout`, `AuthLayout`
 - `src/components/common/` — `ProtectedRoute` and shared components
-- `src/pages/` — Customer, Auth, and Admin screens (currently routed via `Placeholder.jsx`)
-- `src/services/` — `apiClient.js` and `cinemaService.js` (`VITE_USE_MOCK_API` switcher)
-- `src/data/` — Mock JSON contracts (`movies.json`, `seats.json`, `bookings.json`)
-- `src/utils/` — `pricingCalculator.js` (`calculateOrderTotals`)
+- `src/pages/` — Customer, Auth, and Admin screens (routed in `App.jsx`; `/admin/settings` still uses `Placeholder.jsx`)
+- `src/services/` — `apiClient.js` and `cinemaService.js` (`VITE_USE_MOCK_API` switcher; derives seat maps, inventory, pricing and dashboard telemetry)
+- `src/data/` — Canonical mock facts (`movies.json`, `halls.json`, `showtimes.json`, `bookings.json`, `users.json`)
+- `src/utils/` — `pricingCalculator.js` (`calculateOrderTotals`), `hallLayout.js` (shared seat tiers/capacity), `youtube.js`
+- `docs/DATA_MODEL.md` — Data model, derivation rules and ERD (Mermaid + [`docs/schema/cinelux.dbml`](./docs/schema/cinelux.dbml))
 
 ## Task Tracking
 

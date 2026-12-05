@@ -366,7 +366,10 @@ export default function AdminShowtimesPage() {
     });
   }, [allSessions, hallFilter, statusFilter, searchQuery]);
 
-  const weekDays = useMemo(() => getWeekDays(activeDate || getTodayKey()), [activeDate]);
+  const weekDays = useMemo(() => {
+    const dates = (week?.days || []).map((entry) => entry.date);
+    return dates.length === 7 ? dates : getWeekDays(activeDate || getTodayKey());
+  }, [week, activeDate]);
 
   const syncLabel = formatSyncAge(syncAgeSeconds);
 
@@ -439,6 +442,7 @@ export default function AdminShowtimesPage() {
         ...previous,
         [key]: { ...previous[key], ...patch },
       }));
+      cinemaService.updateShowtime(sessionId, patch).catch(() => {});
     },
     [day],
   );
@@ -535,7 +539,7 @@ export default function AdminShowtimesPage() {
 
   const handleRescheduleSubmit = (payload) => {
     if (!rescheduleSessionId || !day?.date) return;
-    const key = `${day.date}:${rescheduleSessionId}`;
+    const key = `${payload.date || day.date}:${rescheduleSessionId}`;
     setSessionOverrides((previous) => ({
       ...previous,
       [key]: {
@@ -549,9 +553,23 @@ export default function AdminShowtimesPage() {
         cleaningBufferMinutes: payload.cleaningBufferMinutes,
       },
     }));
+    cinemaService
+      .updateShowtime(rescheduleSessionId, {
+        hallId: payload.hallId,
+        movieId: payload.movieId,
+        date: payload.date || day.date,
+        startTime: payload.startTime,
+        endTime: payload.endTime,
+        basePrice: payload.basePrice,
+        cleaningBufferMinutes: payload.cleaningBufferMinutes,
+      })
+      .catch(() => {});
     setSelectedSessionId(rescheduleSessionId);
     closeScheduleModal();
     setSyncAgeSeconds(0);
+    if (payload.date && payload.date !== day.date) {
+      setSelectedDate(payload.date);
+    }
     showToast(
       `Rescheduled ${payload.movieTitle} to ${payload.startTime}–${payload.endTime}.`,
     );

@@ -14,14 +14,23 @@
     ],
     "rating": "PG-13",
     "rottenTomatoesScore": 93,
-    "genres": ["Sci-Fi", "Adventure"],
-    "formats": ["IMAX Dual Laser", "Dolby Atmos", "70mm"],
+    "genres": [
+      "Sci-Fi",
+      "Adventure"
+    ],
+    "formats": [
+      "IMAX Dual Laser",
+      "Dolby Atmos",
+      "70mm"
+    ],
     "status": "NOW_SHOWING",
     "releaseDate": "2024-03-01",
-    "grossVelocity": 142850,
-    "avgOccupancyRate": 94.2,
     "synopsis": "Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family.",
-    "trailerUrl": "https://www.youtube.com/watch?v=Way9Dexny3w"
+    "trailerUrl": "https://www.youtube.com/watch?v=Way9Dexny3w",
+    "distributor": "Warner Bros",
+    "revenueSplitPercent": 58,
+    "dcpStatus": "Ingested",
+    "runWeeks": 4
   },
   {
     "id": "mov_oppenheimer",
@@ -38,14 +47,23 @@
     ],
     "rating": "R",
     "rottenTomatoesScore": 93,
-    "genres": ["Biography", "Drama", "Historical"],
-    "formats": ["70mm", "IMAX"],
+    "genres": [
+      "Biography",
+      "Drama",
+      "Historical"
+    ],
+    "formats": [
+      "70mm",
+      "IMAX"
+    ],
     "status": "NOW_SHOWING",
     "releaseDate": "2023-07-21",
-    "grossVelocity": 98400,
-    "avgOccupancyRate": 82.1,
     "synopsis": "The story of American scientist J. Robert Oppenheimer and his role in the development of the atomic bomb.",
-    "trailerUrl": "https://www.youtube.com/watch?v=uYPbbksJxIg"
+    "trailerUrl": "https://www.youtube.com/watch?v=uYPbbksJxIg",
+    "distributor": "Universal Pictures",
+    "revenueSplitPercent": 45,
+    "dcpStatus": "Ingested",
+    "runWeeks": 12
   },
   {
     "id": "mov_spiderman",
@@ -62,14 +80,23 @@
     ],
     "rating": "PG",
     "rottenTomatoesScore": 95,
-    "genres": ["Animation", "Action", "Adventure"],
-    "formats": ["Dolby Atmos", "Standard 2D"],
+    "genres": [
+      "Animation",
+      "Action",
+      "Adventure"
+    ],
+    "formats": [
+      "Dolby Atmos",
+      "Standard 2D"
+    ],
     "status": "NOW_SHOWING",
     "releaseDate": "2023-06-02",
-    "grossVelocity": 61220,
-    "avgOccupancyRate": 79.0,
     "synopsis": "Miles Morales catapults across the Multiverse, encountering a team of Spider-People charged with protecting its existence.",
-    "trailerUrl": "https://www.youtube.com/watch?v=cqGjhVJWtEg"
+    "trailerUrl": "https://www.youtube.com/watch?v=cqGjhVJWtEg",
+    "distributor": "Sony Pictures",
+    "revenueSplitPercent": 50,
+    "dcpStatus": "Ingested",
+    "runWeeks": 3
   },
   {
     "id": "mov_interstellar",
@@ -86,14 +113,22 @@
     ],
     "rating": "PG-13",
     "rottenTomatoesScore": 92,
-    "genres": ["Sci-Fi", "Drama"],
-    "formats": ["IMAX Dual Laser", "70mm"],
+    "genres": [
+      "Sci-Fi",
+      "Drama"
+    ],
+    "formats": [
+      "IMAX Dual Laser",
+      "70mm"
+    ],
     "status": "NOW_SHOWING",
     "releaseDate": "2024-12-06",
-    "grossVelocity": 54900,
-    "avgOccupancyRate": 88.5,
     "synopsis": "A team of explorers travels through a wormhole in space in an attempt to ensure humanity's survival.",
-    "trailerUrl": "https://www.youtube.com/watch?v=zSWdZVtXT7E"
+    "trailerUrl": "https://www.youtube.com/watch?v=zSWdZVtXT7E",
+    "distributor": "Paramount Pictures",
+    "revenueSplitPercent": 60,
+    "dcpStatus": "Ingested",
+    "runWeeks": 1
   },
   {
     "id": "mov_avengers_doomsday",
@@ -104,14 +139,26 @@
     "director": "Anthony Russo, Joe Russo",
     "rating": "PG-13",
     "rottenTomatoesScore": 95,
-    "genres": ["Action", "Adventure", "Sci-Fi", "Thriller"],
-    "formats": ["IMAX", "Dolby Atmos", "3D", "Standard 2D"],
+    "genres": [
+      "Action",
+      "Adventure",
+      "Sci-Fi",
+      "Thriller"
+    ],
+    "formats": [
+      "IMAX",
+      "Dolby Atmos",
+      "3D",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2026-12-17",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
     "synopsis": "Heroes from three different worlds must unite when they're thrust together to confront a catastrophic danger—Victor von Doom—that could destroy everything they know.",
-    "trailerUrl": "https://youtu.be/Wb8Tq_HD4E8?si=d9oeeYTgs0FjDMbi"
+    "trailerUrl": "https://youtu.be/Wb8Tq_HD4E8?si=d9oeeYTgs0FjDMbi",
+    "distributor": "Marvel Studios",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Awaiting DCP",
+    "runWeeks": 0
   },
   {
     "id": "mov_children_blood_bone",
@@ -122,14 +169,24 @@
     "director": "Gina Prince-Bythewood",
     "rating": "PG-13",
     "rottenTomatoesScore": null,
-    "genres": ["Action", "Adventure", "Fantasy"],
-    "formats": ["IMAX", "Dolby Atmos", "Standard 2D"],
+    "genres": [
+      "Action",
+      "Adventure",
+      "Fantasy"
+    ],
+    "formats": [
+      "IMAX",
+      "Dolby Atmos",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2027-01-15",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
     "synopsis": "In the epic fantasy world of Orïsha, a young woman named Zélie embarks on a dangerous quest with her brother and the rogue children of the king to reclaim the magic violently stolen from her people.",
-    "trailerUrl": "https://youtu.be/s8LvgBXPo_c?si=O1DG4QGcTmOJn644"
+    "trailerUrl": "https://youtu.be/s8LvgBXPo_c?si=O1DG4QGcTmOJn644",
+    "distributor": "Paramount Pictures",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Awaiting DCP",
+    "runWeeks": 0
   },
   {
     "id": "mov_ice_age_boiling_point",
@@ -140,14 +197,25 @@
     "director": "John C. Donkin",
     "rating": "PG",
     "rottenTomatoesScore": null,
-    "genres": ["Animation", "Adventure", "Comedy", "Family"],
-    "formats": ["Dolby Atmos", "3D", "Standard 2D"],
+    "genres": [
+      "Animation",
+      "Adventure",
+      "Comedy",
+      "Family"
+    ],
+    "formats": [
+      "Dolby Atmos",
+      "3D",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2027-02-05",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
     "synopsis": "A dinosaur-and-lava-filled adventure takes Manny, Sid, Diego, Ellie, Buck, and Scrat into uncharted corners of the treacherous Lost World after being shot out of a volcano.",
-    "trailerUrl": null
+    "trailerUrl": null,
+    "distributor": "20th Century Studios",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Media Loaded",
+    "runWeeks": 0
   },
   {
     "id": "mov_narnia_magicians_nephew",
@@ -158,14 +226,24 @@
     "director": "Greta Gerwig",
     "rating": "PG",
     "rottenTomatoesScore": null,
-    "genres": ["Adventure", "Family", "Fantasy"],
-    "formats": ["IMAX", "Dolby Atmos", "Standard 2D"],
+    "genres": [
+      "Adventure",
+      "Family",
+      "Fantasy"
+    ],
+    "formats": [
+      "IMAX",
+      "Dolby Atmos",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2027-02-12",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
     "synopsis": "In 1950s London, two children discover a mysterious wood full of pools leading to other worlds, awakening the evil Queen Jadis and witnessing the creation of Narnia by the Great Lion, Aslan.",
-    "trailerUrl": null
+    "trailerUrl": null,
+    "distributor": "Netflix",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Awaiting DCP",
+    "runWeeks": 0
   },
   {
     "id": "mov_godzilla_kong_supernova",
@@ -176,14 +254,25 @@
     "director": "Grant Sputore",
     "rating": "PG-13",
     "rottenTomatoesScore": null,
-    "genres": ["Action", "Adventure", "Sci-Fi"],
-    "formats": ["IMAX", "Dolby Atmos", "3D", "Standard 2D"],
+    "genres": [
+      "Action",
+      "Adventure",
+      "Sci-Fi"
+    ],
+    "formats": [
+      "IMAX",
+      "Dolby Atmos",
+      "3D",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2027-03-26",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
     "synopsis": "Earth's fragile peace is shattered when a cosmic predator force awakens to drain the planet's core energy, forcing Godzilla, Kong, and humanity to unite to avert total extinction.",
-    "trailerUrl": null
+    "trailerUrl": null,
+    "distributor": "Warner Bros / Legendary",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Awaiting DCP",
+    "runWeeks": 0
   },
   {
     "id": "mov_star_wars_starfighter",
@@ -194,14 +283,25 @@
     "director": "Shawn Levy",
     "rating": "PG-13",
     "rottenTomatoesScore": null,
-    "genres": ["Action", "Adventure", "Sci-Fi"],
-    "formats": ["IMAX 70mm", "IMAX", "Dolby Atmos", "Standard 2D"],
+    "genres": [
+      "Action",
+      "Adventure",
+      "Sci-Fi"
+    ],
+    "formats": [
+      "IMAX 70mm",
+      "IMAX",
+      "Dolby Atmos",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2027-05-28",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
     "synopsis": "Set five years after The Rise of Skywalker, a cynical rogue pilot and a young companion become entangled with the fastest starfighter ever built on a dangerous galactic journey.",
-    "trailerUrl": null
+    "trailerUrl": null,
+    "distributor": "Lucasfilm",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Awaiting DCP",
+    "runWeeks": 0
   },
   {
     "id": "mov_spiderman_beyond_spiderverse",
@@ -212,14 +312,25 @@
     "director": "Bob Persichetti, Justin K. Thompson",
     "rating": "PG",
     "rottenTomatoesScore": null,
-    "genres": ["Animation", "Action", "Adventure", "Sci-Fi"],
-    "formats": ["IMAX", "Dolby Atmos", "Standard 2D"],
+    "genres": [
+      "Animation",
+      "Action",
+      "Adventure",
+      "Sci-Fi"
+    ],
+    "formats": [
+      "IMAX",
+      "Dolby Atmos",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2027-06-18",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
     "synopsis": "Trapped in an alternate universe and hunted by the Spider Society, Miles Morales races across time and space to find a way home and save his family from the Spot.",
-    "trailerUrl": null
+    "trailerUrl": null,
+    "distributor": "Sony Pictures Animation",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Awaiting DCP",
+    "runWeeks": 0
   },
   {
     "id": "mov_shrek_5",
@@ -230,14 +341,25 @@
     "director": "Walt Dohrn, Conrad Vernon, Brad Ableson",
     "rating": "PG",
     "rottenTomatoesScore": null,
-    "genres": ["Animation", "Adventure", "Comedy", "Family"],
-    "formats": ["Dolby Atmos", "3D", "Standard 2D"],
+    "genres": [
+      "Animation",
+      "Adventure",
+      "Comedy",
+      "Family"
+    ],
+    "formats": [
+      "Dolby Atmos",
+      "3D",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2027-06-30",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
     "synopsis": "Shrek and Donkey embark on a whirlwind big-city adventure in Further Further Away, bringing Shrek out of retirement alongside Princess Fiona and their three teenage children.",
-    "trailerUrl": null
+    "trailerUrl": null,
+    "distributor": "DreamWorks Animation",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Media Loaded",
+    "runWeeks": 0
   },
   {
     "id": "mov_man_of_tomorrow",
@@ -248,14 +370,24 @@
     "director": "James Gunn",
     "rating": "PG-13",
     "rottenTomatoesScore": null,
-    "genres": ["Action", "Adventure", "Sci-Fi"],
-    "formats": ["IMAX", "Dolby Atmos", "Standard 2D"],
+    "genres": [
+      "Action",
+      "Adventure",
+      "Sci-Fi"
+    ],
+    "formats": [
+      "IMAX",
+      "Dolby Atmos",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2027-07-09",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
     "synopsis": "Superman teams up with a formidable roster of DC heroes—including Supergirl, Green Lantern John Stewart, Hawkgirl, and Blue Beetle—to confront the superintelligent alien threat Brainiac.",
-    "trailerUrl": null
+    "trailerUrl": null,
+    "distributor": "DC Studios",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Awaiting DCP",
+    "runWeeks": 0
   },
   {
     "id": "mov_avengers_secret_wars",
@@ -266,13 +398,24 @@
     "director": "Anthony Russo, Joe Russo",
     "rating": "PG-13",
     "rottenTomatoesScore": null,
-    "genres": ["Action", "Adventure", "Sci-Fi"],
-    "formats": ["IMAX", "Dolby Atmos", "3D", "Standard 2D"],
+    "genres": [
+      "Action",
+      "Adventure",
+      "Sci-Fi"
+    ],
+    "formats": [
+      "IMAX",
+      "Dolby Atmos",
+      "3D",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2027-12-17",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
-    "synopsis": "Following the events of Avengers: Doomsday, heroes and villains from across the multiverse collide on the patchwork planet Battleworld under the rule of Doctor Doom."
+    "synopsis": "Following the events of Avengers: Doomsday, heroes and villains from across the multiverse collide on the patchwork planet Battleworld under the rule of Doctor Doom.",
+    "distributor": "Marvel Studios",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Awaiting DCP",
+    "runWeeks": 0
   },
   {
     "id": "mov_lotr_hunt_for_gollum",
@@ -283,13 +426,23 @@
     "director": "Andy Serkis",
     "rating": "PG-13",
     "rottenTomatoesScore": null,
-    "genres": ["Action", "Adventure", "Fantasy"],
-    "formats": ["IMAX", "Dolby Atmos", "Standard 2D"],
+    "genres": [
+      "Action",
+      "Adventure",
+      "Fantasy"
+    ],
+    "formats": [
+      "IMAX",
+      "Dolby Atmos",
+      "Standard 2D"
+    ],
     "status": "COMING_SOON",
     "releaseDate": "2027-12-17",
-    "grossVelocity": 0,
-    "avgOccupancyRate": 0.0,
     "synopsis": "Set between The Hobbit and The Fellowship of the Ring, Gandalf sends Aragorn on a perilous quest to track down Gollum before he reveals the One Ring's location to Sauron.",
-    "trailerUrl": null
+    "trailerUrl": null,
+    "distributor": "Warner Bros / New Line",
+    "revenueSplitPercent": null,
+    "dcpStatus": "Awaiting DCP",
+    "runWeeks": 0
   }
 ]

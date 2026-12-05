@@ -5,8 +5,8 @@ const POLICIES = [
   {
     id: "hold-window",
     icon: Timer,
-    title: "10-Minute Hold Window",
-    body: "Selected seats remain reserved under your session ticket lock for 10 minutes without double-booking.",
+    title: "5-Minute Hold Window",
+    body: "Selected seats remain reserved under your session ticket lock for 5 minutes without double-booking.",
   },
   {
     id: "fast-track-entry",

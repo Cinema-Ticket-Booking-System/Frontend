@@ -1,0 +1,161 @@
+// CineLux mock data model — importable into dbdiagram.io / DBeaver.
+// Stored tables mirror src/data/*.json; derived tables/columns are marked
+// with a note and are produced by cinemaService + src/utils/hallLayout.js.
+
+Table users {
+  id varchar [pk]
+  name varchar [not null]
+  email varchar [not null, unique]
+  password varchar [not null, note: "mock only"]
+  role varchar [not null, note: "customer | scanner | admin"]
+  phone varchar
+  avatarUrl varchar
+  cinePassBalance decimal
+  assignedGate varchar
+  title varchar
+  badge varchar
+  token varchar
+
+  indexes {
+    email [unique]
+  }
+}
+
+Table movies {
+  id varchar [pk]
+  title varchar [not null]
+  slug varchar [not null, unique]
+  posterUrl varchar [not null]
+  durationMinutes int [note: "nullable while unreleased"]
+  director varchar [not null]
+  cast json [note: "string[]"]
+  rating varchar [not null]
+  rottenTomatoesScore int [note: "nullable when unscored"]
+  genres json [note: "string[]"]
+  formats json [note: "string[]"]
+  status varchar [not null, note: "NOW_SHOWING | COMING_SOON | ARCHIVED"]
+  releaseDate date [not null]
+  synopsis text
+  trailerUrl varchar [note: "nullable YouTube link"]
+  distributor varchar
+  revenueSplitPercent decimal [note: "nullable before terms lock"]
+  dcpStatus varchar
+  runWeeks int
+
+  indexes {
+    slug [unique]
+  }
+}
+
+Table halls {
+  id varchar [pk]
+  name varchar [not null]
+  code varchar [not null, note: "HALL 01"]
+  tag varchar [not null, note: "IMAX Laser | VIP Lux | Standard"]
+  status varchar [not null]
+  features json [note: "string[]"]
+  curvedScreenLabel varchar
+  specs json [note: "{ spacing, aisle, incline }"]
+  pricingTiers json [note: "TIER -> { label, price }"]
+  matrix json [note: "{ rows[], columns, aisleAfterColumn }"]
+  seats json [note: "optional per-seat overrides"]
+
+  indexes {
+    code [unique]
+  }
+}
+
+Table showtimes {
+  id varchar [pk]
+  date date [not null]
+  hallId varchar [not null, ref: > halls.id]
+  movieId varchar [not null, ref: > movies.id]
+  startTime varchar [not null, note: "HH:mm"]
+  endTime varchar [not null, note: "HH:mm"]
+  basePrice decimal [not null]
+  cleaningBufferMinutes int [note: "optional override"]
+  vipPodReserve int [note: "optional override"]
+}
+
+Table bookings {
+  orderId varchar [pk]
+  ticketCode varchar [not null, unique]
+  holdCode varchar
+  showtimeId varchar [not null, ref: > showtimes.id]
+  seats json [not null, note: "string[] seat ids"]
+  status varchar [not null, note: "CONFIRMED | HELD | CHECKED_IN | REFUNDED"]
+  source varchar [not null]
+  accountId varchar [note: "nullable", ref: > users.id]
+  accountEmail varchar [note: "nullable"]
+  customer json [not null, note: "{ name, email, phone }"]
+  payment json [not null, note: "{ method, transactionId, gateway }"]
+  gateValidation json [not null, note: "{ validated, timestamp, turnstile }"]
+  refundReason varchar [note: "nullable"]
+  holdExpiresInSeconds int [note: "nullable, HELD orders only"]
+
+  indexes {
+    ticketCode [unique]
+    (showtimeId, status)
+    (accountId, accountEmail)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Derived entities (never persisted as JSON)
+// ---------------------------------------------------------------------------
+
+Table hall_seats {
+  id varchar [pk, note: "row + column, e.g. G7"]
+  hallId varchar [not null, ref: > halls.id]
+  row varchar [not null]
+  column int [not null]
+  tier varchar [not null, note: "STANDARD | SWEET_SPOT | VIP_RECLINER | ADA_ACCESSIBLE"]
+  price decimal [not null]
+  status varchar [not null, note: "AVAILABLE | BLOCKED"]
+  accessible boolean [not null]
+}
+
+Table seat_inventory {
+  showtimeId varchar [pk, ref: - showtimes.id]
+  hallId varchar [not null, ref: > halls.id]
+  soldSeats json [note: "derived from target occupancy + booking overlay"]
+  heldSeats json [note: "derived from HELD bookings + holds"]
+  blockedSeats json [note: "derived from hall layout maintenance"]
+}
+
+Table booking_seats {
+  orderId varchar [not null, ref: > bookings.orderId]
+  seatId varchar [not null, ref: > hall_seats.id]
+  tier varchar [note: "derived"]
+  price decimal [note: "derived from session basePrice"]
+
+  indexes {
+    (orderId, seatId) [pk]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Derived response shapes (not tables) — documented for API parity
+// ---------------------------------------------------------------------------
+
+Table dashboard_session {
+  id varchar [note: "showtime id"]
+  movieId varchar
+  hallId varchar
+  hall varchar [note: "Hall 1"]
+  hallName varchar [note: "IMAX Grand Theater"]
+  time varchar
+  price decimal
+  booked int
+  total int
+  percentage int
+  status varchar [note: "Available | Filling | Sold Out | Scheduled"]
+}
+
+Table dashboard_kpis {
+  totalBookings int
+  confirmedSales decimal
+  occupancyRate int
+  capacity int
+  peakTime varchar
+}

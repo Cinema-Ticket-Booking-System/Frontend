@@ -18,12 +18,6 @@ const PAYMENT_OPTIONS = [
   { method: "Box Office Cash", gateway: "POS Drawer" },
 ];
 
-const DEFAULT_DATES = [
-  { date: "2026-10-24", label: "Today, Oct 24" },
-  { date: "2026-10-25", label: "Sun, Oct 25" },
-  { date: "2026-10-26", label: "Mon, Oct 26" },
-];
-
 function parseSeatCodes(rawInput) {
   return Array.from(
     new Set(
@@ -42,20 +36,20 @@ export function ManualSaleModal({
   onSubmit,
   submitting = false,
 }) {
-  const dateOptions = availableDates.length > 0 ? availableDates : DEFAULT_DATES;
+  const dateOptions = availableDates;
   const defaultMovie = useMemo(
     () =>
       movies.find((m) => m.status === "NOW_SHOWING") ||
       movies[0] || {
-        id: "mov_dune_p2",
-        title: "Dune: Part Two",
-        formats: ["IMAX Atmos"],
+        id: "",
+        title: "No titles available",
+        formats: [],
       },
     [movies],
   );
 
   const [movieId, setMovieId] = useState(defaultMovie.id);
-  const [date, setDate] = useState(dateOptions[0]?.date || "2026-10-24");
+  const [date, setDate] = useState(dateOptions[0]?.date || "");
   const [dayShowtimes, setDayShowtimes] = useState([]);
   const [loadingShowtimes, setLoadingShowtimes] = useState(true);
   const [selectedShowtimeId, setSelectedShowtimeId] = useState("");
@@ -314,13 +308,6 @@ export function ManualSaleModal({
     try {
       await onSubmit({
         showtimeId: activeShowtime.id,
-        movieId: selectedMovie.id,
-        movieTitle: selectedMovie.title,
-        hallId: activeShowtime.hallId,
-        hall: activeShowtime.hall,
-        format: activeShowtime.format,
-        date,
-        showtime: activeShowtime.time,
         seats: parsedSeats,
         source: "POS-BOX-01",
         rejectHeldSeats: true,
@@ -328,13 +315,6 @@ export function ManualSaleModal({
           name: customerName.trim(),
           email: customerEmail.trim(),
           phone: customerPhone.trim() || "+1 (555) 019-2026",
-        },
-        pricingBreakdown: {
-          subtotal: pricing.subtotal,
-          imaxSurcharge: pricing.imaxSurcharge,
-          serviceFee: pricing.serviceFee,
-          tax: pricing.tax,
-          total: pricing.total,
         },
         payment: {
           method: paymentMeta.method,

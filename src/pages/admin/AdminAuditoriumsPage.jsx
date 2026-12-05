@@ -20,6 +20,10 @@ import {
 } from "../../components/seats/seatStates";
 import { StatusBadge } from "../../components/admin";
 import { cinemaService } from "../../services/cinemaService";
+import {
+  buildSeats as buildHallSeats,
+  resolveRowTier as resolveHallRowTier,
+} from "../../utils/hallLayout";
 
 const ROW_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const ROWS_MIN = 2;
@@ -92,60 +96,7 @@ function serializeDraft(draft) {
   });
 }
 
-function getPremiumTier(tiers) {
-  return Object.keys(tiers).find(
-    (tier) => tier !== "STANDARD" && tier !== "ADA_ACCESSIBLE",
-  );
-}
-
-function getBaseTier(tiers) {
-  const keys = Object.keys(tiers);
-  if (keys.includes("STANDARD")) return "STANDARD";
-  return keys.find((tier) => tier !== "ADA_ACCESSIBLE") || keys[0] || "STANDARD";
-}
-
-/** Trailing rows default to the premium tier (matches the Figma layout). */
-function resolveRowTier(rowIndex, rowCount, tiers) {
-  const premium = getPremiumTier(tiers);
-  if (!premium) return getBaseTier(tiers);
-  const premiumRows = Math.min(3, Math.max(1, Math.ceil(rowCount / 3)));
-  return rowIndex >= rowCount - premiumRows ? premium : getBaseTier(tiers);
-}
-
-function buildSeats({ matrix, tiers, overrides }) {
-  const seats = [];
-  const tierKeys = Object.keys(tiers);
-  const fallbackTier = tierKeys[0] || "STANDARD";
-
-  matrix.rows.forEach((row, rowIndex) => {
-    for (let col = 1; col <= matrix.columns; col += 1) {
-      const id = `${row}${col}`;
-      const override = overrides[id];
-      const accessibleDefault =
-        rowIndex === 0 &&
-        (col === 1 || col === matrix.columns) &&
-        Boolean(tiers.ADA_ACCESSIBLE);
-      const requestedTier =
-        override?.tier ||
-        (accessibleDefault
-          ? "ADA_ACCESSIBLE"
-          : resolveRowTier(rowIndex, matrix.rows.length, tiers));
-      const tier = tiers[requestedTier] ? requestedTier : fallbackTier;
-
-      seats.push({
-        id,
-        row,
-        col,
-        tier,
-        price: Number(tiers[tier]?.price) || 0,
-        status: override?.status || SEAT_STATUS.AVAILABLE,
-        accessible: tier === "ADA_ACCESSIBLE",
-      });
-    }
-  });
-
-  return seats;
-}
+const buildSeats = (draft) => buildHallSeats(draft);
 
 function getDefaultNodeId(matrix) {
   const rows = matrix?.rows || [];
@@ -297,7 +248,11 @@ export default function AdminAuditoriumsPage() {
     if (!draft) return [];
     const grouped = new Map();
     draft.matrix.rows.forEach((row, rowIndex) => {
-      const tier = resolveRowTier(rowIndex, draft.matrix.rows.length, draft.tiers);
+      const tier = resolveHallRowTier(
+        rowIndex,
+        draft.matrix.rows.length,
+        draft.tiers,
+      );
       grouped.set(tier, [...(grouped.get(tier) || []), row]);
     });
     return [...grouped.entries()].map(([tier, rows]) => ({ tier, rows }));

@@ -4,9 +4,6 @@
     "name": "IMAX Grand Theater",
     "code": "HALL 01",
     "status": "Active",
-    "utilization": 92.4,
-    "totalSeats": 140,
-    "bookableSeats": 139,
     "features": [
       "Dolby Atmos 12.1",
       "4K Laser IMAX",
@@ -17,20 +14,24 @@
     "specs": {
       "spacing": "1150 mm",
       "aisle": "1400 mm",
-      "incline": "18.5\u00b0 Rake"
+      "incline": "18.5° Rake"
     },
     "pricingTiers": {
       "STANDARD": {
         "label": "Standard",
-        "price": 12.0
+        "price": 12
+      },
+      "SWEET_SPOT": {
+        "label": "Sweet Spot",
+        "price": 15
       },
       "VIP_RECLINER": {
         "label": "VIP Recliner",
-        "price": 18.0
+        "price": 18
       },
       "ADA_ACCESSIBLE": {
         "label": "ADA Accessible",
-        "price": 12.0
+        "price": 12
       }
     },
     "matrix": {
@@ -47,16 +48,13 @@
       "columns": 16,
       "aisleAfterColumn": 8
     },
-    "calculatedMaxGross": 2112.0
+    "tag": "IMAX Laser"
   },
   {
     "id": "hall_02",
     "name": "VIP Lux Lounge",
     "code": "HALL 02",
     "status": "Active",
-    "utilization": 88.1,
-    "totalSeats": 48,
-    "bookableSeats": 48,
     "features": [
       "Dolby 7.1 Surround",
       "Dine-in Console",
@@ -67,12 +65,12 @@
     "specs": {
       "spacing": "1400 mm",
       "aisle": "1600 mm",
-      "incline": "14.0\u00b0 Rake"
+      "incline": "14.0° Rake"
     },
     "pricingTiers": {
       "VIP_RECLINER": {
         "label": "VIP Ultra Recliner",
-        "price": 24.0
+        "price": 24
       }
     },
     "matrix": {
@@ -85,27 +83,24 @@
       "columns": 12,
       "aisleAfterColumn": 6
     },
-    "calculatedMaxGross": 1152.0
+    "tag": "VIP Lux"
   },
   {
     "id": "hall_03",
     "name": "Standard Screen 3",
     "code": "HALL 03",
     "status": "Active",
-    "utilization": 76.3,
-    "totalSeats": 96,
-    "bookableSeats": 94,
     "features": [
-      "7.1 Surround Spe",
+      "7.1 Surround Sound",
       "Christie CP4325",
-      "Standard Ergo Se",
+      "Standard Ergonomic Seats",
       "4 ADA Positions"
     ],
     "curvedScreenLabel": "PRECISION FLAT MATTE PROJECTION",
     "specs": {
       "spacing": "1000 mm",
       "aisle": "1200 mm",
-      "incline": "16.0\u00b0 Rake"
+      "incline": "16.0° Rake"
     },
     "pricingTiers": {
       "STANDARD": {
@@ -131,6 +126,6 @@
       "columns": 12,
       "aisleAfterColumn": 6
     },
-    "calculatedMaxGross": 1008.0
+    "tag": "Standard"
   }
 ]

@@ -48,7 +48,7 @@ function formatCountdown(totalSeconds) {
 }
 
 function formatShortDate(dateStr) {
-  if (!dateStr) return "Thu, Oct 24";
+  if (!dateStr) return "Date TBC";
   const parsed = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return dateStr;
   return parsed.toLocaleDateString("en-US", {
@@ -251,7 +251,7 @@ function BoardingPassCard({
                   {booking.gateValidation?.turnstile &&
                   booking.gateValidation.turnstile !== "Pending"
                     ? booking.gateValidation.turnstile
-                    : "Sensor 1-B"}
+                    : "Not assigned"}
                 </strong>
               </span>
             </div>
@@ -267,14 +267,14 @@ function BoardingPassCard({
                 {booking.movieTitle}
               </h3>
               <p className="text-xs text-[#94A3B8] leading-relaxed">
-                {booking.format || "IMAX Dual Laser"} •{" "}
-                {movieMeta?.rating || "PG-13"} •{" "}
+                {booking.format || "Format TBC"} •{" "}
+                {movieMeta?.rating || "Rating TBC"} •{" "}
                 {movieMeta?.durationMinutes
                   ? `${Math.floor(movieMeta.durationMinutes / 60)}h ${
                       movieMeta.durationMinutes % 60
                     }m`
-                  : "2h 46m"}{" "}
-                • 64-Channel Spatial Audio
+                  : "Runtime TBC"}{" "}
+                    • {booking.audioFormat || "Digital Surround"}
               </p>
             </div>
 
@@ -299,7 +299,7 @@ function BoardingPassCard({
                 AUDITORIUM
               </p>
               <p className="text-xs font-semibold text-[#F8FAFC] mt-1 truncate">
-                {booking.hall || "Hall 1 (Main)"}
+                {booking.hall || "Hall TBC"}
               </p>
               <p className="text-[11px] text-[#94A3B8] mt-0.5">
                 Row {rowChar} Plateau
@@ -314,7 +314,7 @@ function BoardingPassCard({
                 {formatShortDate(booking.date)}
               </p>
               <p className="text-[11px] font-mono text-[#FFC174] mt-0.5 truncate">
-                {booking.showtime || "19:30"}
+                {booking.showtime || "Time TBC"}
               </p>
             </div>
 
@@ -323,7 +323,7 @@ function BoardingPassCard({
                 TICKET HOLDER
               </p>
               <p className="text-xs font-semibold text-[#F8FAFC] mt-1 truncate">
-                {booking.customer?.name || "Alex Rivera"}
+                {booking.customer?.name || "Guest"}
                 {isGuestPass ? " (Guest)" : ""}
               </p>
               <p className="text-[11px] text-[#94A3B8] mt-0.5">
@@ -900,7 +900,7 @@ export default function MyTicketsPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate("/showtimes/st_1024_01/seats")}
+                  onClick={() => navigate("/movies")}
                   className="inline-flex items-center gap-2 rounded-xl bg-[#F59E0B] px-4 py-2.5 text-xs font-bold text-[#0B0E14] hover:bg-amber-400 transition"
                 >
                   Browse Seat Map
@@ -967,18 +967,18 @@ export default function MyTicketsPage() {
                         <div className="min-w-0 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-mono font-semibold uppercase text-[#FFC174]">
-                              {activeBooking.format || "IMAX DUAL LASER"}
+                              {activeBooking.format || "Format TBC"}
                             </span>
                             <span className="rounded border border-[#232A38] bg-[#1E2436] px-2 py-0.5 text-[10px] font-mono text-slate-300">
-                              DOLBY ATMOS 64CH
+                              {activeBooking.audioFormat || "Digital Surround"}
                             </span>
                             <span className="text-[11px] font-mono text-[#94A3B8]">
-                              {activeMovieMeta?.rating || "PG-13"} •{" "}
+                              {activeMovieMeta?.rating || "Rating TBC"} •{" "}
                               {activeMovieMeta?.durationMinutes
                                 ? `${Math.floor(
                                     activeMovieMeta.durationMinutes / 60,
                                   )}h ${activeMovieMeta.durationMinutes % 60}m`
-                                : "2h 46m"}
+                                : "Runtime TBC"}
                             </span>
                           </div>
 
@@ -1051,9 +1051,10 @@ export default function MyTicketsPage() {
                         totalPasses={activeBooking.seats.length}
                         movieMeta={activeMovieMeta}
                         seatDetails={
-                          activeBooking.orderId === initialNewBooking?.orderId
+                          activeBooking.orderId === initialNewBooking?.orderId &&
+                          initialSeatDetails.length > 0
                             ? initialSeatDetails
-                            : []
+                            : activeBooking.seatDetails || []
                         }
                         cancelingOrderId={cancelingOrderId}
                         onDownloadWalletPass={handleDownloadWalletPass}

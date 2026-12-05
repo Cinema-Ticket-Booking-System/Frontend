@@ -21,7 +21,9 @@ function buildSessionsByMovie(day) {
     for (const session of hall.sessions || []) {
       const capacity = Number(hall.capacity || 0);
       const occupancy = Number(session.occupancyPercent || 0);
-      const seatsLeft = Math.max(0, Math.round(capacity * (1 - occupancy / 100)));
+      const seatsLeft = Number.isFinite(Number(session.availableSeats))
+        ? Number(session.availableSeats)
+        : Math.max(0, Math.round(capacity * (1 - occupancy / 100)));
       const entry = {
         ...session,
         hallName: hall.hallName,

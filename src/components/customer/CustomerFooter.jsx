@@ -44,7 +44,7 @@ export default function CustomerFooter() {
             </Link>
             <p className="max-w-xs text-[12px] leading-relaxed text-[#94A3B8]">
               Premium large-format screens, recliner seating and instant digital
-              passes across six auditoriums.
+              passes across three auditoriums.
             </p>
             <div className="inline-flex items-center gap-1.5 rounded-full border border-[#30C88F]/25 bg-[#30C88F]/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-[#56E5A9]">
               <ShieldCheck className="w-3 h-3" aria-hidden="true" />
@@ -103,7 +103,7 @@ export default function CustomerFooter() {
 
         <div className="mt-9 flex flex-col gap-2 border-t border-[#1E2436] pt-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-[11px] text-[#64748B]">
-            © 2025 CineLux Entertainment Group. All rights reserved.
+            © 2026 CineLux Entertainment Group. All rights reserved.
           </p>
           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#475569]">
             University MVP Project • CS Capstone Initiative

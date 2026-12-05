@@ -66,29 +66,35 @@ function readStoredHold() {
 }
 
 function resolveInitialHold(locationState) {
-  if (locationState && Array.isArray(locationState.seats) && locationState.seats.length > 0) {
-    const duration = Number(locationState.expiresInSeconds || DEFAULT_HOLD_SECONDS);
-    const expiresAt = Date.now() + duration * 1000;
-    const holdPayload = {
-      holdCode: locationState.holdCode || "#HLD-84920",
-      showtimeId: locationState.showtimeId || "st_1024_01",
-      seatIds: locationState.seatIds || locationState.seats.map((s) => s.id),
-      movieId: locationState.movieId || null,
-      movieTitle: locationState.movieTitle || null,
-      hallName: locationState.hallName || "Auditorium 1 — Dual IMAX Laser",
-      showtimeLabel: locationState.showtimeLabel || "Today, Oct 24 • 19:30",
-      seats: locationState.seats,
-      durationSeconds: duration,
-      expiresAt,
-    };
-    try {
-      sessionStorage.setItem(ACTIVE_HOLD_STORAGE_KEY, JSON.stringify(holdPayload));
-    } catch {
-      // Ignore storage quota errors
-    }
-    return holdPayload;
+  if (
+    !locationState ||
+    !locationState.showtimeId ||
+    !Array.isArray(locationState.seats) ||
+    locationState.seats.length === 0
+  ) {
+    return readStoredHold();
   }
-  return readStoredHold();
+
+  const duration = Number(locationState.expiresInSeconds || DEFAULT_HOLD_SECONDS);
+  const expiresAt = Date.now() + duration * 1000;
+  const holdPayload = {
+    holdCode: locationState.holdCode || "",
+    showtimeId: locationState.showtimeId,
+    seatIds: locationState.seatIds || locationState.seats.map((s) => s.id),
+    movieId: locationState.movieId || null,
+    movieTitle: locationState.movieTitle || null,
+    hallName: locationState.hallName || "",
+    showtimeLabel: locationState.showtimeLabel || "",
+    seats: locationState.seats,
+    durationSeconds: duration,
+    expiresAt,
+  };
+  try {
+    sessionStorage.setItem(ACTIVE_HOLD_STORAGE_KEY, JSON.stringify(holdPayload));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return holdPayload;
 }
 
 export default function CheckoutPage() {
@@ -192,22 +198,40 @@ export default function CheckoutPage() {
   };
 
   const handleLoadDemoHold = async () => {
-    const demoSeats = [
-      { id: "D5", row: "D", col: 5, tier: "SWEET_SPOT", price: 16.0 },
-      { id: "D6", row: "D", col: 6, tier: "SWEET_SPOT", price: 16.0 },
-    ];
-    const nextHold = resolveInitialHold({
-      holdCode: "#HLD-84920",
-      showtimeId: "st_1024_01",
-      seatIds: ["D5", "D6"],
-      expiresInSeconds: DEFAULT_HOLD_SECONDS,
-      hallName: "Auditorium 1 — Dual IMAX Laser",
-      showtimeLabel: "Dune: Part Two (IMAX Dual Laser) • Today, Oct 24 • 19:30",
-      seats: demoSeats,
-    });
-    setHoldData(nextHold);
-    setSecondsLeft(DEFAULT_HOLD_SECONDS);
     setSubmitError(null);
+    try {
+      const day = await cinemaService.getShowtimes();
+      const session = (day?.halls || [])
+        .flatMap((hall) => hall.sessions || [])
+        .find((entry) => entry.availableSeats >= 2);
+      if (!session) {
+        setSubmitError("No screening currently has two open seats.");
+        return;
+      }
+      const seatMap = await cinemaService.getSeatMap(session.id);
+      const demoSeats = (seatMap?.seats || [])
+        .filter((seat) => seat.status === "AVAILABLE")
+        .slice(0, 2);
+      if (demoSeats.length < 2) {
+        setSubmitError("No screening currently has two open seats.");
+        return;
+      }
+      const nextHold = resolveInitialHold({
+        holdCode: "#HLD-DEMO",
+        showtimeId: session.id,
+        seatIds: demoSeats.map((seat) => seat.id),
+        expiresInSeconds: DEFAULT_HOLD_SECONDS,
+        movieId: seatMap.movieId,
+        movieTitle: seatMap.movieTitle,
+        hallName: seatMap.hallName,
+        showtimeLabel: seatMap.showtimeLabel,
+        seats: demoSeats,
+      });
+      setHoldData(nextHold);
+      setSecondsLeft(DEFAULT_HOLD_SECONDS);
+    } catch (err) {
+      setSubmitError(err?.message || "Unable to load a demo hold.");
+    }
   };
 
   const handleReleaseHold = async () => {
@@ -225,8 +249,8 @@ export default function CheckoutPage() {
     } catch {
       // Ignore
     }
-    const targetShowtime = holdData?.showtimeId || "st_1024_01";
-    navigate(`/showtimes/${targetShowtime}/seats`);
+    const targetShowtime = holdData?.showtimeId;
+    navigate(targetShowtime ? `/showtimes/${targetShowtime}/seats` : "/movies");
   };
 
   const validateForm = () => {
@@ -275,11 +299,6 @@ export default function CheckoutPage() {
       const booking = await cinemaService.createBooking({
         holdCode: holdData.holdCode,
         showtimeId: holdData.showtimeId,
-        movieId: movieInfo?.id || "mov_dune_p2",
-        movieTitle: movieInfo?.title || "Dune: Part Two",
-        format: movieInfo?.formats?.[0] || "IMAX Dual Laser",
-        hall: holdData.hallName,
-        showtime: holdData.showtimeLabel,
         seats: holdData.seatIds,
         accountId: user?.id || null,
         accountEmail: user?.email || null,
@@ -288,13 +307,6 @@ export default function CheckoutPage() {
           email: email.trim(),
           phone: phone.trim(),
           smsOptIn,
-        },
-        pricingBreakdown: {
-          subtotal: totals.subtotal,
-          imaxSurcharge: totals.imaxSurcharge,
-          serviceFee: totals.serviceFee,
-          tax: totals.tax,
-          total: totals.total,
         },
         payment: {
           method: paymentLabel,
@@ -343,7 +355,7 @@ export default function CheckoutPage() {
           <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
             <button
               type="button"
-              onClick={() => navigate("/showtimes/st_1024_01/seats")}
+              onClick={() => navigate("/movies")}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-xs font-semibold text-[#0B0E14] hover:bg-amber-400 transition"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -354,7 +366,7 @@ export default function CheckoutPage() {
               onClick={handleLoadDemoHold}
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-[#161B26] px-4 py-2.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 transition"
             >
-              Load Demo Hold (D5, D6)
+              Load Demo Hold
             </button>
           </div>
         </div>

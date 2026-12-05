@@ -14,22 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../../context/useAuth";
+import { cinemaService } from "../../services/cinemaService";
 import { ADMIN_NAV } from "./adminNav";
-
-const OPS_NOTIFICATIONS = [
-  {
-    id: "notif_turnover",
-    title: "Hall 1 • IMAX Turnover Clean",
-    detail: "Gate check-in online (Kiosk #04) • 47m to Reel",
-    tone: "emerald",
-  },
-  {
-    id: "notif_vip",
-    title: "Hall 2 • VIP Lux Lounge",
-    detail: "20:30 Dune: Part Two reached 100% capacity",
-    tone: "amber",
-  },
-];
 
 function getInitials(name) {
   if (!name || typeof name !== "string") return "OP";
@@ -63,6 +49,7 @@ export default function AdminTopbar({
   const [searchFocused, setSearchFocused] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [opsNotifications, setOpsNotifications] = useState([]);
 
   const searchInputRef = useRef(null);
   const searchBoxRef = useRef(null);
@@ -78,6 +65,41 @@ export default function AdminTopbar({
         item.keywords.some((kw) => kw.includes(term)),
     );
   }, [searchQuery]);
+
+  useEffect(() => {
+    let active = true;
+    cinemaService
+      .getDashboardMetrics()
+      .then((metrics) => {
+        if (!active) return;
+        const alerts = [];
+        if (metrics?.turnoverAlert) {
+          alerts.push({
+            id: "notif_turnover",
+            title: `${metrics.turnoverAlert.hall} • Turnover Clean`,
+            detail: `${metrics.turnoverAlert.countdownText} • ${metrics.turnoverAlert.subtext}`,
+            tone: "emerald",
+          });
+        }
+        for (const session of metrics?.showtimesOccupancy || []) {
+          if (session.status !== "Sold Out") continue;
+          alerts.push({
+            id: `notif_${session.id}`,
+            title: `${session.hall} • ${session.format}`,
+            detail: `${session.time} ${session.movieTitle} reached 100% capacity`,
+            tone: "amber",
+          });
+          if (alerts.length >= 4) break;
+        }
+        setOpsNotifications(alerts);
+      })
+      .catch(() => {
+        if (active) setOpsNotifications([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -266,7 +288,9 @@ export default function AdminTopbar({
             className="p-2 rounded-lg bg-[#161B26] border border-[#1E2638] text-slate-400 hover:text-[#F8FAFC] hover:border-slate-700 transition relative"
           >
             <Bell className="w-4 h-4" />
-            <span className="w-2 h-2 rounded-full bg-[#F59E0B] absolute top-1.5 right-1.5" />
+            {opsNotifications.length > 0 && (
+              <span className="w-2 h-2 rounded-full bg-[#F59E0B] absolute top-1.5 right-1.5" />
+            )}
           </button>
 
           {notifOpen && (
@@ -276,27 +300,33 @@ export default function AdminTopbar({
                   Operations Alerts
                 </span>
                 <span className="text-[10px] font-mono text-emerald-400">
-                  2 Active
+                  {opsNotifications.length} Active
                 </span>
               </div>
               <div className="divide-y divide-[#1E2638]">
-                {OPS_NOTIFICATIONS.map((item) => (
-                  <div key={item.id} className="px-3.5 py-2.5 space-y-0.5">
-                    <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                          item.tone === "emerald"
-                            ? "bg-emerald-400"
-                            : "bg-[#F59E0B]"
-                        }`}
-                      />
-                      <span>{item.title}</span>
+                {opsNotifications.length === 0 ? (
+                  <p className="px-3.5 py-3 text-[11px] text-slate-400">
+                    No live operations alerts.
+                  </p>
+                ) : (
+                  opsNotifications.map((item) => (
+                    <div key={item.id} className="px-3.5 py-2.5 space-y-0.5">
+                      <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            item.tone === "emerald"
+                              ? "bg-emerald-400"
+                              : "bg-[#F59E0B]"
+                          }`}
+                        />
+                        <span>{item.title}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 pl-3.5">
+                        {item.detail}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-slate-400 pl-3.5">
-                      {item.detail}
-                    </p>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           )}

@@ -18,7 +18,7 @@ export function getInitials(name) {
 }
 
 export function formatShortDate(dateStr) {
-  if (!dateStr) return "Oct 24";
+  if (!dateStr) return "Date TBC";
   const parsed = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return dateStr;
   return parsed.toLocaleDateString("en-US", {
@@ -78,14 +78,14 @@ export function buildAuditTrail(booking) {
       title: booking.refundReason
         ? `Refunded (${booking.refundReason})`
         : "Order refunded & seats released",
-      time: booking.gateValidation?.timestamp || "14:20:05",
+      time: booking.gateValidation?.timestamp || "—",
       tone: "rose",
     });
   } else if (booking.gateValidation?.validated || status === "CHECKED_IN") {
     events.push({
       id: "gate",
       title: `${booking.gateValidation?.turnstile || "Turnstile A"} unlatched`,
-      time: booking.gateValidation?.timestamp || "17:04:12",
+      time: booking.gateValidation?.timestamp || "—",
       tone: "emerald",
     });
   }
@@ -102,7 +102,7 @@ export function buildAuditTrail(booking) {
   events.push({
     id: "hold",
     title: `Seats locked (${(booking.seats || []).join(", ")})`,
-    time: booking.holdCode || "#HLD-00000",
+    time: booking.holdCode || "Hold pending",
     tone: "slate",
   });
 
