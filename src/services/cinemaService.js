@@ -114,7 +114,53 @@ const runtimeSeatInventory = (() => {
 function sanitizeUser(user) {
   const safeUser = { ...user };
   delete safeUser.password;
+  delete safeUser.refreshToken;
   return safeUser;
+}
+
+function extractApiMessage(error, fallback) {
+  // Plain app errors (e.g. malformed auth payload) keep their own message.
+  if (!error?.isAxiosError) return error?.message || fallback;
+  if (!error.response) {
+    // Live API mode with no backend listening (backend not wired yet).
+    return "CineLux API is unreachable. Set VITE_USE_MOCK_API=true in .env to keep using mock data.";
+  }
+  const payload = error.response.data;
+  const serverMessage = payload?.message || payload?.detail || payload?.error;
+  if (serverMessage) return serverMessage;
+  if (error.response.status === 404 || error.response.status === 501) {
+    return "This auth endpoint is not available on the backend yet. Set VITE_USE_MOCK_API=true to keep using mock data.";
+  }
+  return fallback;
+}
+
+function readAuthTokenPair(payload = {}) {
+  const body = payload?.data ?? payload;
+  return {
+    rawUser: body?.user ?? null,
+    token: body?.token || body?.accessToken || null,
+    refreshToken: body?.refreshToken || null,
+  };
+}
+
+async function toAuthResult(payload) {
+  const { rawUser, token, refreshToken } = readAuthTokenPair(payload);
+  if (!token) {
+    throw new Error("Authentication response did not include a token.");
+  }
+
+  let user = rawUser;
+  if (!user) {
+    const { data } = await apiClient.get("/auth/me", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    user = data?.user ?? data;
+  }
+  if (!user || typeof user !== "object" || !user.id) {
+    throw new Error("Authentication response did not include a user profile.");
+  }
+
+  return { user: sanitizeUser(user), token, refreshToken };
 }
 
 function findShowtimeRecord(showtimeId) {
@@ -319,16 +365,23 @@ export const cinemaService = {
           u.email.toLowerCase() ===
             String(email || "")
               .trim()
-              .toLowerCase() &&
-          (!password || u.password === password),
+              .toLowerCase() && u.password === password,
       );
       if (!matched) {
         return Promise.reject(new Error("Invalid email or password"));
       }
-      return delay({ user: sanitizeUser(matched), token: matched.token });
+      return delay({
+        user: sanitizeUser(matched),
+        token: matched.token,
+        refreshToken: `mock-refresh-${matched.id}`,
+      });
     }
-    const { data } = await apiClient.post("/auth/login", credentials);
-    return data;
+    try {
+      const { data } = await apiClient.post("/auth/login", credentials);
+      return await toAuthResult(data);
+    } catch (error) {
+      throw new Error(extractApiMessage(error, "Invalid email or password"), { cause: error });
+    }
   },
 
   async register(payload = {}) {
@@ -365,10 +418,21 @@ export const cinemaService = {
       };
       registeredMockUsers.push(newUser);
       persistRegisteredUsers();
-      return delay({ user: sanitizeUser(newUser), token: newUser.token });
+      return delay({
+        user: sanitizeUser(newUser),
+        token: newUser.token,
+        refreshToken: `mock-refresh-${newUser.id}`,
+      });
     }
-    const { data } = await apiClient.post("/auth/register", payload);
-    return data;
+    try {
+      const { data } = await apiClient.post("/auth/register", payload);
+      return await toAuthResult(data);
+    } catch (error) {
+      throw new Error(
+        extractApiMessage(error, "Unable to create your account. Please try again."),
+        { cause: error },
+      );
+    }
   },
 
   // --- Movies ---

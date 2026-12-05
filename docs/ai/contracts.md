@@ -108,6 +108,7 @@ interface User {
   password: string;
   role: Role;
   token: string;
+  refreshToken?: string; // mock-only; REST refresh token comes from the auth response
   phone?: string;
   avatarUrl?: string;
   cinePassBalance?: number;
@@ -258,8 +259,8 @@ Note: Seat availability is scoped per `showtimeId` (which links `movieId` + `hal
 | Method (exact params)                        | Return                                                                                           | Mock behavior                                                                                             | REST endpoint                                       |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | `getUsers()`                                 | `Promise<User[]>`                                                                                | users.json plus registered users (localStorage), passwords included                                       | `GET /users`                                        |
-| `login({ email, password })`                 | `Promise<{ user: User without password; token: string }>`                                        | email case-insensitive; checks users.json + registered users; rejects Invalid email or password           | `POST /auth/login`                                  |
-| `register({ name, email, password, phone })` | `Promise<{ user: User without password; token: string }>`                                        | requires name/email/password, rejects duplicate email, role customer, cinePassBalance 25, persisted in `cinelux_registered_users` | `POST /auth/register`                               |
+| `login({ email, password })`                 | `Promise<{ user: User without password; token: string; refreshToken?: string }>`                 | email case-insensitive; requires a matching password; checks users.json + registered users; rejects Invalid email or password; returns `mock-refresh-<userId>`                 | `POST /auth/login`                                  |
+| `register({ name, email, password, phone })` | `Promise<{ user: User without password; token: string; refreshToken?: string }>`                 | requires name/email/password, rejects duplicate email, role customer, cinePassBalance 25, persisted in `cinelux_registered_users`, returns `mock-refresh-<userId>` | `POST /auth/register`                               |
 | `getMovies({ status, search } = {})`         | `Promise<Movie[]>`                                                                               | filters status unless ALL and title/genre contains search                                                 | `GET /movies` with params                           |
 | `getMovieById(id)`                           | `Promise<Movie \| null>`                                                                         | returns match or null                                                                                     | `GET /movies/:id`                                   |
 | `getDashboardMetrics({ date } = {})`         | `Promise<Dashboard>`                                                                             | resolves snapshot from dashboard.json snapshotsByDate[date], enriches hallFilters/activeHalls from halls.json & posterUrl from movies.json | `GET /admin/dashboard/metrics`                      |
@@ -275,6 +276,14 @@ Note: Seat availability is scoped per `showtimeId` (which links `movieId` + `hal
 | `checkInBooking(orderId, turnstile)` | `Promise<Booking>` | marks booking CHECKED_IN with gateValidation timestamp and turnstile | `POST /admin/bookings/:orderId/verify-qr` |
 | `refundBooking(orderId, reason)` | `Promise<Booking>` | marks booking REFUNDED and frees seats from soldSeats/heldSeats | `POST /admin/bookings/:orderId/refund` |
 | `releaseBookingHold(orderId)` | `Promise<Booking>` | releases HELD booking seats from heldSeats and marks order released | `POST /admin/bookings/:orderId/release` |
+
+## Auth session, API client & query cache
+
+- `src/services/authStorage.js` — single source for session persistence. Keys: `cinelux_token` (access token), `cinelux_refresh_token`, `cinelux_user` (JSON profile), `cinelux_remember` (`"true"` → localStorage, `"false"` → sessionStorage). `persistSession()` writes all keys to the chosen store, `updateStoredTokens()` rewrites only the token pair in the active store, `clearSession()` removes them from both stores, and `notifyAuthSession()` broadcasts the `cinelux:auth-session` DOM event (`{ type: "refreshed" | "expired" }`).
+- `src/services/apiClient.js` — Axios instance (`VITE_API_BASE_URL`). The request interceptor attaches `Authorization: Bearer <cinelux_token>` except for `/auth/login`, `/auth/register`, and `/auth/refresh`. On `401` it marks the request `_retry`, performs one refresh through a bare Axios client, stores the new token pair, broadcasts `refreshed`, and replays the original request. Concurrent 401s share one in-flight refresh. If refresh fails it clears the session, broadcasts `expired`, and rejects; `AuthContext` listens to both events.
+- `POST /auth/refresh` — body `{ refreshToken }`; returns `{ token | accessToken, refreshToken? }` (top level or under `data`).
+- `POST /auth/login` / `POST /auth/register` — return `{ user, token | accessToken, refreshToken? }` (top level or under `data`). If the payload omits `user`, `cinemaService` calls `GET /auth/me` with the new token; server `message`/`detail`/`error` is surfaced through a plain `Error`.
+- `src/lib/queryClient.js` — shared TanStack `QueryClient`: `staleTime` 30 s, `gcTime` 5 min, no window-focus refetch, query retry up to 2 times except 400/401/403/404/422, mutations never retry. `src/main.jsx` mounts `QueryClientProvider` around `App`.
 
 Customer ownership rules:
 - `MyTicketsPage` (`/my-tickets`) and `CheckoutPage` (`/checkout`) require a signed-in account; each renders `<Navigate to="/login" state={{ from: location }} replace />` when `useAuth().isAuthenticated` is false.

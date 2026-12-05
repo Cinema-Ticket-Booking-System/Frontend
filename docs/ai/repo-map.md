@@ -36,13 +36,15 @@
 - `src/components/admin/movies/*` — `MovieFormModal`, `MovieActionModals` (`DeleteMovieModal`, `MovieDetailModal`, `BulkImportModal`), `MovieTelemetryWidgets`, `PosterThumbnail`, `movieCatalogUtils` for `AdminMoviesPage`.
 - `src/components/admin/bookings/*` — `LiveTicketInspector` (`qrcode.react`, `FIX-04` clean bottom summary, PNG card export), `MiniTicketPrintModal` (58mm/80mm B&W laser/thermal stub), `BookingActionModals` (`ManualSaleModal`, `RefundConfirmModal`), `bookingUtils` for `AdminBookingsPage`.
 - `src/components/common/ProtectedRoute.jsx` — RBAC route guard; props `allowedRoles`, `currentRole`; redirects to `/login` with `state.from`.
-- `src/context/AuthContext.jsx` — Session provider; exports `AuthProvider`; context value `user`, `token`, `role`, `isAuthenticated`, `remembered`, `login`, `register`, `logout`; storage keys `cinelux_token` and `cinelux_user`.
+- `src/context/AuthContext.jsx` — Session provider; exports `AuthProvider`; context value `user`, `token`, `role`, `isAuthenticated`, `remembered`, `login`, `register`, `logout`; persists access + refresh tokens via `authStorage` and syncs on `cinelux:auth-session` refresh/expiry events.
 - `src/context/useAuth.js` — Auth context and hook; exports `AuthContext`, `useAuth`; throws outside `AuthProvider`.
 - `src/assets/auth/*.svg` — Nine login icons used by `LoginPage` (brand-clapper, at-icon, lock-icon, eye-icon, arrow-right, shield-lock, role-applied, footer-shield, masks-badge).
 
 ## Services / API
 
-- `src/services/apiClient.js` — ⚠ Axios instance; default export with baseURL `VITE_API_BASE_URL` and Bearer token from `cinelux_token` localStorage/sessionStorage.
+- `src/services/apiClient.js` — ⚠ Axios instance; default export with baseURL `VITE_API_BASE_URL`, Bearer token from `cinelux_token`, and single-flight `401` → `POST /auth/refresh` retry that rewrites the stored token pair and emits `cinelux:auth-session` events.
+- `src/services/authStorage.js` — Session persistence contract; exports `TOKEN_KEY`, `REFRESH_TOKEN_KEY`, `USER_KEY`, `REMEMBER_KEY`, `AUTH_SESSION_EVENT`, `readStoredSession`, `readAccessToken`, `readRefreshToken`, `persistSession`, `updateStoredTokens`, `clearSession`, `notifyAuthSession`, `onAuthSessionEvent`.
+- `src/lib/queryClient.js` — Shared TanStack Query client (`staleTime` 30 s, `gcTime` 5 min, retry policy skipping 400/401/403/404/422, no mutation retries); mounted by `src/main.jsx` through `QueryClientProvider`.
 - `src/services/cinemaService.js` — ⚠ Single mock/live service object toggled by `VITE_USE_MOCK_API`; exports `cinemaService` with `getUsers`, `login`, `register`, `getMovies`, `getMovieById`, `getDashboardMetrics`, `getHalls`, `updateHallLayout`, `getShowtimes`, `createShowtime`, `getSeatMap`, `holdSeats`, `releaseSeats`, `getBookings`, `createBooking`, `checkInBooking`, `refundBooking`, `releaseBookingHold`.
 - `src/utils/pricingCalculator.js` — ⚠ Shared pricing contract for seats/checkout; exports `calculateOrderTotals(seats, options)` returning `ticketCount`, `subtotal`, `imaxSurcharge`, `serviceFee`, `tax`, `total`; defaults surcharge 1.00, service fee 0.20, tax 8.25%.
 
@@ -61,10 +63,10 @@
 ## Config / Env
 
 - `.env.example` — ⚠ Mock/live switch; `VITE_USE_MOCK_API=true` (mock unless value is `"false"`), `VITE_API_BASE_URL=http://localhost:8000/api/v1`.
-- `package.json` — Scripts `dev`, `build`, `lint`, `preview`; React 19, Vite 8, Tailwind 4, React Router 7, axios, lucide-react, qrcode.react.
+- `package.json` — Scripts `dev`, `build`, `lint`, `preview`; React 19, Vite 8, Tailwind 4, React Router 7, axios, `@tanstack/react-query`, lucide-react, qrcode.react.
 - `vite.config.js` — Vite plugins `react()` and `tailwindcss()`; no aliases or proxies.
 - `index.html` — Vite HTML entry mounting `#root`.
-- `src/main.jsx` — Client entry; imports `index.css` and `App`, renders under `StrictMode`.
+- `src/main.jsx` — Client entry; imports `index.css` and `App`, mounts `QueryClientProvider` (shared `queryClient`), renders under `StrictMode`.
 - `src/index.css` — `@import "tailwindcss"` plus dark tokens (`#0B0E14`, `#111622`, `#F59E0B`) and Inter/JetBrains Mono font vars.
 - `src/App.css` — Unused Vite scaffold styles; not imported anywhere.
 - `eslint.config.js` — Flat ESLint config with React hooks and refresh plugins.
