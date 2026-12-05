@@ -1,4 +1,10 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import {
+  BrowserRouter,
+  HashRouter,
+  Routes,
+  Route,
+  Navigate,
+} from "react-router-dom";
 
 import { AuthProvider } from "./context/AuthContext";
 import CustomerLayout from "./layouts/CustomerLayout";
@@ -20,10 +26,16 @@ import AdminAuditoriumsPage from "./pages/admin/AdminAuditoriumsPage";
 import AdminBookingsPage from "./pages/admin/AdminBookingsPage";
 import AdminShowtimesPage from "./pages/admin/AdminShowtimesPage";
 
+// A `file://` standalone build has no server-side history fallback, so it must use
+// hash routing; dev/preview/hosting keep clean BrowserRouter URLs.
+const isFileProtocol =
+  typeof window !== "undefined" && window.location.protocol === "file:";
+const Router = isFileProtocol ? HashRouter : BrowserRouter;
+
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <Router>
         <Routes>
           {/* Auth Route */}
           <Route element={<AuthLayout />}>
@@ -100,7 +112,7 @@ export default function App() {
           {/* 404 Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </BrowserRouter>
+      </Router>
     </AuthProvider>
   );
 }

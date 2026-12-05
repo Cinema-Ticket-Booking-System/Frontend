@@ -6,6 +6,7 @@ import hallsData from "../data/halls.json";
 import showtimesData from "../data/showtimes.json";
 import { buildSeats, computeHallTotals, hallCapacity } from "../utils/hallLayout";
 import { calculateOrderTotals } from "../utils/pricingCalculator";
+import { assetUrl } from "../utils/assets";
 
 const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== "false";
 
@@ -270,7 +271,7 @@ function decorateSession(session) {
     date: session.date,
     movieId: session.movieId,
     movieTitle: movie?.title || "Untitled Feature",
-    moviePosterUrl: movie?.posterUrl || "",
+    moviePosterUrl: assetUrl(movie?.posterUrl || ""),
     hallId: session.hallId,
     hallName: hallLabel(hall),
     tag: hall?.tag || "Standard",
@@ -619,7 +620,7 @@ function hydrateBooking(booking) {
     ...booking,
     movieId: record.movieId,
     movieTitle: record.movieTitle,
-    posterUrl: movie?.posterUrl || "",
+    posterUrl: assetUrl(movie?.posterUrl || ""),
     rating: movie?.rating || "",
     durationMinutes: movie?.durationMinutes ?? null,
     format: record.format,
@@ -665,6 +666,7 @@ function enrichMovie(movie) {
 
   return {
     ...movie,
+    posterUrl: assetUrl(movie.posterUrl),
     hallCount: halls.size,
     hallNames,
     screeningsPerWeek: sessions.length,

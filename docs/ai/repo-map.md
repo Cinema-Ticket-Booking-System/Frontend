@@ -4,7 +4,7 @@
 
 ## Pages / Screens
 
-- `src/App.jsx` — Route table: `/login`, customer routes (`MovieCatalogPage` at `/`, `/movies`, `/now-showing`, `/coming-soon`), `MovieDetailsPage` at `/movies/:id`, protected `/admin/*`, `/dev/seat-grid`, `/dev/movie-cards`, 404 redirect; default export `App`.
+- `src/App.jsx` — Route table: `/login`, customer routes (`MovieCatalogPage` at `/`, `/movies`, `/now-showing`, `/coming-soon`), `MovieDetailsPage` at `/movies/:id`, protected `/admin/*`, `/dev/seat-grid`, `/dev/movie-cards`, 404 redirect; default export `App`. Uses `HashRouter` when `location.protocol === "file:"` (standalone build) and `BrowserRouter` otherwise.
 - `src/pages/auth/LoginPage.jsx` — Sign-in/register tabs, 3 demo role shortcuts, role-to-route redirect; uses `useAuth().login/register`; no props.
 - `src/pages/admin/AdminDashboardPage.jsx` — Sales & Occupancy Dashboard (`/admin/dashboard`); 3 KPI cards (`FIX-03`), turnover alert + turnstile flow chart, status/hall filters from `cinemaService`, sortable occupancy table; reuses `PosterThumbnail`.
 - `src/pages/admin/AdminMoviesPage.jsx` — Movie Catalog Management (`/admin/movies`); 4 KPI cards, search/filters, table/grid toggle, CRUD + bulk import modals, 3 bottom telemetry widgets (DCP, Genre, Terms).
@@ -52,6 +52,7 @@
 - `src/utils/hallLayout.js` — ⚠ Shared seat-layout contract: `makeRows`, `resolveRowTier`, `buildSeats`, `hallCapacity`, `computeHallTotals`; consumed by `cinemaService` and `AdminAuditoriumsPage` so the seat map, editor and max-gross use identical tier bands/ADA positions.
 - `src/utils/pricingCalculator.js` — ⚠ Shared pricing contract for seats/checkout; exports `calculateOrderTotals(seats, options)` returning `ticketCount`, `subtotal`, `imaxSurcharge`, `serviceFee`, `tax`, `total`; defaults surcharge 1.00, service fee 0.20, tax 8.25%.
 - `src/utils/youtube.js` — Shared trailer-link helpers: `youtubeVideoId`, `isYouTubeTrailerUrl`, `youtubeEmbedUrl` (youtube-nocookie embed), `youtubeSearchUrl`; consumed by `TrailerModal` and the admin `MovieFormModal` trailer import field.
+- `src/utils/assets.js` — `assetUrl(path)`: prefixes stored asset paths (`/posters/...`) with `import.meta.env.BASE_URL`, leaving remote/data/blob URLs untouched. Used by `enrichMovie`, `decorateSession`, `hydrateBooking` and `PosterThumbnail` so posters work at a domain root, under a sub-path, and in the `file://` standalone build.
 
 ## Mock Data
 
@@ -63,15 +64,18 @@
 - `src/data/halls.json` — ⚠ Array; stored layout `id`, `name`, `code`, `tag`, `status`, `features`, `curvedScreenLabel`, `specs`, `pricingTiers`, `matrix`, optional per-seat `seats[]`. `totalSeats` (rows × columns), `bookableSeats`, `calculatedMaxGross`, `utilization` are derived by `getHalls()`.
 - `src/data/showtimes.json` — ⚠ Object; `date`, `timelineWindow{startHour,endHour,stepMinutes}`, `days[]` (rolling 7-day window, oldest first) with `date` + `halls[]{hallId,sessions[]}`; each session stores only `id`, `movieId`, `startTime`, `endTime`, `basePrice` (+ optional `cleaningBufferMinutes`, `vipPodReserve`). Movie titles, hall labels, capacity, occupancy, status and day KPIs are derived.
 - `public/posters/*.jpg|webp` — Local theatrical poster artwork referenced by `movies.json` and `SAMPLE_IMPORT_CATALOG` (`dune-part-two.jpg`, `oppenheimer.jpg`, `furiosa.jpg`, `interstellar.jpg`, `spiderman.jpg`, `avengers-doomsday.webp`, …).
+- `public/favicon.svg` · `public/favicon.ico` · `public/apple-touch-icon.png` — ⚠ Generated CineLux brand icon set: gold clapperboard + play mark (`#FFC174`/`#0B0E14`, `#F59E0B` accent) matching `src/assets/auth/brand-clapper.svg`. Regenerate with `npm run icons`; `index.html` links all three with relative `./` paths so they resolve in the `file://` build too.
 - **Removed fixtures:** `seats.json`, `seatInventory.json`, `dashboard.json` — superseded by deterministic seat maps, inventory seeding and derived dashboard telemetry.
 
 ## Config / Env
 
 - `.env.example` — ⚠ Mock/live switch; `VITE_USE_MOCK_API=true` (mock unless value is `"false"`), `VITE_API_BASE_URL=http://localhost:8000/api/v1`; plus the Node-only Google Sheets bot keys (`GOOGLE_SPREADSHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY`, optional `GOOGLE_APPLICATION_CREDENTIALS`). Never prefix sheet keys with `VITE_`.
 - `scripts/gsheets/*.mjs` — ⚠ Dependency-free Google Sheets bot for the task tracker: `env.mjs` (`.env` parser + credential resolution), `auth.mjs` (service-account JWT → OAuth token), `client.mjs` (Sheets REST v4 values/batchUpdate + A1 helpers), `tracker.mjs` (markdown table parser, sheet header index, cell patching), `cli.mjs` (`ping`/`tabs`/`read`/`set`/`sync`/`pull`). Wired as `npm run sheets:*`; dry-run by default and status downgrades blocked without `--force`. Docs: `docs/ai/gsheets-bot.md`.
-- `package.json` — Scripts `dev`, `build`, `lint`, `preview`; React 19, Vite 8, Tailwind 4, React Router 7, axios, lucide-react, qrcode.react.
-- `vite.config.js` — Vite plugins `react()` and `tailwindcss()`; no aliases or proxies.
-- `index.html` — Vite HTML entry mounting `#root`.
+- `package.json` — Scripts `dev`, `build` (vite build + standalone inline), `build:http` (plain build), `lint`, `preview`, `icons` (regenerate the favicon set); React 19, Vite 8, Tailwind 4, React Router 7, axios, lucide-react, qrcode.react.
+- `vite.config.js` — Vite plugins `react()` and `tailwindcss()`; `base: "./"` for portable/relative asset URLs; no aliases or proxies.
+- `scripts/inline-dist.mjs` — Post-build step that inlines the hashed JS/CSS into `dist/index.html` (strips `modulepreload`, removes the now-unused bundles) so the page runs from `file://` without a `type="module"` CORS fetch. Remote font links are left intact.
+- `scripts/generate-favicon.mjs` — Single-source favicon generator (`npm run icons`): one geometry spec renders `public/favicon.svg`, a 16/32/48 PNG-in-ICO `public/favicon.ico` and a 180×180 `public/apple-touch-icon.png` (own supersampled rasterizer + PNG/ICO encoders, no dependencies).
+- `index.html` — Vite HTML entry mounting `#root`; favicon uses a relative `./favicon.svg` path.
 - `src/main.jsx` — Client entry; imports `index.css` and `App`, renders under `StrictMode`.
 - `src/index.css` — `@import "tailwindcss"` plus dark tokens (`#0B0E14`, `#111622`, `#F59E0B`) and Inter/JetBrains Mono font vars.
 - `src/App.css` — Unused Vite scaffold styles; not imported anywhere.

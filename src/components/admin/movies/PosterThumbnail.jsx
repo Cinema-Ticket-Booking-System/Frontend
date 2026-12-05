@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { Film } from "lucide-react";
+import { assetUrl } from "../../../utils/assets";
 
 /**
  * Movie poster thumbnail with graceful initials/film fallback when image URL fails.
  */
 export default function PosterThumbnail({ src, title, size = "md" }) {
   const [failedSrc, setFailedSrc] = useState(null);
-  const showFallback = !src || failedSrc === src;
+  const resolvedSrc = assetUrl(src);
+  const showFallback = !resolvedSrc || failedSrc === resolvedSrc;
 
   const initials = useMemo(() => {
     const words = String(title || "CL")
@@ -42,9 +44,9 @@ export default function PosterThumbnail({ src, title, size = "md" }) {
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={title}
-      onError={() => setFailedSrc(src)}
+      onError={() => setFailedSrc(resolvedSrc)}
       className={`${sizeClass} object-cover border border-[#1E2638] bg-[#181F30] shrink-0`}
     />
   );

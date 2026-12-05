@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/inline-dist.mjs",
+    "build:http": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "icons": "node scripts/generate-favicon.mjs",
     "sheets": "node scripts/gsheets/cli.mjs",
     "sheets:ping": "node scripts/gsheets/cli.mjs ping",
     "sheets:read": "node scripts/gsheets/cli.mjs read",
