@@ -58,6 +58,7 @@ export default function AdminBookingsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [dateFilter, setDateFilter] = useState("ALL");
   const [currentPage, setCurrentPage] = useState(1);
+  // Inspector stays closed until an operator explicitly picks an order row.
   const [selectedOrderId, setSelectedOrderId] = useState(null);
 
   const [elapsedHoldSeconds, setElapsedHoldSeconds] = useState(0);
@@ -93,9 +94,7 @@ export default function AdminBookingsPage() {
           Array.isArray(dashRes?.availableDates) ? dashRes.availableDates : [],
         );
         setSelectedOrderId((prev) =>
-          prev && list.some((b) => b.orderId === prev)
-            ? prev
-            : list[0]?.orderId || null,
+          prev && list.some((b) => b.orderId === prev) ? prev : null,
         );
         setError("");
       })
@@ -185,10 +184,9 @@ export default function AdminBookingsPage() {
   }, [filteredBookings, safePage]);
 
   const activeBooking = useMemo(() => {
-    if (filteredBookings.length === 0) return null;
+    if (!selectedOrderId) return null;
     return (
-      filteredBookings.find((b) => b.orderId === selectedOrderId) ||
-      filteredBookings[0]
+      filteredBookings.find((b) => b.orderId === selectedOrderId) || null
     );
   }, [filteredBookings, selectedOrderId]);
 
@@ -444,9 +442,13 @@ export default function AdminBookingsPage() {
 
           <button
             type="button"
-            disabled={!activeBooking}
             onClick={handlePrintTicket}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#1E2638] bg-[#111622] text-xs font-medium text-[#F8FAFC] hover:border-[#2A344B] disabled:opacity-40 transition"
+            title={
+              activeBooking
+                ? `Print ticket ${activeBooking.ticketCode}`
+                : "Select an order row to print its ticket"
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#1E2638] bg-[#111622] text-xs font-medium text-[#F8FAFC] hover:border-[#2A344B] transition"
           >
             <Printer className="w-3.5 h-3.5 text-[#94A3B8]" />
             <span>Print Ticket</span>
@@ -558,6 +560,7 @@ export default function AdminBookingsPage() {
       {/* Main Ledger + Live Ticket Inspector (SplitInspectorLayout) */}
       <SplitInspectorLayout
         inspectorWidth={356}
+        hideWhenEmpty
         stickyInspector={false}
         className={printTicketTarget ? "print:hidden" : ""}
         mainClassName="print:hidden"
@@ -569,6 +572,7 @@ export default function AdminBookingsPage() {
             ? `${activeBooking.orderId} • ${activeBooking.holdCode}`
             : "Select an order"
         }
+        onCloseInspector={() => setSelectedOrderId(null)}
         inspectorBadge={
           activeBooking ? (
             <StatusBadge
@@ -595,17 +599,6 @@ export default function AdminBookingsPage() {
             />
           ) : null
         }
-        emptyInspector={
-          <div className="p-8 text-center space-y-2">
-            <QrCode className="w-8 h-8 text-slate-600 mx-auto" />
-            <p className="text-sm font-medium text-[#F8FAFC]">
-              No ticket selected
-            </p>
-            <p className="text-xs text-[#94A3B8]">
-              Select any order row from the ledger to inspect its live QR boarding pass.
-            </p>
-          </div>
-        }
       >
         {/* Filter & Search Toolbar */}
         <SearchFilterBar
@@ -625,6 +618,12 @@ export default function AdminBookingsPage() {
               options: dateSelectOptions,
             },
           ]}
+          actions={
+            <span className="text-[11px] font-mono text-[#94A3B8] whitespace-nowrap">
+              {filteredBookings.length} order
+              {filteredBookings.length === 1 ? "" : "s"}
+            </span>
+          }
         />
 
         {/* Orders Data Table Card */}
