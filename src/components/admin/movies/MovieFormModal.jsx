@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Film, Plus, Save, X } from "lucide-react";
+import { Film, Link2, Plus, Save, X } from "lucide-react";
 import PosterThumbnail from "./PosterThumbnail";
+import { isYouTubeTrailerUrl } from "../../../utils/youtube";
 import {
   FORMAT_OPTIONS,
   GENRE_OPTIONS,
@@ -22,6 +23,7 @@ function buildInitialState(movie) {
       genres: ["Sci-Fi"],
       formats: ["IMAX", "Dolby Atmos"],
       posterUrl: "",
+      trailerUrl: "",
       grossVelocity: "0",
       avgOccupancyRate: "0",
       distributor: "Warner Bros",
@@ -42,6 +44,7 @@ function buildInitialState(movie) {
     genres: Array.isArray(movie.genres) ? movie.genres : [],
     formats: Array.isArray(movie.formats) ? movie.formats : [],
     posterUrl: movie.posterUrl || "",
+    trailerUrl: movie.trailerUrl || "",
     grossVelocity: String(movie.grossVelocity ?? 0),
     avgOccupancyRate: String(movie.avgOccupancyRate ?? 0),
     distributor: movie.distributor || "",
@@ -116,6 +119,11 @@ export default function MovieFormModal({ movie = null, onClose, onSave }) {
     if (form.formats.length === 0) {
       nextErrors.formats = "Select at least one theatrical format.";
     }
+    const trailer = form.trailerUrl.trim();
+    if (trailer && !isYouTubeTrailerUrl(trailer)) {
+      nextErrors.trailerUrl =
+        "Paste a YouTube link (watch, youtu.be, embed or Shorts).";
+    }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -133,6 +141,7 @@ export default function MovieFormModal({ movie = null, onClose, onSave }) {
         form.posterUrl.trim() ||
         movie?.posterUrl ||
         `/posters/${slugifyTitle(cleanTitle) || "cinelux"}.jpg`,
+      trailerUrl: form.trailerUrl.trim(),
       durationMinutes: Number(form.durationMinutes),
       director: form.director.trim(),
       rating: form.rating,
@@ -521,7 +530,7 @@ export default function MovieFormModal({ movie = null, onClose, onSave }) {
             </div>
           </div>
 
-          {/* Poster URL + Hall Assignment */}
+          {/* Poster URL + Trailer link + Hall Assignment */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-mono uppercase tracking-wider text-[#94A3B8] mb-1.5">
@@ -536,6 +545,44 @@ export default function MovieFormModal({ movie = null, onClose, onSave }) {
                 placeholder="/posters/movie-slug.jpg"
                 className="w-full rounded-lg bg-[#161B26] border border-[#1E2638] px-3 py-2 text-xs font-mono text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none focus:border-[#F59E0B]/60"
               />
+              <p className="mt-1 text-[10px] text-[#64748B]">
+                Import a hosted link for now. Direct image uploads ship with the media API.
+              </p>
+            </div>
+            <div>
+              <label className="block text-[11px] font-mono uppercase tracking-wider text-[#94A3B8] mb-1.5">
+                Trailer Link (YouTube)
+              </label>
+              <div className="relative">
+                <Link2
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="url"
+                  value={form.trailerUrl}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, trailerUrl: e.target.value }));
+                    if (errors.trailerUrl) {
+                      setErrors((prev) => ({ ...prev, trailerUrl: "" }));
+                    }
+                  }}
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  aria-invalid={Boolean(errors.trailerUrl)}
+                  className={`w-full rounded-lg bg-[#161B26] border pl-8 pr-3 py-2 text-xs font-mono text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none ${
+                    errors.trailerUrl
+                      ? "border-rose-500/60 focus:border-rose-400"
+                      : "border-[#1E2638] focus:border-[#F59E0B]/60"
+                  }`}
+                />
+              </div>
+              {errors.trailerUrl ? (
+                <p className="mt-1 text-[10px] text-rose-400">{errors.trailerUrl}</p>
+              ) : (
+                <p className="mt-1 text-[10px] text-[#64748B]">
+                  Paste a YouTube link — plays inline on the movie details page.
+                </p>
+              )}
             </div>
             <div>
               <label className="block text-[11px] font-mono uppercase tracking-wider text-[#94A3B8] mb-1.5">

@@ -14,7 +14,18 @@ description: CineLux theme, ownership, data, Figma invariants, and anti-loop rul
 - Ra Vattra: `src/pages/auth/`, customer `SeatSelection*`/`Checkout*`/`MyTickets*`, `src/context/`, `src/services/*`, `src/utils/pricingCalculator.js`.
 - Yanpich: `AdminLayout`, `src/components/admin/*`, admin `Dashboard*`/`Movies*`/`Bookings*`/`Settings*`.
 - Sam Visal: `CustomerLayout`, customer `Catalog*`/`MovieDetails*`, admin `Auditoriums*`/`Showtimes*`.
-- Shared: `SeatGrid`, `seatStates`, `cinemaService`, `apiClient`, mock JSON, `.env`; check `docs/ai/contracts.md`.
+- Shared: `SeatGrid`, `seatStates`, `cinemaService`, `apiClient`, mock JSON, `.env.example`; check `docs/ai/contracts.md`.
+
+## Secrets and env
+
+- Edit `.env.example` only. Never read, print, edit, or commit `.env`, `credentials/`, or any service-account JSON — they hold live secrets and are gitignored.
+- New config key: add a documented placeholder to `.env.example`; the owner fills `.env` locally.
+- Never prefix server/secret keys with `VITE_` — Vite inlines those into the browser bundle.
+
+## Data contract sync
+
+- When `src/data/*.json` gains or renames a key, update `docs/ai/contracts.md` (interface **and** sample record) plus `docs/ai/repo-map.md` in the same change.
+- Contract samples must mirror a real record, not an invented shape.
 
 ## Figma invariants and anti-loop
 

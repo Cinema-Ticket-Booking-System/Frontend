@@ -10,12 +10,15 @@ import LoginPage from "./pages/auth/LoginPage";
 import SeatGridPreview from "./pages/customer/SeatGridPreview";
 import MovieCardPreview from "./pages/customer/MovieCardPreview";
 import MovieCatalogPage from "./pages/customer/MovieCatalogPage";
+import MovieDetailsPage from "./pages/customer/MovieDetailsPage";
 import SeatSelectionPage from "./pages/customer/SeatSelectionPage";
 import CheckoutPage from "./pages/customer/CheckoutPage";
 import MyTicketsPage from "./pages/customer/MyTicketsPage";
 import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import AdminMoviesPage from "./pages/admin/AdminMoviesPage";
+import AdminAuditoriumsPage from "./pages/admin/AdminAuditoriumsPage";
 import AdminBookingsPage from "./pages/admin/AdminBookingsPage";
+import AdminShowtimesPage from "./pages/admin/AdminShowtimesPage";
 
 export default function App() {
   return (
@@ -42,15 +45,7 @@ export default function App() {
               element={<MovieCatalogPage lockTab="COMING_SOON" />}
             />
             <Route path="/movies" element={<MovieCatalogPage />} />
-            <Route
-              path="/movies/:id"
-              element={
-                <Placeholder
-                  title="Movie Details & Showtimes"
-                  owner="Sam Visal"
-                />
-              }
-            />
+            <Route path="/movies/:id" element={<MovieDetailsPage />} />
             <Route
               path="/showtimes/:id/seats"
               element={<SeatSelectionPage />}
@@ -80,21 +75,11 @@ export default function App() {
               />
               <Route
                 path="/admin/auditoriums"
-                element={
-                  <Placeholder
-                    title="Auditoriums & Seating Builder"
-                    owner="Sam Visal"
-                  />
-                }
+                element={<AdminAuditoriumsPage />}
               />
               <Route
                 path="/admin/showtimes"
-                element={
-                  <Placeholder
-                    title="Showtime Master Scheduler"
-                    owner="Sam Visal"
-                  />
-                }
+                element={<AdminShowtimesPage />}
               />
               <Route
                 path="/admin/bookings"
