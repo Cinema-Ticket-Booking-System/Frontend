@@ -59,7 +59,16 @@ const SESSION_STATUS_LABELS = {
   FILLING: "Filling",
   SOLD_OUT: "Sold Out",
   SCHEDULED: "Scheduled",
+  CANCELLED: "Cancelled",
 };
+
+export function getSessionBufferMinutes(
+  session,
+  fallback = TURNAROUND_MINUTES,
+) {
+  const value = Number(session?.cleaningBufferMinutes);
+  return Number.isFinite(value) ? Math.max(0, value) : fallback;
+}
 
 export function getSessionStatusProps(status) {
   const key = normalizeSessionStatus(status);
@@ -93,6 +102,9 @@ export function findCollisions(
   const collisions = [];
   for (const hall of halls) {
     const ordered = (hall.sessions || [])
+      .filter(
+        (session) => normalizeSessionStatus(session.status) !== "CANCELLED",
+      )
       .map((session) => ({
         session,
         ...getSessionGeometry(session, window),
@@ -103,12 +115,17 @@ export function findCollisions(
       const previous = ordered[index - 1];
       const current = ordered[index];
       const gapMinutes = current.startMinute - previous.endMinute;
-      if (gapMinutes < turnaroundMinutes) {
+      const requiredMinutes = getSessionBufferMinutes(
+        previous.session,
+        turnaroundMinutes,
+      );
+      if (gapMinutes < requiredMinutes) {
         collisions.push({
           hallId: hall.hallId,
           sessionId: current.session.id,
           conflictSessionId: previous.session.id,
           gapMinutes,
+          requiredMinutes,
         });
       }
     }
@@ -121,23 +138,31 @@ export function findSessionConflicts(
   candidate,
   window,
   turnaroundMinutes = TURNAROUND_MINUTES,
+  candidateBufferMinutes = turnaroundMinutes,
 ) {
   if (!candidate) return [];
   const { startMinute } = getWindowBounds(window);
   const candidateStart = toTimelineMinutes(candidate.startTime, startMinute);
-  const candidateEnd =
-    toTimelineMinutes(candidate.endTime, startMinute) + turnaroundMinutes;
+  const candidateEnd = toTimelineMinutes(candidate.endTime, startMinute);
+  const candidateBuffer = Math.max(
+    0,
+    Number(candidateBufferMinutes) || 0,
+  );
 
   return sessions
-    .map((session) => {
+    .filter((session) => normalizeSessionStatus(session.status) !== "CANCELLED")
+    .filter((session) => {
       const geometry = getSessionGeometry(session, window);
-      return {
-        session,
-        start: geometry.startMinute,
-        end: geometry.endMinute + turnaroundMinutes,
-      };
-    })
-    .filter(({ start, end }) => start < candidateEnd && end > candidateStart);
+      const buffer = getSessionBufferMinutes(session, turnaroundMinutes);
+      // The earlier screening owns the turnaround gap before the later one.
+      if (geometry.endMinute <= candidateStart) {
+        return candidateStart < geometry.endMinute + buffer;
+      }
+      if (geometry.startMinute >= candidateEnd) {
+        return candidateEnd + candidateBuffer > geometry.startMinute;
+      }
+      return true;
+    });
 }
 
 export function formatCurrency(value, fractionDigits = 0) {

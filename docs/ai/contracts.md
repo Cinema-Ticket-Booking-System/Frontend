@@ -211,11 +211,12 @@ interface Hall {
 }
 ```
 
-## src/data/showtimes.json — ShowtimeDay
+## src/data/showtimes.json — ShowtimeSchedule / ShowtimeDay
 
 ```ts
 interface Session {
-  id: string;
+  id: string; // day 0 keeps bare ids (sess_101); later days suffix `_YYYYMMDD`
+  date: string; // YYYY-MM-DD, same as the owning day
   movieId: string;
   movieTitle: string;
   startTime: string;
@@ -230,7 +231,6 @@ interface Session {
 }
 interface ShowtimeDay {
   date: string;
-  timelineWindow: { startHour: number; endHour: number; stepMinutes: number };
   kpis: {
     scheduledShows: number;
     collisionStatus: string;
@@ -246,9 +246,18 @@ interface ShowtimeDay {
     sessions: Session[];
   }[];
 }
+interface ShowtimeSchedule {
+  date: string; // published/default day = days[0].date
+  timelineWindow: { startHour: number; endHour: number; stepMinutes: number };
+  days: ShowtimeDay[]; // explicit 7-day window, oldest first
+}
 ```
 
-Note: `showtimes.json` publishes one day (2026-10-24) for the admin scheduler. `cinemaService.getMovieShowtimes()` layers a rolling 7-day customer horizon on top of it: the published day keeps the declared sessions/inventory, while horizon days reuse each session template with a date-scoped id (`<sessionId>_YYYYMMDD`), a per-day clock shift and seeded seat inventory, so date-strip counts, slot availability and `/showtimes/:id/seats` stay consistent.
+Note: `showtimes.json` publishes an explicit multi-day schedule (`days`, 7 dates from the current box-office day) and every session carries its own `date`. `cinemaService.getShowtimes({ date })` returns the matching `ShowtimeDay` (unscheduled dates get an empty day with auditorium shells); `getShowtimeWeek({ date })` returns the Monday–Sunday `days` window for the Weekly Grid; `getMovieShowtimes()` uses the same explicit dates, so the customer date strip, slot availability and `/showtimes/:id/seats` agree without synthesised clock shifts. Day 0 keeps its declared `seatInventory.json` records; later days are seeded deterministically from `occupancyPercent`.
+
+Inspector note (T-27): `grossRevenue`/`foodAndBeverageYield` are optional — the Session Inspector derives F&B at ~16.2% of gross and booked seats from `hall.capacity × occupancyPercent` when absent. A session-level `cleaningBufferMinutes` overrides the scheduler's global turnaround for collision detection (`findCollisions`); `vipPodReserve` is display-only inventory metadata.
+
+Scheduler editing note: price/buffer/pod edits, cancellations, `ScheduleShowtimeModal` reschedules and Gantt drag-moves are held as date-scoped overrides (`<date>:<sessionId>`) in `AdminShowtimesPage` state until the Week-5 showtime API lands. A drag writes `startTime`/`endTime` (runtime preserved) plus the target `hallId`; positions resolve to whole minutes and snap to the nearest legal slot so a move can never leave a buffer near-miss (e.g. 29m against a 30m buffer), keeping collisions and KPIs accurate.
 
 ## src/data/dashboard.json — Dashboard
 
@@ -354,7 +363,8 @@ Note: Seat availability is scoped per `showtimeId` (which links `movieId` + `hal
 | `getDashboardMetrics({ date } = {})`         | `Promise<Dashboard>`                                                                             | resolves snapshot from dashboard.json snapshotsByDate[date], enriches hallFilters/activeHalls from halls.json & posterUrl from movies.json | `GET /admin/dashboard/metrics`                      |
 | `getHalls()`                                 | `Promise<Hall[]>`                                                                                | cloned halls.json                                                                                         | `GET /admin/auditoriums`                            |
 | `updateHallLayout(hallId, layoutPayload)`    | `Promise<Hall>`                                                                                  | merges hall into the in-memory `halls.json` store (so `getHalls()` reflects the save for the session) and builds a new object if missing | `PUT /admin/auditoriums/:hallId/layout`             |
-| `getShowtimes({ date } = {})`                | `Promise<ShowtimeDay>`                                                                           | showtimes.json with date override                                                                         | `GET /admin/showtimes`                              |
+| `getShowtimes({ date } = {})`                | `Promise<ShowtimeDay>`                                                                           | resolves `showtimes.json` `days[]` by date (published day when omitted); unscheduled dates return empty auditorium shells | `GET /admin/showtimes`                              |
+| `getShowtimeWeek({ date } = {})`             | `Promise<{ weekStart, timelineWindow, days: ShowtimeDay[] }>`                                     | Monday–Sunday window around the requested/published date for `WeeklyGrid`                                  | `GET /admin/showtimes/week`                         |
 | `createShowtime(payload)`                    | `Promise<{ id: string } & typeof payload>`                                                       | returns id sess_timestamp plus payload                                                                    | `POST /admin/showtimes`                             |
 | `getSeatMap(showtimeId)`                     | `Promise<SeatMap>`                                                                               | builds SeatMap from halls.json matrix + explicit sold/held/blocked sets in seatInventory.json (+ bookings.json); falls back to seats.json for st_1024_01 | `GET /showtimes/:showtimeId/seats`                  |
 | `holdSeats(showtimeId, seatIds)`             | `Promise<{ holdCode: string; showtimeId: string; seatIds: string[]; expiresInSeconds: number }>` | rejects if any seat is sold/blocked; adds seatIds to in-memory heldSeats for showtimeId; returns #HLD-84920 and 300s | `POST /showtimes/:showtimeId/hold` body { seatIds } |

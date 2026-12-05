@@ -1207,7 +1207,7 @@
     "movieId": "mov_dune_p2",
     "movieTitle": "Dune: Part Two",
     "hallId": "hall_01",
-    "date": "2026-10-24",
+    "date": "2026-12-05",
     "time": "10:30",
     "soldSeats": [
       "A4",
@@ -1332,7 +1332,7 @@
     "movieId": "mov_oppenheimer",
     "movieTitle": "Oppenheimer",
     "hallId": "hall_01",
-    "date": "2026-10-24",
+    "date": "2026-12-05",
     "time": "13:45",
     "soldSeats": [
       "A3",
@@ -1466,7 +1466,7 @@
     "movieId": "mov_dune_p2",
     "movieTitle": "Dune: Part Two",
     "hallId": "hall_01",
-    "date": "2026-10-24",
+    "date": "2026-12-05",
     "time": "17:15",
     "soldSeats": [
       "A1",
@@ -1605,7 +1605,7 @@
     "movieId": "mov_dune_p2",
     "movieTitle": "Dune: Part Two",
     "hallId": "hall_02",
-    "date": "2026-10-24",
+    "date": "2026-12-05",
     "time": "12:00",
     "soldSeats": [
       "A1",
@@ -1664,7 +1664,7 @@
     "movieId": "mov_interstellar",
     "movieTitle": "Interstellar",
     "hallId": "hall_02",
-    "date": "2026-10-24",
+    "date": "2026-12-05",
     "time": "15:30",
     "soldSeats": [
       "A3",
@@ -1715,7 +1715,7 @@
     "movieId": "mov_spiderman",
     "movieTitle": "Spider-Man",
     "hallId": "hall_03",
-    "date": "2026-10-24",
+    "date": "2026-12-05",
     "time": "11:00",
     "soldSeats": [
       "A5",
@@ -1794,7 +1794,7 @@
     "movieId": "mov_spiderman",
     "movieTitle": "Spider-Man",
     "hallId": "hall_03",
-    "date": "2026-10-24",
+    "date": "2026-12-05",
     "time": "14:00",
     "soldSeats": [
       "A4",
@@ -1888,7 +1888,7 @@
     "movieId": "mov_dune_p2",
     "movieTitle": "Dune: Part Two",
     "hallId": "hall_03",
-    "date": "2026-10-24",
+    "date": "2026-12-05",
     "time": "17:00",
     "soldSeats": [
       "A5",

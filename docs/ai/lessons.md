@@ -10,3 +10,4 @@ Cap 30 lines. Append one line per repeated bug, naming mismatch, or missing cont
 2026-12-05 | T-26 | Intl date options without `month` render debug text ("2026 (day: 25)"); always pass a month in toLocaleDateString labels.
 2026-12-05 | GSHEETS | PowerShell 5.1 `Get-Content -Raw`/`Set-Content` corrupts UTF-8 (mojibake + BOM) in docs; edit with the edit tool or Node `fs` UTF-8 instead.
 2026-12-05 | DOCS | `src/data/*.json` drifted from `docs/ai/contracts.md` (bookings `date`/`holdExpiresInSeconds`, dashboard raw vs service keys); update interface + sample record whenever a data key changes.
+2026-12-05 | T-26 | showtimes.json published one stale day (2026-10-24), so the scheduler's Today showed 0 sessions and the Weekly Grid repeated one day in every column; author an explicit `days[]` window with `session.date` and resolve each date in cinemaService (getShowtimes/getShowtimeWeek/findShowtimeRecord).

@@ -19,7 +19,14 @@ function getChipTone(status) {
   return CHIP_TONES[status] || "border-[#2A344B] bg-[#181F30] text-[#94A3B8]";
 }
 
-function DayColumn({ dateKey, sessions, active, onSelectDay }) {
+function DayColumn({
+  dateKey,
+  sessions,
+  active,
+  selectedSessionId,
+  onSelectDay,
+  onSelectSession,
+}) {
   const date = dateKeyToDate(dateKey);
   const gross = sessions.reduce(
     (sum, { session, hall }) => sum + getSessionGross(session, hall.capacity),
@@ -35,27 +42,40 @@ function DayColumn({ dateKey, sessions, active, onSelectDay }) {
           No sessions
         </p>
       ) : (
-        sessions.map(({ session, hall }) => (
-          <div
-            key={`${dateKey}-${hall.hallId}-${session.id}`}
-            className={`rounded-md border px-1.5 py-1 ${getChipTone(
-              normalizeSessionStatus(session.status),
-            )}`}
-            title={`${session.movieTitle} • ${hall.hallName} • ${session.startTime}–${session.endTime}`}
-          >
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] font-mono font-semibold whitespace-nowrap">
-                {session.startTime}
-              </span>
-              <span className="text-[9px] font-mono opacity-80 whitespace-nowrap">
-                {session.occupancyPercent ?? 0}%
-              </span>
-            </div>
-            <div className="text-[10px] leading-tight truncate">
-              {session.movieTitle}
-            </div>
-          </div>
-        ))
+        sessions.map(({ session, hall }) => {
+          const isSelected = selectedSessionId === session.id;
+          return (
+            <button
+              key={`${dateKey}-${hall.hallId}-${session.id}`}
+              type="button"
+              onClick={() =>
+                onSelectSession?.({ session, hall, dateKey })
+              }
+              aria-pressed={isSelected}
+              aria-label={`Inspect ${session.movieTitle} on ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })} at ${session.startTime}`}
+              className={`w-full text-left rounded-md border px-1.5 py-1 transition ${getChipTone(
+                normalizeSessionStatus(session.status),
+              )} ${
+                isSelected
+                  ? "ring-2 ring-[#F59E0B] ring-offset-1 ring-offset-[#0B0E14]"
+                  : "hover:brightness-125 hover:border-[#F59E0B]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]/70"
+              }`}
+              title={`${session.movieTitle} • ${hall.hallName} • ${session.startTime}–${session.endTime}`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] font-mono font-semibold whitespace-nowrap">
+                  {session.startTime}
+                </span>
+                <span className="text-[9px] font-mono opacity-80 whitespace-nowrap">
+                  {session.occupancyPercent ?? 0}%
+                </span>
+              </div>
+              <div className="text-[10px] leading-tight truncate">
+                {session.movieTitle}
+              </div>
+            </button>
+          );
+        })
       )}
 
       {sessions.length > 0 && (
@@ -80,27 +100,39 @@ function DayColumn({ dateKey, sessions, active, onSelectDay }) {
 
 export default function WeeklyGrid({
   halls = [],
+  weekHalls = {},
   weekDays = [],
   date,
+  selectedSessionId = null,
   onSelectDay,
+  onSelectSession,
   timelineWindow,
   loading = false,
 }) {
   const activeIndex = weekDays.indexOf(date);
 
-  const sessionsByHall = (hall) =>
-    (hall.sessions || [])
-      .map((session) => ({ session, hall }))
+  const hallsForDay = (dayKey) => {
+    const dayHalls = weekHalls?.[dayKey];
+    return Array.isArray(dayHalls) && dayHalls.length > 0 ? dayHalls : halls;
+  };
+
+  const sessionsByHall = (hall, dayKey) => {
+    const dayHall = hallsForDay(dayKey).find(
+      (entry) => entry.hallId === hall.hallId,
+    );
+    return (dayHall?.sessions || [])
+      .map((session) => ({ session, hall: dayHall }))
       .sort(
         (a, b) =>
           getSessionGeometry(a.session, timelineWindow).startMinute -
           getSessionGeometry(b.session, timelineWindow).startMinute,
       );
+  };
 
   const dayTotals = weekDays.map((dayKey) => {
     let shows = 0;
     let gross = 0;
-    for (const hall of halls) {
+    for (const hall of hallsForDay(dayKey)) {
       for (const session of hall.sessions || []) {
         shows += 1;
         gross += getSessionGross(session, hall.capacity);
@@ -108,6 +140,8 @@ export default function WeeklyGrid({
     }
     return { dayKey, shows, gross };
   });
+
+  const activeTotals = dayTotals.find((entry) => entry.dayKey === date);
 
   return (
     <section className="rounded-xl border border-[#1E2638] bg-[#111622] overflow-hidden">
@@ -126,7 +160,12 @@ export default function WeeklyGrid({
           </div>
         </div>
         <p className="text-[11px] font-mono text-[#94A3B8] whitespace-nowrap">
-          {halls.length} halls · {dayTotals[0]?.shows ?? 0} shows / day
+          {halls.length} halls · {activeTotals?.shows ?? 0} shows on{" "}
+          {dateKeyToDate(date).toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+          })}{" "}
+          · click a session to inspect
         </p>
       </div>
 
@@ -224,9 +263,11 @@ export default function WeeklyGrid({
                     >
                       <DayColumn
                         dateKey={dayKey}
-                        sessions={sessionsByHall(hall)}
+                        sessions={sessionsByHall(hall, dayKey)}
                         active={index === activeIndex}
+                        selectedSessionId={selectedSessionId}
                         onSelectDay={onSelectDay}
+                        onSelectSession={onSelectSession}
                       />
                     </td>
                   ))}

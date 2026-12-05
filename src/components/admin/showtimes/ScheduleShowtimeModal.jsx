@@ -36,30 +36,49 @@ export default function ScheduleShowtimeModal({
   day,
   movies = [],
   turnaroundMinutes = 30,
+  mode = "create",
+  initialSession = null,
   onClose,
   onCreate,
 }) {
   const halls = day?.halls || [];
   const timelineWindow = useMemo(() => day?.timelineWindow || {}, [day]);
   const { startMinute, endMinute } = getWindowBounds(timelineWindow);
+  const isReschedule = mode === "reschedule" && Boolean(initialSession);
 
   const bookableMovies = useMemo(() => {
     const nowShowing = movies.filter((movie) => movie.status === "NOW_SHOWING");
     return nowShowing.length > 0 ? nowShowing : movies;
   }, [movies]);
 
-  const [movieId, setMovieId] = useState(bookableMovies[0]?.id || "");
-  const [hallId, setHallId] = useState(halls[0]?.hallId || "");
+  const [movieId, setMovieId] = useState(
+    () => initialSession?.movieId || bookableMovies[0]?.id || "",
+  );
+  const [hallId, setHallId] = useState(
+    () => initialSession?.hallId || halls[0]?.hallId || "",
+  );
   const [date, setDate] = useState(day?.date || "");
   const [startTime, setStartTime] = useState(() =>
-    suggestStartTime(halls[0]?.sessions || [], timelineWindow, turnaroundMinutes),
+    isReschedule
+      ? initialSession.startTime
+      : suggestStartTime(
+          halls[0]?.sessions || [],
+          timelineWindow,
+          turnaroundMinutes,
+        ),
   );
   const [basePrice, setBasePrice] = useState(() =>
     String(
-      suggestBasePrice(halls[0]?.sessions || [], 12.5),
+      isReschedule
+        ? initialSession.basePrice
+        : suggestBasePrice(halls[0]?.sessions || [], 12.5),
     ),
   );
-  const [cleaningBuffer, setCleaningBuffer] = useState(turnaroundMinutes);
+  const [cleaningBuffer, setCleaningBuffer] = useState(() =>
+    Number.isFinite(Number(initialSession?.cleaningBufferMinutes))
+      ? Number(initialSession.cleaningBufferMinutes)
+      : turnaroundMinutes,
+  );
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -74,7 +93,15 @@ export default function ScheduleShowtimeModal({
   const activeHall = halls.find((hall) => hall.hallId === hallId) || halls[0];
   const activeMovie = bookableMovies.find((movie) => movie.id === movieId);
 
-  const runtimeMinutes = Number(activeMovie?.durationMinutes) || 120;
+  const runtimeMinutes =
+    Number(activeMovie?.durationMinutes) ||
+    (isReschedule
+      ? Math.max(
+          1,
+          parseClockMinutes(initialSession.endTime) -
+            parseClockMinutes(initialSession.startTime),
+        )
+      : 120);
   const startMinutes = parseClockMinutes(startTime);
   const endMinutes = startMinutes + runtimeMinutes;
   const clearMinutes = endMinutes + Number(cleaningBuffer || 0);
@@ -84,12 +111,23 @@ export default function ScheduleShowtimeModal({
   const conflicts = useMemo(() => {
     if (!activeHall || !startTime) return [];
     return findSessionConflicts(
-      activeHall.sessions || [],
+      (activeHall.sessions || []).filter(
+        (session) => session.id !== initialSession?.id,
+      ),
       { startTime, endTime },
       timelineWindow,
       turnaroundMinutes,
+      Number(cleaningBuffer),
     );
-  }, [activeHall, startTime, endTime, timelineWindow, turnaroundMinutes]);
+  }, [
+    activeHall,
+    startTime,
+    endTime,
+    timelineWindow,
+    turnaroundMinutes,
+    cleaningBuffer,
+    initialSession?.id,
+  ]);
 
   const outsideWindow =
     startMinutes < startMinute || clearMinutes > endMinute;
@@ -162,10 +200,12 @@ export default function ScheduleShowtimeModal({
                 id="schedule-showtime-title"
                 className="text-sm font-semibold text-[#F8FAFC]"
               >
-                Schedule Showtime
+                {isReschedule ? "Reschedule Session" : "Schedule Showtime"}
               </h2>
               <p className="text-[11px] font-mono text-[#94A3B8] truncate">
-                Collision-aware programming · {formatFriendlyDate(date || day?.date)}
+                {isReschedule
+                  ? `${initialSession.movieTitle} · was ${initialSession.startTime}–${initialSession.endTime}`
+                  : `Collision-aware programming · ${formatFriendlyDate(date || day?.date)}`}
               </p>
             </div>
           </div>
@@ -235,8 +275,18 @@ export default function ScheduleShowtimeModal({
                 type="date"
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
-                className="w-full bg-[#161B26] border border-[#1E2638] rounded-lg px-3 py-2 text-xs sm:text-[13px] text-[#F8FAFC] focus:outline-none focus:border-[#F59E0B]/60 transition [color-scheme:dark]"
+                disabled={isReschedule}
+                aria-describedby={isReschedule ? "showtime-date-hint" : undefined}
+                className="w-full bg-[#161B26] border border-[#1E2638] rounded-lg px-3 py-2 text-xs sm:text-[13px] text-[#F8FAFC] focus:outline-none focus:border-[#F59E0B]/60 transition [color-scheme:dark] disabled:opacity-60 disabled:cursor-not-allowed"
               />
+              {isReschedule && (
+                <p
+                  id="showtime-date-hint"
+                  className="text-[10px] font-mono text-slate-500 mt-1"
+                >
+                  Same-day reschedule · pick a new slot, hall, or price
+                </p>
+              )}
             </div>
 
             {/* Start time */}
@@ -245,7 +295,7 @@ export default function ScheduleShowtimeModal({
               <input
                 id="showtime-start"
                 type="time"
-                step="300"
+                step="60"
                 min={formatMinutes(startMinute)}
                 max={formatMinutes(endMinute - 1)}
                 value={startTime}
@@ -362,7 +412,7 @@ export default function ScheduleShowtimeModal({
                 <p className="font-semibold">
                   Collision detected in {activeHall?.hallName}
                 </p>
-                {conflicts.map(({ session }) => (
+                {conflicts.map((session) => (
                   <p key={session.id} className="font-mono">
                     {session.movieTitle} · {session.startTime}–{session.endTime}
                   </p>
@@ -397,7 +447,13 @@ export default function ScheduleShowtimeModal({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#F59E0B] text-[#0B0E14] text-xs font-semibold hover:bg-[#D97706] shadow-[0_0_18px_-5px_rgba(245,158,11,0.55)] disabled:opacity-40 disabled:cursor-not-allowed transition"
           >
             <Clapperboard className="w-3.5 h-3.5" aria-hidden="true" />
-            {submitting ? "Scheduling…" : "Schedule Showtime"}
+            {submitting
+              ? isReschedule
+                ? "Rescheduling…"
+                : "Scheduling…"
+              : isReschedule
+                ? "Confirm Reschedule"
+                : "Schedule Showtime"}
           </button>
         </div>
       </form>

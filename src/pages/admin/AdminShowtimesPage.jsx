@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   Calendar,
@@ -16,13 +17,18 @@ import {
   Send,
   Sparkles,
   Users,
-  X,
 } from "lucide-react";
-import { KpiCard, SearchFilterBar, StatusBadge } from "../../components/admin";
+import {
+  KpiCard,
+  SearchFilterBar,
+  SplitInspectorLayout,
+  StatusBadge,
+} from "../../components/admin";
 import { cinemaService } from "../../services/cinemaService";
 import GanttTimeline from "../../components/admin/showtimes/GanttTimeline";
 import WeeklyGrid from "../../components/admin/showtimes/WeeklyGrid";
 import SessionListTable from "../../components/admin/showtimes/SessionListTable";
+import SessionInspector from "../../components/admin/showtimes/SessionInspector";
 import ScheduleShowtimeModal from "../../components/admin/showtimes/ScheduleShowtimeModal";
 import {
   TURNAROUND_MINUTES,
@@ -32,7 +38,6 @@ import {
   formatFriendlyDate,
   formatMinutes,
   formatSyncAge,
-  getSessionGeometry,
   getSessionGross,
   getSessionStatusProps,
   getTodayKey,
@@ -52,6 +57,7 @@ const VIEWS = [
 export default function AdminShowtimesPage() {
   const [selectedDate, setSelectedDate] = useState("");
   const [day, setDay] = useState(null);
+  const [week, setWeek] = useState(null);
   const [movies, setMovies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -59,8 +65,10 @@ export default function AdminShowtimesPage() {
 
   const [view, setView] = useState("gantt");
   const [extraSessions, setExtraSessions] = useState([]);
+  const [sessionOverrides, setSessionOverrides] = useState({});
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [rescheduleSessionId, setRescheduleSessionId] = useState(null);
   const [turnaroundEnabled, setTurnaroundEnabled] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [syncAgeSeconds, setSyncAgeSeconds] = useState(0);
@@ -72,6 +80,7 @@ export default function AdminShowtimesPage() {
 
   const dateInputRef = useRef(null);
   const publishTimerRef = useRef(null);
+  const navigate = useNavigate();
 
   const activeDate = selectedDate || day?.date || "";
   const turnaroundMinutes = turnaroundEnabled ? TURNAROUND_MINUTES : 0;
@@ -109,10 +118,12 @@ export default function AdminShowtimesPage() {
     Promise.all([
       cinemaService.getShowtimes(params),
       cinemaService.getMovies(),
+      cinemaService.getShowtimeWeek(params),
     ])
-      .then(([showtimesRes, moviesRes]) => {
+      .then(([showtimesRes, moviesRes, weekRes]) => {
         if (!active) return;
         setDay(showtimesRes || null);
+        setWeek(weekRes || null);
         setMovies(Array.isArray(moviesRes) ? moviesRes : []);
         setError("");
       })
@@ -129,20 +140,66 @@ export default function AdminShowtimesPage() {
     };
   }, [selectedDate, refreshTick]);
 
-  // Merge in-session scheduled sessions onto the fetched day template.
-  const halls = useMemo(() => {
-    if (!day) return [];
-    const extras = extraSessions.filter((entry) => entry.date === day.date);
-    return day.halls.map((hall) => ({
-      ...hall,
-      sessions: [
-        ...(hall.sessions || []),
-        ...extras
-          .filter((entry) => entry.hallId === hall.hallId)
-          .map((entry) => entry.session),
-      ],
-    }));
-  }, [day, extraSessions]);
+  // Merge in-session scheduled sessions and inspector edits onto a fetched day.
+  const buildHallsFor = useCallback(
+    (rawDay) => {
+      if (!rawDay) return [];
+      const extras = extraSessions.filter(
+        (entry) => entry.date === rawDay.date,
+      );
+      const keyFor = (session) => `${rawDay.date}:${session.id}`;
+      const withOverride = (session) => {
+        const override = sessionOverrides[keyFor(session)];
+        if (!override) return session;
+        const patch = { ...override };
+        delete patch.hidden;
+        delete patch.previousStatus;
+        return { ...session, ...patch };
+      };
+
+      return (rawDay.halls || []).map((hall) => {
+        const own = (hall.sessions || [])
+          .filter((session) => {
+            const override = sessionOverrides[keyFor(session)];
+            if (override?.hidden) return false;
+            return !override?.hallId || override.hallId === hall.hallId;
+          })
+          .map(withOverride);
+
+        const movedIn = (rawDay.halls || [])
+          .filter((source) => source.hallId !== hall.hallId)
+          .flatMap((source) => source.sessions || [])
+          .filter((session) => {
+            const override = sessionOverrides[keyFor(session)];
+            return override?.hallId === hall.hallId && !override?.hidden;
+          })
+          .map(withOverride);
+
+        return {
+          ...hall,
+          sessions: [
+            ...own,
+            ...movedIn,
+            ...extras
+              .filter((entry) => entry.hallId === hall.hallId)
+              .map((entry) => entry.session),
+          ],
+        };
+      });
+    },
+    [extraSessions, sessionOverrides],
+  );
+
+  const halls = useMemo(() => buildHallsFor(day), [buildHallsFor, day]);
+
+  // Weekly Grid columns read each date's own schedule, not the active day's copy.
+  const weekHalls = useMemo(() => {
+    const result = {};
+    for (const entry of week?.days || []) {
+      result[entry.date] = buildHallsFor(entry);
+    }
+    return result;
+  }, [week, buildHallsFor]);
 
   const timelineWindow = useMemo(
     () => day?.timelineWindow || {},
@@ -173,6 +230,28 @@ export default function AdminShowtimesPage() {
     );
   }, [allSessions, selectedSessionId]);
 
+  const selectedMovie = useMemo(() => {
+    if (!selectedSession) return null;
+    return (
+      movies.find((movie) => movie.id === selectedSession.session.movieId) || null
+    );
+  }, [movies, selectedSession]);
+
+  const selectedHasCollision = useMemo(
+    () =>
+      Boolean(selectedSessionId) &&
+      collisionSessionIds.includes(selectedSessionId),
+    [collisionSessionIds, selectedSessionId],
+  );
+
+  const rescheduleTarget = useMemo(() => {
+    if (!rescheduleSessionId) return null;
+    return (
+      allSessions.find(({ session }) => session.id === rescheduleSessionId) ||
+      null
+    );
+  }, [allSessions, rescheduleSessionId]);
+
   const baseSessionIds = useMemo(() => {
     const ids = new Set();
     for (const hall of day?.halls || []) {
@@ -180,6 +259,26 @@ export default function AdminShowtimesPage() {
     }
     return ids;
   }, [day]);
+
+  // Day-gross deltas from inspector price edits and cancellations.
+  const grossAdjustment = useMemo(() => {
+    let priceDelta = 0;
+    let cancelledGross = 0;
+    for (const hall of day?.halls || []) {
+      for (const session of hall.sessions || []) {
+        if (!baseSessionIds.has(session.id)) continue;
+        const override = sessionOverrides[`${day.date}:${session.id}`];
+        if (!override) continue;
+        const baseGross = getSessionGross(session, hall.capacity);
+        if (normalizeSessionStatus(override.status) === "CANCELLED") {
+          cancelledGross += baseGross;
+        } else if (Number.isFinite(Number(override.grossRevenue))) {
+          priceDelta += Number(override.grossRevenue) - baseGross;
+        }
+      }
+    }
+    return { priceDelta, cancelledGross };
+  }, [day, sessionOverrides, baseSessionIds]);
 
   const kpis = useMemo(() => {
     const base = day?.kpis || {};
@@ -197,7 +296,8 @@ export default function AdminShowtimesPage() {
     );
     const addedGross = allSessions.reduce(
       (sum, { session, hall }) =>
-        baseSessionIds.has(session.id)
+        baseSessionIds.has(session.id) ||
+        normalizeSessionStatus(session.status) === "CANCELLED"
           ? sum
           : sum + getSessionGross(session, hall.capacity),
       0,
@@ -214,12 +314,16 @@ export default function AdminShowtimesPage() {
       timelineSlots: allSessions.length,
       collisionCount: collisions.length,
       occupancyPercent: Number(base.occupancyPercent) || 0,
-      dayGross: (Number(base.dayGross) || 0) + addedGross,
+      dayGross:
+        (Number(base.dayGross) || 0) +
+        addedGross +
+        grossAdjustment.priceDelta -
+        grossAdjustment.cancelledGross,
       sanitizationPercent: Number(base.sanitizationPercent) || 0,
       totalCapacity,
       bookedSeats,
     };
-  }, [day, allSessions, collisions, baseSessionIds]);
+  }, [day, allSessions, collisions, baseSessionIds, grossAdjustment]);
 
   const statusCounts = useMemo(() => {
     const counts = {
@@ -228,6 +332,7 @@ export default function AdminShowtimesPage() {
       FILLING: 0,
       SOLD_OUT: 0,
       SCHEDULED: 0,
+      CANCELLED: 0,
     };
     for (const { session } of allSessions) {
       const status = normalizeSessionStatus(session.status);
@@ -235,6 +340,7 @@ export default function AdminShowtimesPage() {
       else if (status === "FILLING") counts.FILLING += 1;
       else if (status === "SOLD_OUT") counts.SOLD_OUT += 1;
       else if (status === "SCHEDULED") counts.SCHEDULED += 1;
+      else if (status === "CANCELLED") counts.CANCELLED += 1;
     }
     return counts;
   }, [allSessions]);
@@ -324,6 +430,133 @@ export default function AdminShowtimesPage() {
     );
   };
 
+  // T-27 Session Inspector: inline price / buffer / pod / status edits.
+  const handleUpdateSession = useCallback(
+    (sessionId, patch) => {
+      if (!day?.date) return;
+      const key = `${day.date}:${sessionId}`;
+      setSessionOverrides((previous) => ({
+        ...previous,
+        [key]: { ...previous[key], ...patch },
+      }));
+    },
+    [day],
+  );
+
+  // Weekly Grid chips are inspectable: switching days keeps the clicked session selected.
+  const handleSelectWeekSession = useCallback(
+    ({ session, dateKey }) => {
+      if (!session?.id) return;
+      if (dateKey && dateKey !== activeDate) {
+        setSelectedDate(dateKey);
+        setLoading(true);
+        setError("");
+      }
+      setSelectedSessionId(session.id);
+    },
+    [activeDate],
+  );
+
+  // Gantt drag & drop: move a session in time (and optionally across halls).
+  const handleMoveSession = useCallback(
+    (sessionId, { hallId, startTime, endTime }) => {
+      if (!day?.date) return;
+      const entry = allSessions.find((item) => item.session.id === sessionId);
+      const targetHall = halls.find((hall) => hall.hallId === hallId);
+      handleUpdateSession(sessionId, { hallId, startTime, endTime });
+      setSyncAgeSeconds(0);
+      const hallMoved = Boolean(entry) && entry.hall.hallId !== hallId;
+      showToast(
+        hallMoved
+          ? `Moved ${entry.session.movieTitle} to ${targetHall?.hallName || "hall"} · ${startTime}–${endTime}.`
+          : `Moved ${entry?.session.movieTitle || "Session"} to ${startTime}–${endTime}.`,
+      );
+    },
+    [allSessions, day, halls, handleUpdateSession, showToast],
+  );
+
+  const handleCancelSession = useCallback(
+    (sessionId) => {
+      if (!day?.date) return;
+      const key = `${day.date}:${sessionId}`;
+      const session = allSessions.find(
+        (entry) => entry.session.id === sessionId,
+      )?.session;
+      setSessionOverrides((previous) => ({
+        ...previous,
+        [key]: {
+          ...previous[key],
+          status: "Cancelled",
+          previousStatus:
+            previous[key]?.previousStatus || session?.status || "Available",
+        },
+      }));
+      showToast(
+        `${session?.movieTitle || "Session"} cancelled · refunds queue in the Bookings ledger.`,
+        "amber",
+      );
+    },
+    [allSessions, day, showToast],
+  );
+
+  const handleRestoreSession = useCallback(
+    (sessionId) => {
+      if (!day?.date) return;
+      const key = `${day.date}:${sessionId}`;
+      setSessionOverrides((previous) => ({
+        ...previous,
+        [key]: {
+          ...previous[key],
+          status: previous[key]?.previousStatus || "Available",
+        },
+      }));
+      showToast("Session restored to the timeline.");
+    },
+    [day, showToast],
+  );
+
+  const handleOpenSeatMap = useCallback(
+    (session) => {
+      if (!session?.id) return;
+      navigate(`/showtimes/${session.id}/seats`);
+    },
+    [navigate],
+  );
+
+  const handleReschedule = useCallback((session) => {
+    setSelectedSessionId(session.id);
+    setRescheduleSessionId(session.id);
+  }, []);
+
+  const closeScheduleModal = useCallback(() => {
+    setScheduleModalOpen(false);
+    setRescheduleSessionId(null);
+  }, []);
+
+  const handleRescheduleSubmit = (payload) => {
+    if (!rescheduleSessionId || !day?.date) return;
+    const key = `${day.date}:${rescheduleSessionId}`;
+    setSessionOverrides((previous) => ({
+      ...previous,
+      [key]: {
+        ...previous[key],
+        hallId: payload.hallId,
+        movieId: payload.movieId,
+        movieTitle: payload.movieTitle,
+        startTime: payload.startTime,
+        endTime: payload.endTime,
+        basePrice: payload.basePrice,
+        cleaningBufferMinutes: payload.cleaningBufferMinutes,
+      },
+    }));
+    setSelectedSessionId(rescheduleSessionId);
+    closeScheduleModal();
+    setSyncAgeSeconds(0);
+    showToast(
+      `Rescheduled ${payload.movieTitle} to ${payload.startTime}–${payload.endTime}.`,
+    );
+  };
+
   const handlePublish = () => {
     if (publishing) return;
     setPublishing(true);
@@ -367,6 +600,15 @@ export default function AdminShowtimesPage() {
             id: "SCHEDULED",
             label: "Scheduled",
             count: statusCounts.SCHEDULED,
+          },
+        ]
+      : []),
+    ...(statusCounts.CANCELLED > 0
+      ? [
+          {
+            id: "CANCELLED",
+            label: "Cancelled",
+            count: statusCounts.CANCELLED,
           },
         ]
       : []),
@@ -650,97 +892,82 @@ export default function AdminShowtimesPage() {
         />
       )}
 
-      {view === "gantt" && (
-        <GanttTimeline
-          halls={halls}
-          timelineWindow={timelineWindow}
-          selectedSessionId={selectedSessionId}
-          collisionSessionIds={collisionSessionIds}
-          turnaroundMinutes={turnaroundMinutes}
-          loading={loading && !day}
-          onSelectSession={handleSelectSession}
-        />
-      )}
-
-      {view === "weekly" && (
-        <WeeklyGrid
-          halls={halls}
-          weekDays={weekDays}
-          date={activeDate}
-          onSelectDay={handleDateChange}
-          timelineWindow={timelineWindow}
-          loading={loading && !day}
-        />
-      )}
-
-      {view === "list" && (
-        <SessionListTable
-          sessions={filteredSessions}
-          timelineWindow={timelineWindow}
-          loading={loading && !day}
-          selectedSessionId={selectedSessionId}
-          collisionSessionIds={collisionSessionIds}
-          onSelectSession={handleSelectSession}
-        />
-      )}
-
-      {/* Selected Session Strip */}
-      {selectedSession && (
-        <div className="rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/[0.06] px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/30 text-[#F59E0B] flex items-center justify-center shrink-0">
-              <Clapperboard className="w-3.5 h-3.5" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#F8FAFC] truncate">
-                {selectedSession.session.movieTitle}
-              </p>
-              <p className="text-[11px] font-mono text-[#94A3B8] truncate">
-                {selectedSession.hall.hallName} · {selectedSession.hall.tag} ·{" "}
-                {selectedSession.session.startTime}–
-                {selectedSession.session.endTime} (
-                {
-                  getSessionGeometry(
-                    selectedSession.session,
-                    timelineWindow,
-                  ).durationMinutes
-                }
-                m)
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 flex-wrap">
+      {/* Master Interactive Planner — Gantt + Session Inspector split */}
+      <SplitInspectorLayout
+        inspectorWidth={360}
+        hideWhenEmpty
+        inspectorTitle="Session Inspector"
+        inspectorSubtitle={
+          selectedSession
+            ? `${selectedSession.hall.hallName} · ${selectedSession.hall.tag} · ${selectedSession.session.startTime}–${selectedSession.session.endTime}`
+            : "Select a session"
+        }
+        inspectorBadge={
+          selectedSession ? (
             <StatusBadge
               {...getSessionStatusProps(selectedSession.session.status)}
               dot
             />
-            <span className="text-[11px] font-mono text-[#F8FAFC] whitespace-nowrap">
-              {selectedSession.session.occupancyPercent ?? 0}% occ.
-            </span>
-            <span className="text-[11px] font-mono text-emerald-300 whitespace-nowrap">
-              {formatCurrency(
-                getSessionGross(
-                  selectedSession.session,
-                  selectedSession.hall.capacity,
-                ),
-              )}{" "}
-              gross
-            </span>
-            <span className="text-[11px] font-mono text-[#94A3B8] whitespace-nowrap">
-              {formatCurrency(selectedSession.session.basePrice, 2)} base
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelectedSessionId(null)}
-              aria-label="Clear selected session"
-              className="p-1 rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E2638] transition"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      )}
+          ) : null
+        }
+        onCloseInspector={() => setSelectedSessionId(null)}
+        inspector={
+          selectedSession ? (
+            <SessionInspector
+              key={`${activeDate}:${selectedSession.session.id}`}
+              session={selectedSession.session}
+              hall={selectedSession.hall}
+              movie={selectedMovie}
+              timelineWindow={timelineWindow}
+              collision={selectedHasCollision}
+              onUpdateSession={handleUpdateSession}
+              onReschedule={handleReschedule}
+              onCancelSession={handleCancelSession}
+              onRestoreSession={handleRestoreSession}
+              onOpenSeatMap={handleOpenSeatMap}
+            />
+          ) : null
+        }
+      >
+        {view === "gantt" && (
+          <GanttTimeline
+            halls={halls}
+            timelineWindow={timelineWindow}
+            date={activeDate}
+            selectedSessionId={selectedSessionId}
+            collisionSessionIds={collisionSessionIds}
+            turnaroundMinutes={turnaroundMinutes}
+            loading={loading && !day}
+            onSelectSession={handleSelectSession}
+            onMoveSession={handleMoveSession}
+          />
+        )}
+
+        {view === "weekly" && (
+          <WeeklyGrid
+            halls={halls}
+            weekHalls={weekHalls}
+            weekDays={weekDays}
+            date={activeDate}
+            selectedSessionId={selectedSessionId}
+            onSelectDay={handleDateChange}
+            onSelectSession={handleSelectWeekSession}
+            timelineWindow={timelineWindow}
+            loading={loading && !day}
+          />
+        )}
+
+        {view === "list" && (
+          <SessionListTable
+            sessions={filteredSessions}
+            timelineWindow={timelineWindow}
+            loading={loading && !day}
+            selectedSessionId={selectedSessionId}
+            collisionSessionIds={collisionSessionIds}
+            onSelectSession={handleSelectSession}
+          />
+        )}
+      </SplitInspectorLayout>
 
       {/* Quick Timeline Actions Footnote */}
       <div className="rounded-xl border border-[#1E2638] bg-[#111622] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -799,14 +1026,23 @@ export default function AdminShowtimesPage() {
         </div>
       </div>
 
-      {/* Schedule Showtime Modal */}
-      {scheduleModalOpen && day && (
+      {/* Schedule / Reschedule Showtime Modal */}
+      {(scheduleModalOpen || rescheduleTarget) && day && (
         <ScheduleShowtimeModal
-          day={day}
+          key={
+            rescheduleTarget
+              ? `reschedule-${rescheduleTarget.session.id}`
+              : "schedule"
+          }
+          day={{ ...day, halls }}
           movies={movies}
           turnaroundMinutes={TURNAROUND_MINUTES}
-          onClose={() => setScheduleModalOpen(false)}
-          onCreate={handleCreateShowtime}
+          mode={rescheduleTarget ? "reschedule" : "create"}
+          initialSession={rescheduleTarget?.session || null}
+          onClose={closeScheduleModal}
+          onCreate={
+            rescheduleTarget ? handleRescheduleSubmit : handleCreateShowtime
+          }
         />
       )}
     </div>
