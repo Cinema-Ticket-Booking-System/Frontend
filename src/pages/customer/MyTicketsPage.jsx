@@ -28,6 +28,10 @@ import {
 import { useAuth } from "../../context/useAuth";
 import { cinemaService } from "../../services/cinemaService";
 import MiniTicketPrintModal from "../../components/admin/bookings/MiniTicketPrintModal";
+import {
+  getAdmissionSummary,
+  getSeatValidation,
+} from "../../components/admin/bookings/bookingUtils";
 
 const TOKEN_REFRESH_SECONDS = 258; // 04:18 initial cycle matching Figma spec
 
@@ -62,7 +66,7 @@ function normalizeStatus(status) {
   return String(status || "CONFIRMED").trim().toUpperCase();
 }
 
-function getGateBadgeMeta(booking) {
+function getGateBadgeMeta(booking, seatState = null) {
   const status = normalizeStatus(booking?.status);
   if (status === "REFUNDED" || status === "CANCELLED") {
     return {
@@ -70,6 +74,14 @@ function getGateBadgeMeta(booking) {
       shortLabel: "Refunded",
       pillClass: "border-rose-500/40 bg-rose-500/10 text-rose-300",
       dotClass: "bg-rose-400",
+    };
+  }
+  if (seatState?.admitted) {
+    return {
+      label: "CHECKED IN • VERIFIED",
+      shortLabel: "Completed",
+      pillClass: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
+      dotClass: "bg-emerald-400",
     };
   }
   if (status === "CHECKED_IN" || booking?.gateValidation?.validated) {
@@ -189,7 +201,12 @@ function BoardingPassCard({
   const status = normalizeStatus(booking.status);
   const isRefunded = status === "REFUNDED" || status === "CANCELLED";
   const isConfirmed = status === "CONFIRMED";
-  const badge = getGateBadgeMeta(booking);
+  const admission = getAdmissionSummary(booking);
+  const seatCheckedIn = admission.admittedSeats.includes(seatId);
+  const seatValidation =
+    getSeatValidation(booking, seatId) ||
+    (seatCheckedIn ? booking.gateValidation : null);
+  const badge = getGateBadgeMeta(booking, { admitted: seatCheckedIn });
   const tierKey = inferSeatTier(seatId, seatDetails);
   const tierLabel = TIER_LABELS[tierKey] || "Standard Rocker";
   const seatDetail = seatDetails.find((s) => s.id === seatId);
@@ -241,6 +258,11 @@ function BoardingPassCard({
               <span className="text-[11px] font-mono text-[#94A3B8]">
                 Pass {String(seatIndex + 1).padStart(2, "0")} of{" "}
                 {String(totalPasses).padStart(2, "0")}
+                {admission.totalSeats > 1 && admission.partiallyAdmitted
+                  ? seatCheckedIn
+                    ? " • This seat admitted"
+                    : ` • Awaiting scan (${admission.admittedCount}/${admission.totalSeats} in)`
+                  : ""}
               </span>
             </div>
 
@@ -248,10 +270,13 @@ function BoardingPassCard({
               <span>
                 Gate Turnstile:{" "}
                 <strong className="text-[#F8FAFC]">
-                  {booking.gateValidation?.turnstile &&
-                  booking.gateValidation.turnstile !== "Pending"
-                    ? booking.gateValidation.turnstile
-                    : "Not assigned"}
+                  {seatValidation?.turnstile &&
+                  seatValidation.turnstile !== "Pending"
+                    ? seatValidation.turnstile
+                    : booking.gateValidation?.turnstile &&
+                        booking.gateValidation.turnstile !== "Pending"
+                      ? booking.gateValidation.turnstile
+                      : "Not assigned"}
                 </strong>
               </span>
             </div>
@@ -441,7 +466,7 @@ function BoardingPassCard({
               </button>
             </div>
 
-            {isConfirmed && (
+            {isConfirmed && admission.admittedCount === 0 && (
               <button
                 type="button"
                 disabled={cancelingOrderId === booking.orderId}

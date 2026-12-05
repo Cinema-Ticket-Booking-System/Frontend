@@ -25,7 +25,21 @@
     "gateValidation": {
       "validated": true,
       "timestamp": "10:18:45",
-      "turnstile": "Turnstile A"
+      "turnstile": "Turnstile A",
+      "checkedInSeats": [
+        "B9",
+        "B10"
+      ],
+      "seatValidations": {
+        "B9": {
+          "timestamp": "10:18:45",
+          "turnstile": "Turnstile A"
+        },
+        "B10": {
+          "timestamp": "10:18:45",
+          "turnstile": "Turnstile A"
+        }
+      }
     }
   },
   {
@@ -54,7 +68,9 @@
     "gateValidation": {
       "validated": false,
       "timestamp": "",
-      "turnstile": "Pending"
+      "turnstile": "Pending",
+      "checkedInSeats": [],
+      "seatValidations": {}
     }
   },
   {
@@ -83,7 +99,21 @@
     "gateValidation": {
       "validated": true,
       "timestamp": "13:36:08",
-      "turnstile": "Turnstile A"
+      "turnstile": "Turnstile A",
+      "checkedInSeats": [
+        "A7",
+        "A8"
+      ],
+      "seatValidations": {
+        "A7": {
+          "timestamp": "13:36:08",
+          "turnstile": "Turnstile A"
+        },
+        "A8": {
+          "timestamp": "13:36:08",
+          "turnstile": "Turnstile A"
+        }
+      }
     }
   },
   {
@@ -113,7 +143,9 @@
     "gateValidation": {
       "validated": false,
       "timestamp": "",
-      "turnstile": "Pending"
+      "turnstile": "Pending",
+      "checkedInSeats": [],
+      "seatValidations": {}
     }
   },
   {
@@ -141,7 +173,9 @@
     "gateValidation": {
       "validated": false,
       "timestamp": "",
-      "turnstile": "Hold Locked"
+      "turnstile": "Hold Locked",
+      "checkedInSeats": [],
+      "seatValidations": {}
     }
   },
   {
@@ -168,7 +202,9 @@
     "gateValidation": {
       "validated": false,
       "timestamp": "",
-      "turnstile": "Hold Locked"
+      "turnstile": "Hold Locked",
+      "checkedInSeats": [],
+      "seatValidations": {}
     }
   },
   {
@@ -198,7 +234,9 @@
     "gateValidation": {
       "validated": false,
       "timestamp": "09:14:22",
-      "turnstile": "Revoked"
+      "turnstile": "Revoked",
+      "checkedInSeats": [],
+      "seatValidations": {}
     }
   },
   {
@@ -227,7 +265,21 @@
     "gateValidation": {
       "validated": true,
       "timestamp": "10:20:10",
-      "turnstile": "Turnstile A"
+      "turnstile": "Turnstile A",
+      "checkedInSeats": [
+        "B11",
+        "B12"
+      ],
+      "seatValidations": {
+        "B11": {
+          "timestamp": "10:20:10",
+          "turnstile": "Turnstile A"
+        },
+        "B12": {
+          "timestamp": "10:20:10",
+          "turnstile": "Turnstile A"
+        }
+      }
     }
   },
   {
@@ -256,7 +308,9 @@
     "gateValidation": {
       "validated": false,
       "timestamp": "",
-      "turnstile": "Pending"
+      "turnstile": "Pending",
+      "checkedInSeats": [],
+      "seatValidations": {}
     }
   },
   {
@@ -284,7 +338,9 @@
     "gateValidation": {
       "validated": false,
       "timestamp": "16:12:03",
-      "turnstile": "Revoked"
+      "turnstile": "Revoked",
+      "checkedInSeats": [],
+      "seatValidations": {}
     }
   }
 ]

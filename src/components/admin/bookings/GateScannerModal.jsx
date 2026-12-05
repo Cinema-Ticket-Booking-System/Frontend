@@ -15,7 +15,11 @@ import {
 } from "lucide-react";
 import StatusBadge from "../StatusBadge";
 import PosterThumbnail from "../movies/PosterThumbnail";
-import { formatShortDate, normalizeBookingStatus } from "./bookingUtils";
+import {
+  formatShortDate,
+  getAdmissionSummary,
+  normalizeBookingStatus,
+} from "./bookingUtils";
 
 const SCAN_ROLES = ["admin", "scanner"];
 
@@ -77,12 +81,14 @@ function shortHallLabel(hall) {
 
 function resolveBooking(rawCode, bookings) {
   const code = String(rawCode || "").trim();
-  if (!code) return { booking: null, displayCode: "" };
+  if (!code) return { booking: null, displayCode: "", seat: "" };
 
   const candidates = [code];
+  let parsedSeat = "";
   if (code.startsWith("{")) {
     try {
       const parsed = JSON.parse(code);
+      if (parsed?.seat) parsedSeat = String(parsed.seat).trim().toUpperCase();
       [parsed.ticketCode, parsed.orderId, parsed.holdCode]
         .filter(Boolean)
         .forEach((value) => candidates.push(String(value)));
@@ -92,16 +98,48 @@ function resolveBooking(rawCode, bookings) {
   }
 
   const targets = candidates.map((value) => value.trim().toLowerCase());
-  const booking =
+  let booking =
     bookings.find((item) =>
       [item.ticketCode, item.orderId, item.holdCode]
         .filter(Boolean)
         .some((value) => targets.includes(String(value).trim().toLowerCase())),
     ) || null;
 
+  let seat = parsedSeat;
+
+  // Per-seat pass IDs look like "<ticketCode>-<seat>" (e.g. TCK-88420-VIP-C4).
+  if (!booking) {
+    const normalized = code.toUpperCase();
+    const seatMatch = bookings.find((item) =>
+      (item.seats || []).some(
+        (itemSeat) =>
+          normalized ===
+          `${String(item.ticketCode || "").toUpperCase()}-${String(itemSeat).toUpperCase()}`,
+      ),
+    );
+    if (seatMatch) {
+      booking = seatMatch;
+      seat =
+        (seatMatch.seats || []).find(
+          (itemSeat) =>
+            normalized ===
+            `${String(seatMatch.ticketCode || "").toUpperCase()}-${String(itemSeat).toUpperCase()}`,
+        ) || "";
+    }
+  }
+
+  if (!seat && booking) {
+    const normalized = code.toUpperCase();
+    seat =
+      (booking.seats || []).find((item) =>
+        normalized.endsWith(`-${String(item).toUpperCase()}`),
+      ) || "";
+  }
+
   return {
     booking,
     displayCode: code.startsWith("{") ? candidates[1] || code : code,
+    seat,
   };
 }
 
@@ -322,7 +360,7 @@ export default function GateScannerModal({
       const raw = String(rawValue || "").trim();
       if (!raw || admittingRef.current) return;
 
-      const { booking, displayCode } = resolveBooking(raw, bookings);
+      const { booking, displayCode, seat } = resolveBooking(raw, bookings);
       const resolvedCode = booking?.ticketCode || displayCode;
       setCodeInput(resolvedCode);
 
@@ -340,14 +378,6 @@ export default function GateScannerModal({
         onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
         return;
       }
-      if (status === "CHECKED_IN" || booking.gateValidation?.validated) {
-        const stamp = booking.gateValidation?.timestamp || "earlier";
-        const gate = booking.gateValidation?.turnstile || turnstile;
-        const reason = `Already checked in at ${stamp} • ${gate}.`;
-        setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
-        onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
-        return;
-      }
       if (status === "HELD") {
         const reason = "Seats still on hold — payment not captured.";
         setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
@@ -355,20 +385,55 @@ export default function GateScannerModal({
         return;
       }
 
+      const bookingSeats = Array.isArray(booking.seats) ? booking.seats : [];
+      const admission = getAdmissionSummary(booking);
+      const seatId = seat ? String(seat).trim().toUpperCase() : "";
+
+      if (seatId && !bookingSeats.includes(seatId)) {
+        const reason = `Seat ${seatId} is not part of order ${booking.orderId}.`;
+        setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
+        onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
+        return;
+      }
+
+      if (seatId && admission.admittedSeats.includes(seatId)) {
+        const seatStamp = booking.gateValidation?.seatValidations?.[seatId];
+        const stamp = seatStamp?.timestamp || booking.gateValidation?.timestamp || "earlier";
+        const gate = seatStamp?.turnstile || booking.gateValidation?.turnstile || turnstile;
+        const reason = `Seat ${seatId} already checked in at ${stamp} • ${gate}.`;
+        setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
+        onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
+        return;
+      }
+
+      if (!seatId && admission.allAdmitted) {
+        const stamp = booking.gateValidation?.timestamp || "earlier";
+        const gate = booking.gateValidation?.turnstile || turnstile;
+        const reason = `All ${admission.totalSeats} seat${
+          admission.totalSeats === 1 ? "" : "s"
+        } already checked in at ${stamp} • ${gate}.`;
+        setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
+        onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
+        return;
+      }
+
       admittingRef.current = true;
-      setResult({ outcome: "processing", booking, code: resolvedCode, source });
+      setResult({ outcome: "processing", booking, code: resolvedCode, source, seatId });
       try {
-        const updated = await onAdmit?.(booking, turnstile);
+        const updated = await onAdmit?.(booking, turnstile, seatId || null);
         setResult({
           outcome: "admitted",
           booking: updated ? { ...booking, ...updated } : booking,
           code: resolvedCode,
           source,
+          seatId,
         });
         onLogScan?.({
           outcome: "admitted",
           code: resolvedCode,
-          reason: `${turnstile} unlatched at ${timeStamp()}`,
+          reason: `${turnstile} unlatched at ${timeStamp()}${
+            seatId ? ` • Seat ${seatId}` : " • All remaining seats"
+          }`,
           turnstile,
           source,
         });
@@ -431,6 +496,9 @@ export default function GateScannerModal({
 
   const meta = result ? RESULT_META[result.outcome] : null;
   const ResultIcon = meta?.icon;
+  const resultAdmission = result?.booking
+    ? getAdmissionSummary(result.booking)
+    : null;
 
   return (
     <div
@@ -676,7 +744,11 @@ export default function GateScannerModal({
                     <DetailField label="Auditorium" value={result.booking.hall} />
                     <DetailField
                       label="Seat"
-                      value={(result.booking.seats || []).join(", ")}
+                      value={
+                        result.seatId
+                          ? `${result.seatId} • ${resultAdmission?.admittedCount || 0}/${resultAdmission?.totalSeats || 0} admitted`
+                          : (result.booking.seats || []).join(", ")
+                      }
                       accent
                     />
                     <DetailField
@@ -701,7 +773,9 @@ export default function GateScannerModal({
                   Seat & Ticket
                 </span>
                 <span className="font-mono text-[11px] font-bold text-[#FFC174] truncate">
-                  {(result.booking?.seats || []).join(" • ") || "—"} •{" "}
+                  {result.seatId
+                    ? `${result.seatId} • `
+                    : `${(result.booking?.seats || []).join(" • ")} • `}
                   {result.booking?.ticketCode || result.code}
                 </span>
               </div>

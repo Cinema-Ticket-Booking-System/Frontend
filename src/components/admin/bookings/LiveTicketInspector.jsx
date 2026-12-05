@@ -25,6 +25,7 @@ import {
   formatCurrency,
   formatHoldCountdown,
   formatShortDate,
+  getAdmissionSummary,
   normalizeBookingStatus,
   resolveSeatRowSummary,
 } from "./bookingUtils";
@@ -61,8 +62,9 @@ export default function LiveTicketInspector({
   const status = normalizeBookingStatus(booking.status);
   const isRefunded = status === "REFUNDED";
   const isHeld = status === "HELD";
-  const isCheckedIn =
-    status === "CHECKED_IN" || Boolean(booking.gateValidation?.validated);
+  const admission = getAdmissionSummary(booking);
+  const isCheckedIn = admission.allAdmitted;
+  const isPartiallyCheckedIn = admission.partiallyAdmitted;
   const qrPayload = buildQrPayload(booking);
   const auditTrail = buildAuditTrail(booking);
   const seatCount = booking.seats?.length || 0;
@@ -252,6 +254,14 @@ export default function LiveTicketInspector({
                   Hold expires in {formatHoldCountdown(effectiveHoldSeconds)}
                 </span>
               </div>
+            ) : isPartiallyCheckedIn ? (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-[11px] font-mono text-emerald-300">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {admission.admittedCount}/{admission.totalSeats} seats admitted •{" "}
+                  {booking.gateValidation?.turnstile || "Turnstile A"}
+                </span>
+              </div>
             ) : isCheckedIn ? (
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-[11px] font-mono text-emerald-300">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -426,7 +436,11 @@ export default function LiveTicketInspector({
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#F59E0B] text-[#0B0E14] text-xs font-semibold hover:bg-[#D97706] disabled:opacity-40 transition"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Validate Gate</span>
+              <span>
+                {isPartiallyCheckedIn
+                  ? `Admit Remaining (${admission.pendingSeats.length})`
+                  : "Validate Gate"}
+              </span>
             </button>
             <button
               type="button"

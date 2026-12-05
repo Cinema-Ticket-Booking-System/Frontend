@@ -575,6 +575,24 @@ function rememberOrderUpdate(updated) {
   return updated;
 }
 
+/**
+ * Per-seat gate admissions. Legacy orders that only carry the booking-level
+ * `validated` flag are treated as fully admitted.
+ */
+function resolveAdmittedSeats(booking) {
+  const seats = Array.isArray(booking?.seats) ? booking.seats : [];
+  const gate = booking?.gateValidation || {};
+  const recorded = Array.isArray(gate.checkedInSeats)
+    ? gate.checkedInSeats
+    : [];
+  if (recorded.length > 0) {
+    return recorded.filter((seat) => seats.includes(seat));
+  }
+  const status = String(booking?.status || "").toUpperCase();
+  if (gate.validated || status === "CHECKED_IN") return [...seats];
+  return [];
+}
+
 function hydrateBooking(booking) {
   const record = findShowtimeRecord(booking.showtimeId);
   if (!record) {
@@ -1522,6 +1540,8 @@ export const cinemaService = {
           validated: false,
           timestamp: "",
           turnstile: "Pending",
+          checkedInSeats: [],
+          seatValidations: {},
         },
       };
 
@@ -1536,7 +1556,7 @@ export const cinemaService = {
     return data;
   },
 
-  async checkInBooking(orderId, turnstile = "Turnstile A") {
+  async checkInBooking(orderId, turnstile = "Turnstile A", seatId = null) {
     if (USE_MOCK_API) {
       const index = runtimeBookings.findIndex(
         (booking) => booking.orderId === orderId,
@@ -1544,14 +1564,78 @@ export const cinemaService = {
       if (index === -1) {
         return Promise.reject(new Error(`Booking ${orderId} not found.`));
       }
+
+      const current = runtimeBookings[index];
+      const status = String(current.status || "").toUpperCase();
+      if (status === "REFUNDED" || status === "CANCELLED") {
+        return Promise.reject(
+          new Error(`Booking ${orderId} is revoked and cannot be admitted.`),
+        );
+      }
+      if (status === "HELD") {
+        return Promise.reject(
+          new Error(`Booking ${orderId} is still on hold — payment not captured.`),
+        );
+      }
+
+      const seats = Array.isArray(current.seats) ? current.seats : [];
+      const gate = current.gateValidation || {};
+      const admittedSeats = resolveAdmittedSeats(current);
+      const priorSeatValidations =
+        gate.seatValidations && typeof gate.seatValidations === "object"
+          ? { ...gate.seatValidations }
+          : {};
+      const targetSeat = seatId ? String(seatId).trim().toUpperCase() : "";
+
+      if (targetSeat && !seats.includes(targetSeat)) {
+        return Promise.reject(
+          new Error(`Seat ${targetSeat} is not part of booking ${orderId}.`),
+        );
+      }
+      if (targetSeat && admittedSeats.includes(targetSeat)) {
+        const seatStamp = priorSeatValidations[targetSeat];
+        return Promise.reject(
+          new Error(
+            `Seat ${targetSeat} already checked in at ${
+              seatStamp?.timestamp || gate.timestamp || "earlier"
+            } • ${seatStamp?.turnstile || gate.turnstile || turnstile}.`,
+          ),
+        );
+      }
+      if (!targetSeat && seats.length > 0 && admittedSeats.length >= seats.length) {
+        return Promise.reject(
+          new Error(`Booking ${orderId} is already fully checked in.`),
+        );
+      }
+
+      const seatsToAdmit = targetSeat
+        ? [targetSeat]
+        : seats.filter((seat) => !admittedSeats.includes(seat));
+      if (seatsToAdmit.length === 0) {
+        return Promise.reject(
+          new Error(`No pending seats remain for booking ${orderId}.`),
+        );
+      }
+
       const timestamp = new Date().toTimeString().slice(0, 8);
+      const nextAdmitted = [...new Set([...admittedSeats, ...seatsToAdmit])];
+      const seatValidations = { ...priorSeatValidations };
+      for (const seat of seatsToAdmit) {
+        seatValidations[seat] = { timestamp, turnstile };
+      }
+      const allAdmitted =
+        seats.length > 0 && seats.every((seat) => nextAdmitted.includes(seat));
+
       const updated = {
-        ...runtimeBookings[index],
-        status: "CHECKED_IN",
+        ...current,
+        status: allAdmitted ? "CHECKED_IN" : "CONFIRMED",
         gateValidation: {
-          validated: true,
+          ...gate,
+          validated: allAdmitted,
           timestamp,
           turnstile,
+          checkedInSeats: nextAdmitted,
+          seatValidations,
         },
       };
       runtimeBookings[index] = updated;
@@ -1561,7 +1645,7 @@ export const cinemaService = {
     }
     const { data } = await apiClient.post(
       `/admin/bookings/${orderId}/verify-qr`,
-      { turnstile },
+      { turnstile, seatId: seatId || undefined },
     );
     return data;
   },
@@ -1583,6 +1667,8 @@ export const cinemaService = {
           validated: false,
           timestamp,
           turnstile: "Revoked",
+          checkedInSeats: [],
+          seatValidations: {},
         },
       };
       runtimeBookings[index] = updated;
@@ -1615,6 +1701,8 @@ export const cinemaService = {
           validated: false,
           timestamp,
           turnstile: "Released",
+          checkedInSeats: [],
+          seatValidations: {},
         },
       };
       runtimeBookings[index] = updated;

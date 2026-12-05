@@ -128,7 +128,7 @@ erDiagram
         string accountEmail "nullable"
         object customer "name | email | phone"
         object payment "method | transactionId | gateway"
-        object gateValidation "validated | timestamp | turnstile"
+        object gateValidation "validated | timestamp | turnstile | checkedInSeats | seatValidations"
         string refundReason "nullable"
         number holdExpiresInSeconds "nullable"
     }

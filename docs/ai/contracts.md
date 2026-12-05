@@ -168,7 +168,13 @@ interface Booking {
   accountEmail?: string | null;
   customer: { name: string; email: string; phone: string };
   payment: { method: string; transactionId: string; gateway: string };
-  gateValidation: { validated: boolean; timestamp: string; turnstile: string };
+  gateValidation: {
+    validated: boolean; // true only when every seat has been admitted
+    timestamp: string; // most recent admission
+    turnstile: string;
+    checkedInSeats: string[]; // per-seat gate admissions (QR passes are per seat)
+    seatValidations: Record<string, { timestamp: string; turnstile: string }>;
+  };
   refundReason?: string;
   holdExpiresInSeconds?: number; // HELD rows only
 }
@@ -317,7 +323,7 @@ literal `"false"` calls REST. Mock promises resolve after 150 ms; REST uses `api
 | `releaseSeats(showtimeId, seatIds)` | `Promise<{ showtimeId, seatIds, released }>` | removes held seats | `POST /showtimes/:id/release` |
 | `getBookings(params = {})` | `Promise<HydratedBooking[]>` | ledger + persisted orders; account/status/date/search filters | `GET /bookings` |
 | `createBooking(payload)` | `Promise<HydratedBooking>` | validates seats, derives screening/pricing, persists account orders | `POST /bookings` |
-| `checkInBooking(orderId, turnstile)` | `Promise<HydratedBooking>` | marks CHECKED_IN + gate validation | `POST /admin/bookings/:id/verify-qr` |
+| `checkInBooking(orderId, turnstile, seatId?)` | `Promise<HydratedBooking>` | admits one seat when `seatId` is supplied, otherwise every pending seat; order becomes CHECKED_IN only when all seats are admitted | `POST /admin/bookings/:id/verify-qr` |
 | `refundBooking(orderId, reason)` | `Promise<HydratedBooking>` | marks REFUNDED and releases seats | `POST /admin/bookings/:id/refund` |
 | `releaseBookingHold(orderId)` | `Promise<HydratedBooking>` | releases held seats and marks the order RELEASED | `POST /admin/bookings/:id/release` |
 

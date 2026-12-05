@@ -36,6 +36,7 @@ import {
   exportBookingsToCsv,
   formatCurrency,
   formatHoldCountdown,
+  getAdmissionSummary,
   getInitials,
   getInspectorBadgeProps,
   normalizeBookingStatus,
@@ -314,10 +315,15 @@ export default function AdminBookingsPage() {
 
   // Mock/API mutations return the raw record, so merge over the hydrated row
   // to keep movie/hall/showtime fields rendered in the inspector.
-  const admitBooking = async (booking, turnstile = "Turnstile A") => {
+  const admitBooking = async (
+    booking,
+    turnstile = "Turnstile A",
+    seatId = null,
+  ) => {
     const updated = await cinemaService.checkInBooking(
       booking.orderId,
       turnstile,
+      seatId,
     );
     syncUpdatedBooking(updated);
     return updated;
@@ -327,7 +333,12 @@ export default function AdminBookingsPage() {
     setActionLoading(true);
     try {
       const updated = await admitBooking(booking, "Turnstile A");
-      showToast(`${updated.orderId} checked in at Turnstile A.`);
+      const admission = getAdmissionSummary(updated);
+      showToast(
+        admission.totalSeats > 1
+          ? `${updated.orderId} checked in — ${admission.admittedCount}/${admission.totalSeats} seats admitted at Turnstile A.`
+          : `${updated.orderId} checked in at Turnstile A.`,
+      );
     } catch (err) {
       showToast(err?.message || "Failed to validate gate entry.", "rose");
     } finally {
@@ -348,10 +359,15 @@ export default function AdminBookingsPage() {
     );
   }, []);
 
-  const handleGateAdmit = async (booking, turnstile) => {
+  const handleGateAdmit = async (booking, turnstile, seatId = null) => {
     try {
-      const updated = await admitBooking(booking, turnstile);
-      showToast(`${updated.ticketCode || updated.orderId} admitted at ${turnstile}.`);
+      const updated = await admitBooking(booking, turnstile, seatId);
+      const admission = getAdmissionSummary(updated);
+      showToast(
+        seatId
+          ? `Seat ${seatId} on ${updated.ticketCode || updated.orderId} admitted at ${turnstile} (${admission.admittedCount}/${admission.totalSeats}).`
+          : `${updated.ticketCode || updated.orderId} admitted at ${turnstile} — ${admission.admittedCount}/${admission.totalSeats} seats.`,
+      );
       return updated;
     } catch (err) {
       showToast(err?.message || "Gate validation failed.", "rose");
@@ -731,9 +747,8 @@ export default function AdminBookingsPage() {
                     const status = normalizeBookingStatus(booking.status);
                     const isHeld = status === "HELD";
                     const isRefunded = status === "REFUNDED";
-                    const isCheckedIn =
-                      status === "CHECKED_IN" ||
-                      Boolean(booking.gateValidation?.validated);
+                    const admission = getAdmissionSummary(booking);
+                    const isCheckedIn = admission.allAdmitted;
                     const rowHoldRem = isHeld
                       ? Math.max(
                           0,
@@ -797,14 +812,27 @@ export default function AdminBookingsPage() {
                         {/* Seats */}
                         <td className="py-3 px-2.5 align-middle">
                           <div className="flex items-center gap-1 flex-wrap max-w-[84px]">
-                            {(booking.seats || []).map((seat) => (
-                              <span
-                                key={seat}
-                                className="px-1.5 py-0.5 rounded border border-[#232A38] bg-[#161B26] font-mono text-[10px] font-semibold text-[#F8FAFC]"
-                              >
-                                {seat}
-                              </span>
-                            ))}
+                            {(booking.seats || []).map((seat) => {
+                              const admittedSeat =
+                                admission.admittedSeats.includes(seat);
+                              return (
+                                <span
+                                  key={seat}
+                                  title={
+                                    admittedSeat
+                                      ? `Seat ${seat} admitted`
+                                      : `Seat ${seat} pending gate scan`
+                                  }
+                                  className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-semibold ${
+                                    admittedSeat
+                                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                                      : "border-[#232A38] bg-[#161B26] text-[#F8FAFC]"
+                                  }`}
+                                >
+                                  {seat}
+                                </span>
+                              );
+                            })}
                           </div>
                         </td>
 
@@ -822,6 +850,11 @@ export default function AdminBookingsPage() {
                         <td className="py-3 px-2.5 align-middle whitespace-nowrap">
                           <div className="flex flex-col items-start gap-1">
                             <StatusBadge status={booking.status} dot />
+                            {admission.partiallyAdmitted && (
+                              <span className="font-mono text-[10px] text-emerald-300">
+                                {admission.admittedCount}/{admission.totalSeats} admitted
+                              </span>
+                            )}
                             {isHeld && rowHoldRem !== null && (
                               <span className="font-mono text-[10px] text-[#FFC174] tabular-nums">
                                 Exp: {formatHoldCountdown(rowHoldRem)}
@@ -867,7 +900,9 @@ export default function AdminBookingsPage() {
                               onClick={() => handleCheckIn(booking)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[11px] font-mono font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 transition"
                             >
-                              Quick In
+                              {admission.partiallyAdmitted
+                                ? `In Remaining (${admission.pendingSeats.length})`
+                                : "Quick In"}
                             </button>
                           )}
                         </td>

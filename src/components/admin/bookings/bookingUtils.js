@@ -40,6 +40,44 @@ export function normalizeBookingStatus(status) {
     .toUpperCase();
 }
 
+/**
+ * Seats admitted at the gate. Newer orders track per-seat admissions in
+ * `gateValidation.checkedInSeats`; legacy orders only flipped the booking-level
+ * `validated` flag, which is treated as every seat admitted.
+ */
+export function getCheckedInSeats(booking) {
+  const seats = Array.isArray(booking?.seats) ? booking.seats : [];
+  const gate = booking?.gateValidation || {};
+  const recorded = Array.isArray(gate.checkedInSeats)
+    ? gate.checkedInSeats
+    : [];
+  if (recorded.length > 0) {
+    return recorded.filter((seat) => seats.includes(seat));
+  }
+  const status = normalizeBookingStatus(booking?.status);
+  if (gate.validated || status === "CHECKED_IN") return [...seats];
+  return [];
+}
+
+export function getAdmissionSummary(booking) {
+  const seats = Array.isArray(booking?.seats) ? booking.seats : [];
+  const admittedSeats = getCheckedInSeats(booking);
+  const pendingSeats = seats.filter((seat) => !admittedSeats.includes(seat));
+  return {
+    seats,
+    admittedSeats,
+    pendingSeats,
+    admittedCount: admittedSeats.length,
+    totalSeats: seats.length,
+    allAdmitted: seats.length > 0 && pendingSeats.length === 0,
+    partiallyAdmitted: admittedSeats.length > 0 && pendingSeats.length > 0,
+  };
+}
+
+export function getSeatValidation(booking, seatId) {
+  return booking?.gateValidation?.seatValidations?.[seatId] || null;
+}
+
 export function getInspectorBadgeProps(booking) {
   const status = normalizeBookingStatus(booking?.status);
   if (status === "REFUNDED" || status === "CANCELLED") {
@@ -48,7 +86,14 @@ export function getInspectorBadgeProps(booking) {
   if (status === "HELD") {
     return { status: "pending_auth", label: "HOLD LOCKED" };
   }
-  if (status === "CHECKED_IN" || booking?.gateValidation?.validated) {
+  const admission = getAdmissionSummary(booking);
+  if (admission.partiallyAdmitted) {
+    return {
+      status: "verified_pass",
+      label: `${admission.admittedCount}/${admission.totalSeats} ADMITTED`,
+    };
+  }
+  if (admission.allAdmitted) {
     return { status: "verified_pass", label: "VERIFIED PASS" };
   }
   return { status: "confirmed", label: "VALID PASS" };
@@ -70,6 +115,7 @@ export function buildQrPayload(booking) {
 export function buildAuditTrail(booking) {
   if (!booking) return [];
   const status = normalizeBookingStatus(booking.status);
+  const admission = getAdmissionSummary(booking);
   const events = [];
 
   if (status === "REFUNDED") {
@@ -81,10 +127,17 @@ export function buildAuditTrail(booking) {
       time: booking.gateValidation?.timestamp || "—",
       tone: "rose",
     });
-  } else if (booking.gateValidation?.validated || status === "CHECKED_IN") {
+  } else if (admission.allAdmitted) {
     events.push({
       id: "gate",
-      title: `${booking.gateValidation?.turnstile || "Turnstile A"} unlatched`,
+      title: `${booking.gateValidation?.turnstile || "Turnstile A"} unlatched • all seats`,
+      time: booking.gateValidation?.timestamp || "—",
+      tone: "emerald",
+    });
+  } else if (admission.partiallyAdmitted) {
+    events.push({
+      id: "gate",
+      title: `${admission.admittedSeats.join(", ")} admitted (${admission.admittedCount}/${admission.totalSeats})`,
       time: booking.gateValidation?.timestamp || "—",
       tone: "emerald",
     });
@@ -258,8 +311,9 @@ export async function downloadTicketCardPng(booking, movieMeta, qrSvgElement) {
   const status = normalizeBookingStatus(booking.status);
   const isRefunded = status === "REFUNDED";
   const isHeld = status === "HELD";
-  const isCheckedIn =
-    status === "CHECKED_IN" || Boolean(booking.gateValidation?.validated);
+  const admission = getAdmissionSummary(booking);
+  const isCheckedIn = admission.allAdmitted;
+  const isPartiallyCheckedIn = admission.partiallyAdmitted;
 
   // Outer backdrop
   ctx.fillStyle = "#0B0E14";
@@ -492,6 +546,9 @@ export async function downloadTicketCardPng(booking, movieMeta, qrSvgElement) {
     statusColor = "#FFC174";
   } else if (isCheckedIn) {
     statusText = `Gate Validated • ${booking.gateValidation?.turnstile || "Turnstile A"}`;
+    statusColor = "#34D399";
+  } else if (isPartiallyCheckedIn) {
+    statusText = `Partially Admitted • ${admission.admittedCount}/${admission.totalSeats} seats`;
     statusColor = "#34D399";
   }
   ctx.fillStyle = statusColor;

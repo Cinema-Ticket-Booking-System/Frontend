@@ -89,7 +89,7 @@ Table bookings {
   accountEmail varchar [note: "nullable"]
   customer json [not null, note: "{ name, email, phone }"]
   payment json [not null, note: "{ method, transactionId, gateway }"]
-  gateValidation json [not null, note: "{ validated, timestamp, turnstile }"]
+  gateValidation json [not null, note: "{ validated, timestamp, turnstile, checkedInSeats, seatValidations }"]
   refundReason varchar [note: "nullable"]
   holdExpiresInSeconds int [note: "nullable, HELD orders only"]
 
