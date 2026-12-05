@@ -52,6 +52,7 @@ export default function LiveTicketInspector({
   onPrintTicket,
   onDownloadTicketImage,
   onOpenScanner,
+  canScan = true,
 }) {
   const qrContainerRef = useRef(null);
 
@@ -499,7 +500,13 @@ export default function LiveTicketInspector({
         <button
           type="button"
           onClick={() => onOpenScanner?.(booking)}
-          className="px-2.5 py-1.5 rounded-lg border border-[#1E2638] bg-[#161B26] text-[11px] font-mono font-medium text-[#FFC174] hover:border-[#F59E0B]/50 transition shrink-0"
+          disabled={!canScan}
+          title={
+            canScan
+              ? "Open the live gate QR scanner"
+              : "Scanner or Admin role required"
+          }
+          className="px-2.5 py-1.5 rounded-lg border border-[#1E2638] bg-[#161B26] text-[11px] font-mono font-medium text-[#FFC174] hover:border-[#F59E0B]/50 disabled:opacity-40 disabled:cursor-not-allowed transition shrink-0"
         >
           Open Camera
         </button>

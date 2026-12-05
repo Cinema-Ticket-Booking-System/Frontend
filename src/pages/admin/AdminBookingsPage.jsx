@@ -11,6 +11,7 @@ import {
   QrCode,
   RefreshCw,
   RotateCcw,
+  ScanLine,
   ShieldCheck,
   Ticket,
   Unlock,
@@ -22,7 +23,9 @@ import {
   StatusBadge,
 } from "../../components/admin";
 import { cinemaService } from "../../services/cinemaService";
+import { useAuth } from "../../context/useAuth";
 import LiveTicketInspector from "../../components/admin/bookings/LiveTicketInspector";
+import GateScannerModal from "../../components/admin/bookings/GateScannerModal";
 import {
   ManualSaleModal,
   RefundConfirmModal,
@@ -46,6 +49,8 @@ const PAGE_SIZE = 6;
 export default function AdminBookingsPage() {
   const outletContext = useOutletContext() || {};
   const globalSearch = outletContext.searchQuery || "";
+  const { user, role } = useAuth();
+  const canScanGate = role === "admin" || role === "scanner";
 
   const [bookings, setBookings] = useState([]);
   const [movies, setMovies] = useState([]);
@@ -66,6 +71,9 @@ export default function AdminBookingsPage() {
   const [showManualModal, setShowManualModal] = useState(false);
   const [printTicketTarget, setPrintTicketTarget] = useState(null);
   const [refundTarget, setRefundTarget] = useState(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerSeedId, setScannerSeedId] = useState(null);
+  const [gateAuditLog, setGateAuditLog] = useState([]);
   const [feedback, setFeedback] = useState(null);
 
   const showToast = useCallback((message, tone = "emerald") => {
@@ -297,24 +305,57 @@ export default function AdminBookingsPage() {
 
   const syncUpdatedBooking = (updated) => {
     setBookings((prev) =>
-      prev.map((item) => (item.orderId === updated.orderId ? updated : item)),
+      prev.map((item) =>
+        item.orderId === updated.orderId ? { ...item, ...updated } : item,
+      ),
     );
     setSelectedOrderId(updated.orderId);
+  };
+
+  // Mock/API mutations return the raw record, so merge over the hydrated row
+  // to keep movie/hall/showtime fields rendered in the inspector.
+  const admitBooking = async (booking, turnstile = "Turnstile A") => {
+    const updated = await cinemaService.checkInBooking(
+      booking.orderId,
+      turnstile,
+    );
+    syncUpdatedBooking(updated);
+    return updated;
   };
 
   const handleCheckIn = async (booking) => {
     setActionLoading(true);
     try {
-      const updated = await cinemaService.checkInBooking(
-        booking.orderId,
-        "Turnstile A",
-      );
-      syncUpdatedBooking(updated);
+      const updated = await admitBooking(booking, "Turnstile A");
       showToast(`${updated.orderId} checked in at Turnstile A.`);
     } catch (err) {
       showToast(err?.message || "Failed to validate gate entry.", "rose");
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const logGateScan = useCallback((entry) => {
+    setGateAuditLog((prev) =>
+      [
+        {
+          ...entry,
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          time: new Date().toTimeString().slice(0, 8),
+        },
+        ...prev,
+      ].slice(0, 10),
+    );
+  }, []);
+
+  const handleGateAdmit = async (booking, turnstile) => {
+    try {
+      const updated = await admitBooking(booking, turnstile);
+      showToast(`${updated.ticketCode || updated.orderId} admitted at ${turnstile}.`);
+      return updated;
+    } catch (err) {
+      showToast(err?.message || "Gate validation failed.", "rose");
+      throw err;
     }
   };
 
@@ -392,9 +433,14 @@ export default function AdminBookingsPage() {
     }
   };
 
-  const handleOpenScanner = () => {
-    // TODO(T-17): Wire Live Camera QR Scanner Modal for Scanner/Admin roles
-    showToast("Live Camera QR Scanner modal will open here (T-17).", "amber");
+  const handleOpenScanner = (booking) => {
+    if (!canScanGate) {
+      showToast("Gate scanning requires the Scanner or Admin role.", "rose");
+      return;
+    }
+    const target = booking || activeBooking;
+    setScannerSeedId(target?.orderId || null);
+    setScannerOpen(true);
   };
 
   const activeBadge = getInspectorBadgeProps(activeBooking);
@@ -452,6 +498,21 @@ export default function AdminBookingsPage() {
           >
             <Printer className="w-3.5 h-3.5 text-[#94A3B8]" />
             <span>Print Ticket</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleOpenScanner()}
+            disabled={!canScanGate}
+            title={
+              canScanGate
+                ? "Open the live gate QR scanner"
+                : "Scanner or Admin role required"
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition"
+          >
+            <ScanLine className="w-3.5 h-3.5" />
+            <span>Gate Scanner</span>
           </button>
 
           <button
@@ -596,6 +657,7 @@ export default function AdminBookingsPage() {
               onPrintTicket={handlePrintTicket}
               onDownloadTicketImage={handleDownloadTicketImage}
               onOpenScanner={handleOpenScanner}
+              canScan={canScanGate}
             />
           ) : null
         }
@@ -902,6 +964,23 @@ export default function AdminBookingsPage() {
           booking={printTicketTarget}
           movieMeta={activeMovieMeta}
           onClose={() => setPrintTicketTarget(null)}
+        />
+      )}
+
+      {scannerOpen && (
+        <GateScannerModal
+          bookings={bookings}
+          initialBooking={
+            bookings.find((item) => item.orderId === scannerSeedId) ||
+            activeBooking ||
+            null
+          }
+          role={role}
+          checkerName={user?.name || "Gate Staff"}
+          auditLog={gateAuditLog}
+          onAdmit={handleGateAdmit}
+          onLogScan={logGateScan}
+          onClose={() => setScannerOpen(false)}
         />
       )}
     </div>
