@@ -57,22 +57,71 @@ function sanitizeUser(user) {
 
 // --- Customer movie details: rolling 7-day showing horizon ---
 const SCHEDULE_HORIZON_DAYS = 7;
-// Deterministic per-day clock shift so the rolling horizon is not a frozen copy of today.
-const DAY_TIME_SHIFT_MINUTES = [0, 30, -30, 45, 0, 15, -15];
 
-function parseClock(value) {
-  const [hours, minutes] = String(value || "00:00")
-    .split(":")
-    .map(Number);
-  return (Number.isFinite(hours) ? hours : 0) * 60 +
-    (Number.isFinite(minutes) ? minutes : 0);
+// showtimes.json publishes an explicit multi-day schedule (`days`, oldest first).
+// Legacy single-day payloads (date/kpis/halls at the root) normalise to one day.
+const publishedDays = (() => {
+  if (Array.isArray(showtimesData.days) && showtimesData.days.length > 0) {
+    return showtimesData.days;
+  }
+  return [
+    {
+      date: showtimesData.date,
+      kpis: showtimesData.kpis,
+      halls: showtimesData.halls,
+    },
+  ];
+})();
+
+const publishedDate = publishedDays[0].date;
+const scheduleWindow = showtimesData.timelineWindow || {
+  startHour: 10,
+  endHour: 24,
+  stepMinutes: 30,
+};
+
+const EMPTY_DAY_KPIS = {
+  scheduledShows: 0,
+  collisionStatus: "No Collisions",
+  occupancyPercent: 0,
+  dayGross: 0,
+  sanitizationPercent: 100,
+};
+
+function getDaySchedule(dateKey) {
+  return publishedDays.find((entry) => entry.date === dateKey) || null;
 }
 
-function formatClock(totalMinutes) {
-  const normalized = ((totalMinutes % 1440) + 1440) % 1440;
-  const hours = Math.floor(normalized / 60);
-  const minutes = normalized % 60;
-  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+function getWeekStartKey(dateKey) {
+  const date = new Date(`${dateKey}T00:00:00`);
+  const mondayOffset = (date.getDay() + 6) % 7;
+  return addDaysToKey(dateKey, -mondayOffset);
+}
+
+// Normalises a date into the ShowtimeDay contract; unscheduled dates still expose
+// the auditorium shells so the scheduler renders an empty operating day.
+function buildDayResponse(dateKey) {
+  const scheduled = getDaySchedule(dateKey);
+  const templateHalls = publishedDays[0]?.halls || [];
+  const hallIds = new Set(templateHalls.map((hall) => hall.hallId));
+  const extraHalls = (scheduled?.halls || []).filter(
+    (hall) => !hallIds.has(hall.hallId),
+  );
+
+  return {
+    date: dateKey,
+    timelineWindow: { ...scheduleWindow },
+    kpis: scheduled?.kpis ? { ...scheduled.kpis } : { ...EMPTY_DAY_KPIS },
+    halls: [...templateHalls, ...extraHalls].map((hall) => {
+      const match = (scheduled?.halls || []).find(
+        (entry) => entry.hallId === hall.hallId,
+      );
+      return {
+        ...hall,
+        sessions: match ? [...(match.sessions || [])] : [],
+      };
+    }),
+  };
 }
 
 function addDaysToKey(dateKey, days) {
@@ -101,50 +150,31 @@ function hashString(value) {
 
 const movieShowtimeIndex = (() => {
   const index = new Map();
-  const baseDate = showtimesData.date;
-  for (let offset = 0; offset < SCHEDULE_HORIZON_DAYS; offset += 1) {
-    const dateKey = addDaysToKey(baseDate, offset);
-    const shift = DAY_TIME_SHIFT_MINUTES[offset % DAY_TIME_SHIFT_MINUTES.length];
-    for (const hallEntry of showtimesData.halls || []) {
+  publishedDays.forEach((dayEntry, dayOffset) => {
+    for (const hallEntry of dayEntry.halls || []) {
       const hall = hallsData.find((h) => h.id === hallEntry.hallId);
       const capacity = hallCapacity(hall) || Number(hallEntry.capacity || 0);
       for (const session of hallEntry.sessions || []) {
-        const baseOccupancy = Number(session.occupancyPercent || 0);
-        const occupancyPercent =
-          offset === 0
-            ? baseOccupancy
-            : Math.min(
-                100,
-                Math.max(
-                  6,
-                  baseOccupancy +
-                    (((offset * 11 + parseClock(session.startTime)) % 23) - 11),
-                ),
-              );
-        const id =
-          offset === 0
-            ? session.id
-            : `${session.id}_${dateKey.replace(/-/g, "")}`;
-        index.set(id, {
-          id,
+        index.set(session.id, {
+          id: session.id,
           movieId: session.movieId,
           movieTitle: session.movieTitle,
           hallId: hallEntry.hallId,
           hallName: hallEntry.hallName,
           hallLabel: hallEntry.hallName,
           format: hallEntry.tag,
-          date: dateKey,
-          time: formatClock(parseClock(session.startTime) + shift),
-          endTime: formatClock(parseClock(session.endTime) + shift),
+          date: dayEntry.date,
+          time: session.startTime,
+          endTime: session.endTime,
           price: Number(session.basePrice || 0),
-          occupancyPercent,
+          occupancyPercent: Number(session.occupancyPercent || 0),
           capacity,
           status: session.status,
-          dayOffset: offset,
+          dayOffset,
         });
       }
     }
-  }
+  });
   return index;
 })();
 
@@ -249,22 +279,27 @@ function findShowtimeRecord(showtimeId) {
     }
   }
 
-  for (const hallEntry of showtimesData.halls || []) {
-    const sess = (hallEntry.sessions || []).find((s) => s.id === showtimeId);
-    if (sess) {
-      return {
-        id: sess.id,
-        movieTitle: sess.movieTitle,
-        format: hallEntry.tag,
-        hallId: hallEntry.hallId,
-        hallLabel: hallEntry.hallName,
-        date: showtimesData.date,
-        time: sess.startTime,
-        price: sess.basePrice,
-        booked: null,
-        percentage: sess.occupancyPercent ?? 0,
-        status: sess.status,
-      };
+  for (const dayEntry of publishedDays) {
+    for (const hallEntry of dayEntry.halls || []) {
+      const sess = (hallEntry.sessions || []).find((s) => s.id === showtimeId);
+      if (sess) {
+        return {
+          id: sess.id,
+          movieId: sess.movieId,
+          movieTitle: sess.movieTitle,
+          format: hallEntry.tag,
+          hallId: hallEntry.hallId,
+          hallLabel: hallEntry.hallName,
+          date: dayEntry.date,
+          time: sess.startTime,
+          price: sess.basePrice,
+          booked: null,
+          percentage: sess.occupancyPercent ?? 0,
+          occupancyPercent: Number(sess.occupancyPercent || 0),
+          status: sess.status,
+          dayOffset: publishedDays.indexOf(dayEntry),
+        };
+      }
     }
   }
 
@@ -655,12 +690,24 @@ export const cinemaService = {
   // --- Showtimes & Gantt Scheduler ---
   async getShowtimes(params = {}) {
     if (USE_MOCK_API) {
-      return delay({
-        ...showtimesData,
-        date: params.date || showtimesData.date,
-      });
+      return delay(buildDayResponse(params.date || publishedDate));
     }
     const { data } = await apiClient.get("/admin/showtimes", { params });
+    return data;
+  },
+
+  async getShowtimeWeek(params = {}) {
+    if (USE_MOCK_API) {
+      const weekStart = getWeekStartKey(params.date || publishedDate);
+      return delay({
+        weekStart,
+        timelineWindow: { ...scheduleWindow },
+        days: Array.from({ length: SCHEDULE_HORIZON_DAYS }, (_, index) =>
+          buildDayResponse(addDaysToKey(weekStart, index)),
+        ),
+      });
+    }
+    const { data } = await apiClient.get("/admin/showtimes/week", { params });
     return data;
   },
 
@@ -681,21 +728,17 @@ export const cinemaService = {
       const records = [...movieShowtimeIndex.values()].filter(
         (record) => record.movieId === movieId,
       );
-      const dates = [];
-      for (let offset = 0; offset < SCHEDULE_HORIZON_DAYS; offset += 1) {
-        const dateKey = addDaysToKey(showtimesData.date, offset);
-        dates.push({
-          date: dateKey,
-          showCount: records.filter((record) => record.date === dateKey).length,
-        });
-      }
+      const dates = publishedDays.map((entry) => ({
+        date: entry.date,
+        showCount: records.filter((record) => record.date === entry.date).length,
+      }));
       const requestedDate =
         params.date && dates.some((entry) => entry.date === params.date)
           ? params.date
-          : dates[0].date;
+          : dates.find((entry) => entry.showCount > 0)?.date || dates[0].date;
 
       const halls = [];
-      for (const hallEntry of showtimesData.halls || []) {
+      for (const hallEntry of buildDayResponse(requestedDate).halls) {
         const hall = hallsData.find((h) => h.id === hallEntry.hallId) || null;
         const sessions = records
           .filter(
