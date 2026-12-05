@@ -32,3 +32,5 @@ service-account*.json
 *.pk.json
 
 .figma-refs/
+.vercel
+.env*
