@@ -129,6 +129,8 @@ erDiagram
         object customer "name | email | phone"
         object payment "method | transactionId | gateway"
         object gateValidation "validated | timestamp | turnstile | checkedInSeats | seatValidations"
+        string_array refundedSeats "per-seat refunds"
+        object seatRefunds "seatId -> timestamp | reason | amount"
         string refundReason "nullable"
         number holdExpiresInSeconds "nullable"
     }

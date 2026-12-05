@@ -176,6 +176,8 @@ interface Booking {
     seatValidations: Record<string, { timestamp: string; turnstile: string }>;
   };
   refundReason?: string;
+  refundedSeats: string[]; // per-seat refunds (QR passes are per seat)
+  seatRefunds: Record<string, { timestamp: string; reason: string; amount: number }>;
   holdExpiresInSeconds?: number; // HELD rows only
 }
 ```
@@ -324,7 +326,7 @@ literal `"false"` calls REST. Mock promises resolve after 150 ms; REST uses `api
 | `getBookings(params = {})` | `Promise<HydratedBooking[]>` | ledger + persisted orders; account/status/date/search filters | `GET /bookings` |
 | `createBooking(payload)` | `Promise<HydratedBooking>` | validates seats, derives screening/pricing, persists account orders | `POST /bookings` |
 | `checkInBooking(orderId, turnstile, seatId?)` | `Promise<HydratedBooking>` | admits one seat when `seatId` is supplied, otherwise every pending seat; order becomes CHECKED_IN only when all seats are admitted | `POST /admin/bookings/:id/verify-qr` |
-| `refundBooking(orderId, reason)` | `Promise<HydratedBooking>` | marks REFUNDED and releases seats | `POST /admin/bookings/:id/refund` |
+| `refundBooking(orderId, reason, seatIds?)` | `Promise<HydratedBooking>` | refunds the listed seats (default: every remaining seat), releases them back to the seat map; the order becomes REFUNDED only when all seats are refunded | `POST /admin/bookings/:id/refund` |
 | `releaseBookingHold(orderId)` | `Promise<HydratedBooking>` | releases held seats and marks the order RELEASED | `POST /admin/bookings/:id/release` |
 
 Customer ownership rules:

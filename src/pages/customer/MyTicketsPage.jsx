@@ -30,6 +30,8 @@ import { cinemaService } from "../../services/cinemaService";
 import MiniTicketPrintModal from "../../components/admin/bookings/MiniTicketPrintModal";
 import {
   getAdmissionSummary,
+  getRefundSummary,
+  getSeatRefund,
   getSeatValidation,
 } from "../../components/admin/bookings/bookingUtils";
 
@@ -68,6 +70,14 @@ function normalizeStatus(status) {
 
 function getGateBadgeMeta(booking, seatState = null) {
   const status = normalizeStatus(booking?.status);
+  if (seatState?.refunded) {
+    return {
+      label: "REFUNDED • REVOKED",
+      shortLabel: "Seat Refunded",
+      pillClass: "border-rose-500/40 bg-rose-500/10 text-rose-300",
+      dotClass: "bg-rose-400",
+    };
+  }
   if (status === "REFUNDED" || status === "CANCELLED") {
     return {
       label: "REFUNDED • REVOKED",
@@ -193,20 +203,29 @@ function BoardingPassCard({
   seatDetails,
   cancelingOrderId,
   onDownloadWalletPass,
-  onCancelOrder,
+  onCancelSeat,
 }) {
   const qrWrapRef = useRef(null);
   const [copied, setCopied] = useState(false);
 
   const status = normalizeStatus(booking.status);
-  const isRefunded = status === "REFUNDED" || status === "CANCELLED";
-  const isConfirmed = status === "CONFIRMED";
   const admission = getAdmissionSummary(booking);
+  const seatRefunded =
+    admission.refundedSeats.includes(seatId) ||
+    status === "REFUNDED" ||
+    status === "CANCELLED";
   const seatCheckedIn = admission.admittedSeats.includes(seatId);
+  const isRefunded = seatRefunded;
+  const seatRefund = getSeatRefund(booking, seatId);
+  const canCancelSeat =
+    !seatRefunded && !seatCheckedIn && status !== "HELD" && status !== "CHECKED_IN";
   const seatValidation =
     getSeatValidation(booking, seatId) ||
     (seatCheckedIn ? booking.gateValidation : null);
-  const badge = getGateBadgeMeta(booking, { admitted: seatCheckedIn });
+  const badge = getGateBadgeMeta(booking, {
+    admitted: seatCheckedIn,
+    refunded: seatRefunded,
+  });
   const tierKey = inferSeatTier(seatId, seatDetails);
   const tierLabel = TIER_LABELS[tierKey] || "Standard Rocker";
   const seatDetail = seatDetails.find((s) => s.id === seatId);
@@ -258,11 +277,13 @@ function BoardingPassCard({
               <span className="text-[11px] font-mono text-[#94A3B8]">
                 Pass {String(seatIndex + 1).padStart(2, "0")} of{" "}
                 {String(totalPasses).padStart(2, "0")}
-                {admission.totalSeats > 1 && admission.partiallyAdmitted
-                  ? seatCheckedIn
-                    ? " • This seat admitted"
-                    : ` • Awaiting scan (${admission.admittedCount}/${admission.totalSeats} in)`
-                  : ""}
+                {seatRefunded
+                  ? " • Seat refunded"
+                  : admission.totalSeats > 1 && admission.partiallyAdmitted
+                    ? seatCheckedIn
+                      ? " • This seat admitted"
+                      : ` • Awaiting scan (${admission.admittedCount}/${admission.totalSeats} in)`
+                    : ""}
               </span>
             </div>
 
@@ -466,16 +487,26 @@ function BoardingPassCard({
               </button>
             </div>
 
-            {isConfirmed && admission.admittedCount === 0 && (
+            {canCancelSeat && (
               <button
                 type="button"
                 disabled={cancelingOrderId === booking.orderId}
-                onClick={() => onCancelOrder(booking)}
+                onClick={() => onCancelSeat(booking, seatId)}
                 className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-transparent px-3 py-1.5 text-[11px] font-medium text-slate-400 hover:text-rose-300 hover:border-rose-500/40 disabled:opacity-40 transition"
               >
                 <XCircle className="w-3.5 h-3.5" />
-                <span>Cancel Pass (Free 45m prior)</span>
+                <span>Cancel Seat {seatId} (Free 45m prior)</span>
               </button>
+            )}
+
+            {seatRefunded && (
+              <p className="text-center text-[10px] font-mono text-rose-300/80">
+                Refunded
+                {seatRefund?.amount
+                  ? ` • ${formatCurrency(seatRefund.amount)}`
+                  : ""}
+                {seatRefund?.timestamp ? ` • ${seatRefund.timestamp}` : ""}
+              </p>
             )}
           </div>
         </div>
@@ -507,13 +538,13 @@ export default function MyTicketsPage() {
   );
   const [tokenRefreshSec, setTokenRefreshSec] = useState(TOKEN_REFRESH_SECONDS);
   const [toastMessage, setToastMessage] = useState(null);
-  const [confirmCancelBooking, setConfirmCancelBooking] = useState(null);
+  const [confirmCancel, setConfirmCancel] = useState(null);
   const [cancelingOrderId, setCancelingOrderId] = useState(null);
   const [receiptBooking, setReceiptBooking] = useState(null);
   const [printBooking, setPrintBooking] = useState(null);
 
-  const showToast = useCallback((msg) => {
-    setToastMessage(msg);
+  const showToast = useCallback((msg, tone = "emerald") => {
+    setToastMessage({ text: String(msg || ""), tone });
   }, []);
 
   useEffect(() => {
@@ -650,7 +681,16 @@ export default function MyTicketsPage() {
     [movies],
   );
 
-  const activePassCount = activeBooking?.seats?.length || 0;
+  const activeAdmission = activeBooking
+    ? getAdmissionSummary(activeBooking)
+    : null;
+  const activePassCount = activeAdmission?.totalSeats || 0;
+  const activeSeatRefunds = activeAdmission ? getRefundSummary(activeBooking) : null;
+  const activeCancellableSeats = activeBooking
+    ? activeAdmission.activeSeats.filter(
+        (seat) => !activeAdmission.admittedSeats.includes(seat),
+      )
+    : [];
 
   const handleDownloadWalletPass = (booking, seatId = null) => {
     const seatsToExport = seatId ? [seatId] : booking.seats || [];
@@ -682,30 +722,86 @@ export default function MyTicketsPage() {
     );
   };
 
+  const getCancellableSeats = useCallback(
+    (booking) => {
+      const admission = getAdmissionSummary(booking);
+      const status = normalizeStatus(booking?.status);
+      if (status === "REFUNDED" || status === "CANCELLED") return [];
+      return admission.activeSeats.filter(
+        (seat) => !admission.admittedSeats.includes(seat),
+      );
+    },
+    [],
+  );
+
+  const requestCancelSeat = (booking, seatId) => {
+    setConfirmCancel({ booking, seatIds: [seatId] });
+  };
+
+  const requestCancelAll = (booking) => {
+    const seatIds = getCancellableSeats(booking);
+    if (seatIds.length === 0) {
+      showToast("No refundable seats remain on this order.", "rose");
+      return;
+    }
+    setConfirmCancel({ booking, seatIds });
+  };
+
   const handleConfirmCancel = async () => {
-    if (!confirmCancelBooking || cancelingOrderId) return;
-    const targetId = confirmCancelBooking.orderId;
+    if (!confirmCancel || cancelingOrderId) return;
+    const { booking, seatIds } = confirmCancel;
+    const targetId = booking.orderId;
+    if (!seatIds.length) return;
     setCancelingOrderId(targetId);
     try {
       const updated = await cinemaService.refundBooking(
         targetId,
         "Customer self-service cancellation",
+        seatIds,
       );
       setBookings((prev) =>
         prev.map((item) => (item.orderId === targetId ? updated : item)),
       );
-      setConfirmCancelBooking(null);
+      setConfirmCancel(null);
+      const refund = getRefundSummary(updated);
+      const fullyRefunded = normalizeStatus(updated.status) === "REFUNDED";
       showToast(
-        `Order ${targetId} cancelled. Seats released & full refund initiated.`,
+        fullyRefunded
+          ? `Order ${targetId} cancelled. ${seatIds.join(", ")} released & ${formatCurrency(refund.amount)} refunded.`
+          : `Seat ${seatIds.join(", ")} cancelled. ${formatCurrency(refund.amount)} refunded — remaining passes stay valid.`,
       );
     } catch (err) {
-      showToast(err?.message || "Failed to cancel booking.");
+      showToast(err?.message || "Failed to cancel booking.", "rose");
     } finally {
       setCancelingOrderId(null);
     }
   };
 
-  // Tickets are private to the signed-in account — no access after logout
+  // Cancellation preview — resolves the refund amount for the selected seats
+  const cancelPreview = useMemo(() => {
+    if (!confirmCancel) return null;
+    const { booking, seatIds } = confirmCancel;
+    const admission = getAdmissionSummary(booking);
+    const seatRefunds = booking.seatRefunds || {};
+    const seatDetails = booking.seatDetails || [];
+    const fallbackShare =
+      Number(booking.pricingBreakdown?.total || 0) /
+      Math.max(1, (booking.seats || []).length);
+    const amount = seatIds.reduce((sum, seat) => {
+      const refunded = Number(seatRefunds[seat]?.amount || 0);
+      if (refunded > 0) return sum + refunded;
+      const detail = seatDetails.find((item) => item.id === seat);
+      return sum + Number(detail?.price ?? fallbackShare);
+    }, 0);
+    return {
+      booking,
+      seatIds,
+      amount,
+      remainingCount: admission.activeSeats.length - seatIds.length,
+      isFullCancel: seatIds.length >= admission.activeSeats.length,
+    };
+  }, [confirmCancel]);
+
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
@@ -721,9 +817,19 @@ export default function MyTicketsPage() {
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 no-print">
-          <div className="rounded-xl border border-emerald-500/40 bg-[#111622]/95 backdrop-blur px-4 py-3 shadow-2xl flex items-center gap-2.5 text-xs text-emerald-200">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{toastMessage}</span>
+          <div
+            className={`rounded-xl border bg-[#111622]/95 backdrop-blur px-4 py-3 shadow-2xl flex items-center gap-2.5 text-xs ${
+              toastMessage.tone === "rose"
+                ? "border-rose-500/40 text-rose-200"
+                : "border-emerald-500/40 text-emerald-200"
+            }`}
+          >
+            {toastMessage.tone === "rose" ? (
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            )}
+            <span>{toastMessage.text}</span>
           </div>
         </div>
       )}
@@ -790,6 +896,22 @@ export default function MyTicketsPage() {
                   <Wallet className="w-4 h-4" />
                   <span>Add All to Apple Wallet</span>
                 </button>
+                {activeCancellableSeats.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={cancelingOrderId === activeBooking.orderId}
+                    onClick={() => requestCancelAll(activeBooking)}
+                    className="inline-flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-40 transition"
+                  >
+                    <XCircle className="w-4 h-4" />
+                    <span>
+                      Cancel All{" "}
+                      {activeCancellableSeats.length === 1
+                        ? "Pass"
+                        : `${activeCancellableSeats.length} Passes`}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1040,8 +1162,9 @@ export default function MyTicketsPage() {
                             }`}
                           />
                           {getGateBadgeMeta(activeBooking).shortLabel} •{" "}
-                          {activeBooking.seats?.length || 0} Seat
-                          {(activeBooking.seats?.length || 0) === 1 ? "" : "s"}
+                          {activeAdmission?.totalSeats || 0} Seat
+                          {(activeAdmission?.totalSeats || 0) === 1 ? "" : "s"}{" "}
+                          Active
                         </span>
 
                         <div className="sm:text-right">
@@ -1058,6 +1181,12 @@ export default function MyTicketsPage() {
                             )}{" "}
                             (Paid)
                           </p>
+                          {activeSeatRefunds?.count > 0 && (
+                            <p className="text-[11px] font-mono text-rose-300 mt-0.5">
+                              Refunded: {formatCurrency(activeSeatRefunds.amount)}{" "}
+                              • {activeSeatRefunds.seats.join(", ")}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1083,7 +1212,7 @@ export default function MyTicketsPage() {
                         }
                         cancelingOrderId={cancelingOrderId}
                         onDownloadWalletPass={handleDownloadWalletPass}
-                        onCancelOrder={(b) => setConfirmCancelBooking(b)}
+                        onCancelSeat={requestCancelSeat}
                       />
                     ))}
                   </section>
@@ -1297,8 +1426,8 @@ export default function MyTicketsPage() {
         )}
       </div>
 
-      {/* Cancel Pass Confirmation Modal */}
-      {confirmCancelBooking && (
+      {/* Cancel Pass / Seat Confirmation Modal */}
+      {cancelPreview && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1312,17 +1441,22 @@ export default function MyTicketsPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-[#F8FAFC]">
-                    Cancel Booking &amp; Refund?
+                    {cancelPreview.isFullCancel
+                      ? "Cancel Booking & Refund?"
+                      : cancelPreview.seatIds.length > 1
+                        ? "Cancel Selected Passes & Refund?"
+                        : "Cancel This Pass & Refund?"}
                   </h3>
                   <p className="text-xs font-mono text-[#94A3B8]">
-                    {confirmCancelBooking.orderId} • Seats{" "}
-                    {(confirmCancelBooking.seats || []).join(", ")}
+                    {cancelPreview.booking.orderId} • Seat
+                    {cancelPreview.seatIds.length === 1 ? "" : "s"}{" "}
+                    {cancelPreview.seatIds.join(", ")}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setConfirmCancelBooking(null)}
+                onClick={() => setConfirmCancel(null)}
                 className="text-slate-500 hover:text-slate-200"
               >
                 <X className="w-4 h-4" />
@@ -1330,22 +1464,44 @@ export default function MyTicketsPage() {
             </div>
 
             <p className="text-xs text-[#94A3B8] leading-relaxed">
-              Cancelling this order will immediately revoke the QR boarding
-              passes for{" "}
-              <strong className="text-slate-200">
-                {confirmCancelBooking.movieTitle}
-              </strong>
-              , release the seats back to the auditorium map, and refund{" "}
+              {cancelPreview.isFullCancel ? (
+                <>
+                  Cancelling this order will immediately revoke the QR boarding
+                  passes for{" "}
+                  <strong className="text-slate-200">
+                    {cancelPreview.booking.movieTitle}
+                  </strong>
+                  , release the seats back to the auditorium map, and refund{" "}
+                </>
+              ) : (
+                <>
+                  Seat
+                  {cancelPreview.seatIds.length === 1 ? " " : "s "}
+                  <strong className="text-slate-200">
+                    {cancelPreview.seatIds.join(", ")}
+                  </strong>{" "}
+                  on{" "}
+                  <strong className="text-slate-200">
+                    {cancelPreview.booking.movieTitle}
+                  </strong>{" "}
+                  will be revoked and released back to the auditorium map. Your
+                  other {cancelPreview.remainingCount} pass
+                  {cancelPreview.remainingCount === 1 ? "" : "es"}{" "}
+                  {cancelPreview.remainingCount === 1 ? "stays" : "stay"} valid.
+                  Refunding{" "}
+                </>
+              )}
               <strong className="font-mono text-emerald-300">
-                {formatCurrency(confirmCancelBooking.pricingBreakdown?.total)}
+                {formatCurrency(cancelPreview.amount)}
               </strong>{" "}
-              to {confirmCancelBooking.payment?.method || "original method"}.
+              to{" "}
+              {cancelPreview.booking.payment?.method || "original method"}.
             </p>
 
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => setConfirmCancelBooking(null)}
+                onClick={() => setConfirmCancel(null)}
                 disabled={Boolean(cancelingOrderId)}
                 className="rounded-xl border border-[#232A38] bg-[#161B26] px-4 py-2 text-xs font-medium text-slate-300 hover:text-white"
               >
