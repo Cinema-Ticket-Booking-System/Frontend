@@ -7,7 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "sheets": "node scripts/gsheets/cli.mjs",
+    "sheets:ping": "node scripts/gsheets/cli.mjs ping",
+    "sheets:read": "node scripts/gsheets/cli.mjs read",
+    "sheets:set": "node scripts/gsheets/cli.mjs set",
+    "sheets:sync": "node scripts/gsheets/cli.mjs sync",
+    "sheets:pull": "node scripts/gsheets/cli.mjs pull"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",

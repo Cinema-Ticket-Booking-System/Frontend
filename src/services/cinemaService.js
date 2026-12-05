@@ -117,6 +117,156 @@ function sanitizeUser(user) {
   return safeUser;
 }
 
+// --- Customer movie details: rolling 7-day showing horizon ---
+const SCHEDULE_HORIZON_DAYS = 7;
+// Deterministic per-day clock shift so the rolling horizon is not a frozen copy of today.
+const DAY_TIME_SHIFT_MINUTES = [0, 30, -30, 45, 0, 15, -15];
+
+function parseClock(value) {
+  const [hours, minutes] = String(value || "00:00")
+    .split(":")
+    .map(Number);
+  return (Number.isFinite(hours) ? hours : 0) * 60 +
+    (Number.isFinite(minutes) ? minutes : 0);
+}
+
+function formatClock(totalMinutes) {
+  const normalized = ((totalMinutes % 1440) + 1440) % 1440;
+  const hours = Math.floor(normalized / 60);
+  const minutes = normalized % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+function addDaysToKey(dateKey, days) {
+  const date = new Date(`${dateKey}T00:00:00`);
+  date.setDate(date.getDate() + days);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function hallCapacity(hall) {
+  const rows = hall?.matrix?.rows?.length || 0;
+  const columns = Number(hall?.matrix?.columns || 0);
+  if (rows && columns) return rows * columns;
+  return Number(hall?.totalSeats || 0);
+}
+
+function hashString(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+const movieShowtimeIndex = (() => {
+  const index = new Map();
+  const baseDate = showtimesData.date;
+  for (let offset = 0; offset < SCHEDULE_HORIZON_DAYS; offset += 1) {
+    const dateKey = addDaysToKey(baseDate, offset);
+    const shift = DAY_TIME_SHIFT_MINUTES[offset % DAY_TIME_SHIFT_MINUTES.length];
+    for (const hallEntry of showtimesData.halls || []) {
+      const hall = hallsData.find((h) => h.id === hallEntry.hallId);
+      const capacity = hallCapacity(hall) || Number(hallEntry.capacity || 0);
+      for (const session of hallEntry.sessions || []) {
+        const baseOccupancy = Number(session.occupancyPercent || 0);
+        const occupancyPercent =
+          offset === 0
+            ? baseOccupancy
+            : Math.min(
+                100,
+                Math.max(
+                  6,
+                  baseOccupancy +
+                    (((offset * 11 + parseClock(session.startTime)) % 23) - 11),
+                ),
+              );
+        const id =
+          offset === 0
+            ? session.id
+            : `${session.id}_${dateKey.replace(/-/g, "")}`;
+        index.set(id, {
+          id,
+          movieId: session.movieId,
+          movieTitle: session.movieTitle,
+          hallId: hallEntry.hallId,
+          hallName: hallEntry.hallName,
+          hallLabel: hallEntry.hallName,
+          format: hallEntry.tag,
+          date: dateKey,
+          time: formatClock(parseClock(session.startTime) + shift),
+          endTime: formatClock(parseClock(session.endTime) + shift),
+          price: Number(session.basePrice || 0),
+          occupancyPercent,
+          capacity,
+          status: session.status,
+          dayOffset: offset,
+        });
+      }
+    }
+  }
+  return index;
+})();
+
+function createSeededInventory(record) {
+  const hall = hallsData.find((h) => h.id === record.hallId);
+  const matrix = hall?.matrix || seatsData.matrix;
+  const rows = matrix?.rows || [];
+  const columns = Number(matrix?.columns || 0);
+  const totalSeats = rows.length * columns;
+  if (!totalSeats) {
+    return {
+      movieId: record.movieId,
+      movieTitle: record.movieTitle,
+      hallId: record.hallId,
+      date: record.date,
+      time: record.time,
+      soldSeats: [],
+      heldSeats: [],
+      blockedSeats: [],
+    };
+  }
+
+  const pool = [];
+  for (const row of rows) {
+    for (let col = 1; col <= columns; col += 1) pool.push(`${row}${col}`);
+  }
+  let seed = hashString(record.id);
+  for (let index = pool.length - 1; index > 0; index -= 1) {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    const swapIndex = seed % (index + 1);
+    [pool[index], pool[swapIndex]] = [pool[swapIndex], pool[index]];
+  }
+  const soldCount = Math.min(
+    totalSeats,
+    Math.max(0, Math.round((totalSeats * record.occupancyPercent) / 100)),
+  );
+
+  return {
+    movieId: record.movieId,
+    movieTitle: record.movieTitle,
+    hallId: record.hallId,
+    date: record.date,
+    time: record.time,
+    soldSeats: pool.slice(0, soldCount),
+    heldSeats: [],
+    blockedSeats: [],
+  };
+}
+
+function ensureSessionInventory(record) {
+  if (!record?.id) return null;
+  if (runtimeSeatInventory[record.id]) return runtimeSeatInventory[record.id];
+  // Sessions inside the published day keep their declared inventory; only the
+  // rolling horizon days are seeded so cards and seat maps agree.
+  if (!record.dayOffset) return null;
+  const inventory = createSeededInventory(record);
+  runtimeSeatInventory[record.id] = inventory;
+  return inventory;
+}
+
 function findShowtimeRecord(showtimeId) {
   if (!showtimeId) return null;
 
@@ -180,6 +330,23 @@ function findShowtimeRecord(showtimeId) {
     }
   }
 
+  const scheduleMatch = movieShowtimeIndex.get(showtimeId);
+  if (scheduleMatch) {
+    return {
+      id: scheduleMatch.id,
+      movieTitle: scheduleMatch.movieTitle,
+      format: scheduleMatch.format,
+      hallId: scheduleMatch.hallId,
+      hallLabel: scheduleMatch.hallLabel,
+      date: scheduleMatch.date,
+      time: scheduleMatch.time,
+      price: scheduleMatch.price,
+      booked: null,
+      percentage: scheduleMatch.occupancyPercent,
+      status: scheduleMatch.status,
+    };
+  }
+
   return null;
 }
 
@@ -198,8 +365,8 @@ function resolveTierForRow(rowLabel, hallPricingTiers) {
 }
 
 function buildSeatMapForShowtime(showtimeId) {
-  const inv = runtimeSeatInventory[showtimeId];
   const record = findShowtimeRecord(showtimeId);
+  const inv = runtimeSeatInventory[showtimeId] || ensureSessionInventory(record);
   if (!inv && !record) return null;
 
   const hallId = record?.hallId || inv?.hallId;
@@ -531,11 +698,15 @@ export const cinemaService = {
 
   async updateHallLayout(hallId, layoutPayload) {
     if (USE_MOCK_API) {
-      const target = hallsData.find((h) => h.id === hallId);
-      const updated = target
-        ? { ...target, ...layoutPayload }
-        : { id: hallId, ...layoutPayload };
-      return delay(updated);
+      const index = hallsData.findIndex((h) => h.id === hallId);
+      const merged =
+        index >= 0
+          ? { ...hallsData[index], ...layoutPayload }
+          : { id: hallId, ...layoutPayload };
+      // Keep the mock store in sync so getHalls() reflects saved layouts.
+      if (index >= 0) hallsData[index] = merged;
+      else hallsData.push(merged);
+      return delay({ ...merged });
     }
     const { data } = await apiClient.put(
       `/admin/auditoriums/${hallId}/layout`,
@@ -564,6 +735,77 @@ export const cinemaService = {
       });
     }
     const { data } = await apiClient.post("/admin/showtimes", payload);
+    return data;
+  },
+
+  // --- Customer Movie Details & Showtimes ---
+  async getMovieShowtimes(movieId, params = {}) {
+    if (USE_MOCK_API) {
+      const records = [...movieShowtimeIndex.values()].filter(
+        (record) => record.movieId === movieId,
+      );
+      const dates = [];
+      for (let offset = 0; offset < SCHEDULE_HORIZON_DAYS; offset += 1) {
+        const dateKey = addDaysToKey(showtimesData.date, offset);
+        dates.push({
+          date: dateKey,
+          showCount: records.filter((record) => record.date === dateKey).length,
+        });
+      }
+      const requestedDate =
+        params.date && dates.some((entry) => entry.date === params.date)
+          ? params.date
+          : dates[0].date;
+
+      const halls = [];
+      for (const hallEntry of showtimesData.halls || []) {
+        const hall = hallsData.find((h) => h.id === hallEntry.hallId) || null;
+        const sessions = records
+          .filter(
+            (record) =>
+              record.date === requestedDate &&
+              record.hallId === hallEntry.hallId,
+          )
+          .sort((a, b) => a.time.localeCompare(b.time))
+          .map((record) => {
+            const inventory = ensureSessionInventory(record);
+            const booked = inventory
+              ? inventory.soldSeats.length +
+                inventory.heldSeats.length +
+                inventory.blockedSeats.length
+              : 0;
+            return {
+              id: record.id,
+              startTime: record.time,
+              endTime: record.endTime,
+              price: record.price,
+              occupancyPercent: record.occupancyPercent,
+              capacity: record.capacity,
+              availableSeats: Math.max(0, record.capacity - booked),
+            };
+          });
+
+        if (sessions.length === 0) continue;
+
+        halls.push({
+          hallId: hallEntry.hallId,
+          hallName: hallEntry.hallName,
+          tag: hallEntry.tag,
+          name: hall?.name || hallEntry.hallName,
+          code: hall?.code || hallEntry.hallId,
+          features: hall?.features || [],
+          specs: hall?.specs || {},
+          curvedScreenLabel: hall?.curvedScreenLabel || "",
+          capacity: hallCapacity(hall) || Number(hallEntry.capacity || 0),
+          sessions,
+        });
+      }
+
+      return delay({ movieId, date: requestedDate, dates, halls });
+    }
+    const { data } = await apiClient.get(`/movies/${movieId}/showtimes`, {
+      params,
+    });
     return data;
   },
 

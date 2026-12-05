@@ -6,6 +6,12 @@
     "posterUrl": "/posters/dune-part-two.jpg",
     "durationMinutes": 166,
     "director": "Denis Villeneuve",
+    "cast": [
+      "Timothée Chalamet",
+      "Zendaya",
+      "Rebecca Ferguson",
+      "Javier Bardem"
+    ],
     "rating": "PG-13",
     "rottenTomatoesScore": 93,
     "genres": ["Sci-Fi", "Adventure"],
@@ -14,7 +20,8 @@
     "releaseDate": "2024-03-01",
     "grossVelocity": 142850,
     "avgOccupancyRate": 94.2,
-    "synopsis": "Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family."
+    "synopsis": "Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family.",
+    "trailerUrl": "https://www.youtube.com/watch?v=Way9Dexny3w"
   },
   {
     "id": "mov_oppenheimer",
@@ -23,6 +30,12 @@
     "posterUrl": "/posters/oppenheimer.jpg",
     "durationMinutes": 180,
     "director": "Christopher Nolan",
+    "cast": [
+      "Cillian Murphy",
+      "Emily Blunt",
+      "Matt Damon",
+      "Robert Downey Jr."
+    ],
     "rating": "R",
     "rottenTomatoesScore": 93,
     "genres": ["Biography", "Drama", "Historical"],
@@ -31,7 +44,8 @@
     "releaseDate": "2023-07-21",
     "grossVelocity": 98400,
     "avgOccupancyRate": 82.1,
-    "synopsis": "The story of American scientist J. Robert Oppenheimer and his role in the development of the atomic bomb."
+    "synopsis": "The story of American scientist J. Robert Oppenheimer and his role in the development of the atomic bomb.",
+    "trailerUrl": "https://www.youtube.com/watch?v=uYPbbksJxIg"
   },
   {
     "id": "mov_spiderman",
@@ -40,6 +54,12 @@
     "posterUrl": "/posters/spiderman.jpg",
     "durationMinutes": 140,
     "director": "Joaquim Dos Santos, Kemp Powers",
+    "cast": [
+      "Shameik Moore",
+      "Hailee Steinfeld",
+      "Oscar Isaac",
+      "Jake Johnson"
+    ],
     "rating": "PG",
     "rottenTomatoesScore": 95,
     "genres": ["Animation", "Action", "Adventure"],
@@ -48,7 +68,8 @@
     "releaseDate": "2023-06-02",
     "grossVelocity": 61220,
     "avgOccupancyRate": 79.0,
-    "synopsis": "Miles Morales catapults across the Multiverse, encountering a team of Spider-People charged with protecting its existence."
+    "synopsis": "Miles Morales catapults across the Multiverse, encountering a team of Spider-People charged with protecting its existence.",
+    "trailerUrl": "https://www.youtube.com/watch?v=cqGjhVJWtEg"
   },
   {
     "id": "mov_interstellar",
@@ -57,6 +78,12 @@
     "posterUrl": "/posters/interstellar.jpg",
     "durationMinutes": 169,
     "director": "Christopher Nolan",
+    "cast": [
+      "Matthew McConaughey",
+      "Anne Hathaway",
+      "Jessica Chastain",
+      "Michael Caine"
+    ],
     "rating": "PG-13",
     "rottenTomatoesScore": 92,
     "genres": ["Sci-Fi", "Drama"],
@@ -65,7 +92,8 @@
     "releaseDate": "2024-12-06",
     "grossVelocity": 54900,
     "avgOccupancyRate": 88.5,
-    "synopsis": "A team of explorers travels through a wormhole in space in an attempt to ensure humanity's survival."
+    "synopsis": "A team of explorers travels through a wormhole in space in an attempt to ensure humanity's survival.",
+    "trailerUrl": "https://www.youtube.com/watch?v=zSWdZVtXT7E"
   },
   {
     "id": "mov_avengers_doomsday",
@@ -82,7 +110,8 @@
     "releaseDate": "2026-12-17",
     "grossVelocity": 0,
     "avgOccupancyRate": 0.0,
-    "synopsis": "Heroes from three different worlds must unite when they're thrust together to confront a catastrophic danger—Victor von Doom—that could destroy everything they know."
+    "synopsis": "Heroes from three different worlds must unite when they're thrust together to confront a catastrophic danger—Victor von Doom—that could destroy everything they know.",
+    "trailerUrl": "https://youtu.be/Wb8Tq_HD4E8?si=d9oeeYTgs0FjDMbi"
   },
   {
     "id": "mov_children_blood_bone",
@@ -99,7 +128,8 @@
     "releaseDate": "2027-01-15",
     "grossVelocity": 0,
     "avgOccupancyRate": 0.0,
-    "synopsis": "In the epic fantasy world of Orïsha, a young woman named Zélie embarks on a dangerous quest with her brother and the rogue children of the king to reclaim the magic violently stolen from her people."
+    "synopsis": "In the epic fantasy world of Orïsha, a young woman named Zélie embarks on a dangerous quest with her brother and the rogue children of the king to reclaim the magic violently stolen from her people.",
+    "trailerUrl": "https://youtu.be/s8LvgBXPo_c?si=O1DG4QGcTmOJn644"
   },
   {
     "id": "mov_ice_age_boiling_point",
@@ -116,7 +146,8 @@
     "releaseDate": "2027-02-05",
     "grossVelocity": 0,
     "avgOccupancyRate": 0.0,
-    "synopsis": "A dinosaur-and-lava-filled adventure takes Manny, Sid, Diego, Ellie, Buck, and Scrat into uncharted corners of the treacherous Lost World after being shot out of a volcano."
+    "synopsis": "A dinosaur-and-lava-filled adventure takes Manny, Sid, Diego, Ellie, Buck, and Scrat into uncharted corners of the treacherous Lost World after being shot out of a volcano.",
+    "trailerUrl": null
   },
   {
     "id": "mov_narnia_magicians_nephew",
@@ -133,7 +164,8 @@
     "releaseDate": "2027-02-12",
     "grossVelocity": 0,
     "avgOccupancyRate": 0.0,
-    "synopsis": "In 1950s London, two children discover a mysterious wood full of pools leading to other worlds, awakening the evil Queen Jadis and witnessing the creation of Narnia by the Great Lion, Aslan."
+    "synopsis": "In 1950s London, two children discover a mysterious wood full of pools leading to other worlds, awakening the evil Queen Jadis and witnessing the creation of Narnia by the Great Lion, Aslan.",
+    "trailerUrl": null
   },
   {
     "id": "mov_godzilla_kong_supernova",
@@ -150,7 +182,8 @@
     "releaseDate": "2027-03-26",
     "grossVelocity": 0,
     "avgOccupancyRate": 0.0,
-    "synopsis": "Earth's fragile peace is shattered when a cosmic predator force awakens to drain the planet's core energy, forcing Godzilla, Kong, and humanity to unite to avert total extinction."
+    "synopsis": "Earth's fragile peace is shattered when a cosmic predator force awakens to drain the planet's core energy, forcing Godzilla, Kong, and humanity to unite to avert total extinction.",
+    "trailerUrl": null
   },
   {
     "id": "mov_star_wars_starfighter",
@@ -167,7 +200,8 @@
     "releaseDate": "2027-05-28",
     "grossVelocity": 0,
     "avgOccupancyRate": 0.0,
-    "synopsis": "Set five years after The Rise of Skywalker, a cynical rogue pilot and a young companion become entangled with the fastest starfighter ever built on a dangerous galactic journey."
+    "synopsis": "Set five years after The Rise of Skywalker, a cynical rogue pilot and a young companion become entangled with the fastest starfighter ever built on a dangerous galactic journey.",
+    "trailerUrl": null
   },
   {
     "id": "mov_spiderman_beyond_spiderverse",
@@ -184,7 +218,8 @@
     "releaseDate": "2027-06-18",
     "grossVelocity": 0,
     "avgOccupancyRate": 0.0,
-    "synopsis": "Trapped in an alternate universe and hunted by the Spider Society, Miles Morales races across time and space to find a way home and save his family from the Spot."
+    "synopsis": "Trapped in an alternate universe and hunted by the Spider Society, Miles Morales races across time and space to find a way home and save his family from the Spot.",
+    "trailerUrl": null
   },
   {
     "id": "mov_shrek_5",
@@ -201,7 +236,8 @@
     "releaseDate": "2027-06-30",
     "grossVelocity": 0,
     "avgOccupancyRate": 0.0,
-    "synopsis": "Shrek and Donkey embark on a whirlwind big-city adventure in Further Further Away, bringing Shrek out of retirement alongside Princess Fiona and their three teenage children."
+    "synopsis": "Shrek and Donkey embark on a whirlwind big-city adventure in Further Further Away, bringing Shrek out of retirement alongside Princess Fiona and their three teenage children.",
+    "trailerUrl": null
   },
   {
     "id": "mov_man_of_tomorrow",
@@ -218,7 +254,8 @@
     "releaseDate": "2027-07-09",
     "grossVelocity": 0,
     "avgOccupancyRate": 0.0,
-    "synopsis": "Superman teams up with a formidable roster of DC heroes—including Supergirl, Green Lantern John Stewart, Hawkgirl, and Blue Beetle—to confront the superintelligent alien threat Brainiac."
+    "synopsis": "Superman teams up with a formidable roster of DC heroes—including Supergirl, Green Lantern John Stewart, Hawkgirl, and Blue Beetle—to confront the superintelligent alien threat Brainiac.",
+    "trailerUrl": null
   },
   {
     "id": "mov_avengers_secret_wars",
@@ -252,6 +289,7 @@
     "releaseDate": "2027-12-17",
     "grossVelocity": 0,
     "avgOccupancyRate": 0.0,
-    "synopsis": "Set between The Hobbit and The Fellowship of the Ring, Gandalf sends Aragorn on a perilous quest to track down Gollum before he reveals the One Ring's location to Sauron."
+    "synopsis": "Set between The Hobbit and The Fellowship of the Ring, Gandalf sends Aragorn on a perilous quest to track down Gollum before he reveals the One Ring's location to Sauron.",
+    "trailerUrl": null
   }
 ]

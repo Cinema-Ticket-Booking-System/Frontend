@@ -22,6 +22,8 @@ interface TierPrice {
 
 ## src/data/movies.json — Movie[]
 
+15 titles shipped today (4 `NOW_SHOWING`, 11 `COMING_SOON`). Every key below exists in the file; `trailerUrl` is set on 6 of 15.
+
 ```ts
 interface Movie {
   id: string;
@@ -30,6 +32,8 @@ interface Movie {
   posterUrl: string;
   durationMinutes: number;
   director: string;
+  cast?: string[];
+  trailerUrl?: string;
   rating: string;
   rottenTomatoesScore: number;
   genres: string[];
@@ -41,6 +45,32 @@ interface Movie {
   synopsis: string;
 }
 ```
+
+Sample record (`mov_dune_p2`, all keys, `trailerUrl` last as stored):
+
+```json
+{
+  "id": "mov_dune_p2",
+  "title": "Dune: Part Two",
+  "slug": "dune-part-two",
+  "posterUrl": "/posters/dune-part-two.jpg",
+  "durationMinutes": 166,
+  "director": "Denis Villeneuve",
+  "cast": ["Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Javier Bardem"],
+  "rating": "PG-13",
+  "rottenTomatoesScore": 93,
+  "genres": ["Sci-Fi", "Adventure"],
+  "formats": ["IMAX Dual Laser", "Dolby Atmos", "70mm"],
+  "status": "NOW_SHOWING",
+  "releaseDate": "2024-03-01",
+  "grossVelocity": 142850,
+  "avgOccupancyRate": 94.2,
+  "synopsis": "Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family.",
+  "trailerUrl": "https://www.youtube.com/watch?v=Way9Dexny3w"
+}
+```
+
+Note: `trailerUrl` is an optional YouTube watch/youtu.be/embed/Shorts link. Admin movie create/edit imports that link instead of uploading video; file uploads are deferred to the media API. Admin `MovieFormModal` also collects `distributor`, `hallLabel`, and `screeningsPerWeek`, but those are **not persisted** into `movies.json` yet. The details page (`/movies/:id`) resolves the id via `src/utils/youtube.js` and plays it in a `youtube-nocookie.com` iframe, falling back to a YouTube search hand-off when absent.
 
 ## src/data/seats.json — SeatMap
 
@@ -76,8 +106,12 @@ interface Booking {
   showtimeId?: string;
   movieId?: string;
   hallId?: string;
+  /** Screening date `YYYY-MM-DD`; present on every shipped record. */
+  date?: string;
   source: string;
   status: string;
+  /** Remaining hold seconds; only on HELD records (2 of 10 today). */
+  holdExpiresInSeconds?: number;
   seats: string[];
   accountId?: string | null; // owning customer account (usr_customer_*)
   accountEmail?: string | null; // owning login email; delivery email stays in customer.email
@@ -95,6 +129,36 @@ interface Booking {
   };
   payment: { method: string; transactionId: string; gateway: string };
   gateValidation: { validated: boolean; timestamp: string; turnstile: string };
+}
+```
+
+Sample HELD record (shows `date` + `holdExpiresInSeconds`; CONFIRMED records omit the hold fields):
+
+```json
+{
+  "orderId": "BK-88417",
+  "holdCode": "#HLD-84918",
+  "ticketCode": "TCK-88417-HLD",
+  "showtimeId": "st_01",
+  "movieId": "mov_dune_p2",
+  "hallId": "hall_01",
+  "date": "2026-10-24",
+  "source": "TEMP-HOLD",
+  "status": "HELD",
+  "holdExpiresInSeconds": 192,
+  "customer": {
+    "name": "Guest Checkout",
+    "email": "guest.198.51.100@temp.cinelux.io",
+    "phone": "+1 (555) 010-2400"
+  },
+  "movieTitle": "Dune: Part Two",
+  "format": "IMAX Atmos",
+  "hall": "Hall 1",
+  "showtime": "19:30",
+  "seats": ["H5", "H12"],
+  "pricingBreakdown": { "subtotal": 32, "imaxSurcharge": 2, "serviceFee": 0.4, "tax": 2.84, "total": 37.24 },
+  "payment": { "method": "Pending Auth", "transactionId": "HLD-AUTH-84918", "gateway": "Hold Engine" },
+  "gateValidation": { "validated": false, "timestamp": "", "turnstile": "Hold Locked" }
 }
 ```
 
@@ -134,6 +198,16 @@ interface Hall {
   pricingTiers: Record<string, TierPrice>;
   matrix: Matrix;
   calculatedMaxGross: number;
+  /** Optional per-seat layout persisted by updateHallLayout (T-24/T-25). */
+  seats?: {
+    id: string;
+    row: string;
+    col: number;
+    tier: Tier;
+    price: number;
+    status: SeatStatus;
+    accessible: boolean;
+  }[];
 }
 ```
 
@@ -174,13 +248,17 @@ interface ShowtimeDay {
 }
 ```
 
+Note: `showtimes.json` publishes one day (2026-10-24) for the admin scheduler. `cinemaService.getMovieShowtimes()` layers a rolling 7-day customer horizon on top of it: the published day keeps the declared sessions/inventory, while horizon days reuse each session template with a date-scoped id (`<sessionId>_YYYYMMDD`), a per-day clock shift and seeded seat inventory, so date-strip counts, slot availability and `/showtimes/:id/seats` stay consistent.
+
 ## src/data/dashboard.json — Dashboard
+
+`Dashboard` below is the **service return shape** of `cinemaService.getDashboardMetrics()`. The raw file stores only `availableDates`, `systemStatus`, `kpis`, `turnoverAlert`, `showtimesOccupancy`, and `snapshotsByDate` — `date` and `hallFilters` are added by the service.
 
 ```ts
 interface Dashboard {
-  date: string;
+  date: string; // derived; absent from the raw file
   availableDates: { date: string; label: string }[];
-  hallFilters: {
+  hallFilters: { // derived from halls.json
     id: string;
     hallKey: string;
     label: string;
@@ -231,9 +309,19 @@ interface Dashboard {
     status: string;
     occupancy: { booked: number; total: number; percentage: number };
   }[];
+  /** Raw-file only: per-day overrides keyed `YYYY-MM-DD`. */
+  snapshotsByDate?: Record<
+    string,
+    {
+      kpis: Dashboard["kpis"];
+      turnoverAlert: Dashboard["turnoverAlert"];
+      showtimesOccupancy: Dashboard["showtimesOccupancy"];
+    }
+  >;
 }
 ```
-Note: `dashboard.json` also stores `snapshotsByDate` keyed by `YYYY-MM-DD` (`2026-10-25`, `2026-10-26`); `cinemaService.getDashboardMetrics({ date })` resolves the matching snapshot, computes live occupancy from `seatInventory.json` + session orders, and enriches `hallFilters`, `activeHalls`, and `posterUrl` from `halls.json` and `movies.json`.
+
+Note: `dashboard.json` stores `snapshotsByDate` keyed by `YYYY-MM-DD` (`2026-10-25`, `2026-10-26`), each holding `kpis` + `turnoverAlert` + `showtimesOccupancy`. `cinemaService.getDashboardMetrics({ date })` resolves the matching snapshot, computes live occupancy from `seatInventory.json` + session orders, and enriches `hallFilters`, `activeHalls`, and `posterUrl` from `halls.json` and `movies.json`. Keys in the raw file today: `availableDates`, `systemStatus`, `kpis`, `turnoverAlert`, `showtimesOccupancy`, `snapshotsByDate`.
 
 ## src/data/seatInventory.json — Record<string, ShowtimeSeatInventory>
 
@@ -262,9 +350,10 @@ Note: Seat availability is scoped per `showtimeId` (which links `movieId` + `hal
 | `register({ name, email, password, phone })` | `Promise<{ user: User without password; token: string }>`                                        | requires name/email/password, rejects duplicate email, role customer, cinePassBalance 25, persisted in `cinelux_registered_users` | `POST /auth/register`                               |
 | `getMovies({ status, search } = {})`         | `Promise<Movie[]>`                                                                               | filters status unless ALL and title/genre contains search                                                 | `GET /movies` with params                           |
 | `getMovieById(id)`                           | `Promise<Movie \| null>`                                                                         | returns match or null                                                                                     | `GET /movies/:id`                                   |
+| `getMovieShowtimes(movieId, { date } = {})`  | `Promise<{ movieId, date, dates: { date, showCount }[], halls: { hallId, hallName, tag, name, code, features, specs, curvedScreenLabel, capacity, sessions: { id, startTime, endTime, price, occupancyPercent, capacity, availableSeats }[] }[] }>` | rolling 7-day horizon derived from `showtimes.json` (published day keeps its real session ids/inventory); horizon days get date-scoped ids suffixed `_YYYYMMDD`, clock shifts and seeded seat inventory so cards and seat maps agree | `GET /movies/:id/showtimes` with params |
 | `getDashboardMetrics({ date } = {})`         | `Promise<Dashboard>`                                                                             | resolves snapshot from dashboard.json snapshotsByDate[date], enriches hallFilters/activeHalls from halls.json & posterUrl from movies.json | `GET /admin/dashboard/metrics`                      |
 | `getHalls()`                                 | `Promise<Hall[]>`                                                                                | cloned halls.json                                                                                         | `GET /admin/auditoriums`                            |
-| `updateHallLayout(hallId, layoutPayload)`    | `Promise<Hall>`                                                                                  | merges hall or builds new object; not persisted                                                           | `PUT /admin/auditoriums/:hallId/layout`             |
+| `updateHallLayout(hallId, layoutPayload)`    | `Promise<Hall>`                                                                                  | merges hall into the in-memory `halls.json` store (so `getHalls()` reflects the save for the session) and builds a new object if missing | `PUT /admin/auditoriums/:hallId/layout`             |
 | `getShowtimes({ date } = {})`                | `Promise<ShowtimeDay>`                                                                           | showtimes.json with date override                                                                         | `GET /admin/showtimes`                              |
 | `createShowtime(payload)`                    | `Promise<{ id: string } & typeof payload>`                                                       | returns id sess_timestamp plus payload                                                                    | `POST /admin/showtimes`                             |
 | `getSeatMap(showtimeId)`                     | `Promise<SeatMap>`                                                                               | builds SeatMap from halls.json matrix + explicit sold/held/blocked sets in seatInventory.json (+ bookings.json); falls back to seats.json for st_1024_01 | `GET /showtimes/:showtimeId/seats`                  |
