@@ -225,67 +225,80 @@ export default function AdminMoviesPage() {
     setCurrentPage(1);
   };
 
-  // CRUD handlers
-  const handleSaveMovie = (payload) => {
-    setMovies((prev) => {
-      const exists = prev.some((m) => m.id === payload.id);
-      if (exists) {
-        return prev.map((m) => (m.id === payload.id ? { ...m, ...payload } : m));
-      }
-      return [payload, ...prev];
-    });
-
+  // CRUD handlers — the mock service persists changes for the session.
+  const handleSaveMovie = async (payload) => {
     const isUpdate = movies.some((m) => m.id === payload.id);
-    setModalState({ type: null, movie: null });
-    if (!isUpdate) setCurrentPage(1);
-    showToast(
-      isUpdate
-        ? `Updated "${payload.title}" in catalog.`
-        : `Added "${payload.title}" to theatrical catalog.`,
-    );
+    try {
+      const saved = isUpdate
+        ? await cinemaService.updateMovie(payload.id, payload)
+        : await cinemaService.createMovie(payload);
+      setMovies((prev) =>
+        isUpdate
+          ? prev.map((movie) => (movie.id === saved.id ? saved : movie))
+          : [saved, ...prev],
+      );
+      setModalState({ type: null, movie: null });
+      if (!isUpdate) setCurrentPage(1);
+      showToast(
+        isUpdate
+          ? `Updated "${saved.title}" in catalog.`
+          : `Added "${saved.title}" to theatrical catalog.`,
+      );
+    } catch (err) {
+      showToast(err?.message || "Unable to save the movie.", "rose");
+    }
   };
 
-  const handleToggleArchive = (movie) => {
+  const handleToggleArchive = async (movie) => {
     const nextStatus =
       movie.status === "ARCHIVED" ? "NOW_SHOWING" : "ARCHIVED";
-    setMovies((prev) =>
-      prev.map((m) => (m.id === movie.id ? { ...m, status: nextStatus } : m)),
-    );
-    showToast(
-      nextStatus === "ARCHIVED"
-        ? `Archived "${movie.title}" to vault.`
-        : `Restored "${movie.title}" to active showing.`,
-      "amber",
-    );
+    try {
+      const updated = await cinemaService.updateMovie(movie.id, {
+        status: nextStatus,
+      });
+      setMovies((prev) =>
+        prev.map((entry) => (entry.id === updated.id ? updated : entry)),
+      );
+      showToast(
+        nextStatus === "ARCHIVED"
+          ? `Archived "${updated.title}" to vault.`
+          : `Restored "${updated.title}" to active showing.`,
+        "amber",
+      );
+    } catch (err) {
+      showToast(err?.message || "Unable to update the movie status.", "rose");
+    }
   };
 
-  const handleDeleteMovie = (movieId) => {
-    const target = movies.find((m) => m.id === movieId);
-    setMovies((prev) => prev.filter((m) => m.id !== movieId));
-    setModalState({ type: null, movie: null });
-    showToast(
-      target ? `Removed "${target.title}" from catalog.` : "Movie removed.",
-      "amber",
-    );
+  const handleDeleteMovie = async (movieId) => {
+    const target = movies.find((movie) => movie.id === movieId);
+    try {
+      await cinemaService.deleteMovie(movieId);
+      setMovies((prev) => prev.filter((movie) => movie.id !== movieId));
+      setModalState({ type: null, movie: null });
+      showToast(
+        target ? `Removed "${target.title}" from catalog.` : "Movie removed.",
+        "amber",
+      );
+    } catch (err) {
+      showToast(err?.message || "Unable to remove the movie.", "rose");
+    }
   };
 
-  const handleBulkImport = (importedList) => {
-    setMovies((prev) => {
-      const existingIds = new Set(prev.map((m) => m.id));
-      const newItems = importedList.filter((item) => !existingIds.has(item.id));
-      const updatedExisting = new Map(
-        importedList
-          .filter((item) => existingIds.has(item.id))
-          .map((item) => [item.id, item]),
-      );
-      const merged = prev.map((m) =>
-        updatedExisting.has(m.id) ? { ...m, ...updatedExisting.get(m.id) } : m,
-      );
-      return [...newItems, ...merged];
-    });
-    setModalState({ type: null, movie: null });
-    setCurrentPage(1);
-    showToast(`Imported ${importedList.length} theatrical title(s).`);
+  const handleBulkImport = async (importedList) => {
+    try {
+      const imported = await cinemaService.importMovies(importedList);
+      setMovies((prev) => {
+        const byId = new Map(prev.map((movie) => [movie.id, movie]));
+        for (const movie of imported) byId.set(movie.id, movie);
+        return Array.from(byId.values());
+      });
+      setModalState({ type: null, movie: null });
+      setCurrentPage(1);
+      showToast(`Imported ${imported.length} theatrical title(s).`);
+    } catch (err) {
+      showToast(err?.message || "Bulk import failed.", "rose");
+    }
   };
 
   return (
@@ -616,14 +629,19 @@ export default function AdminMoviesPage() {
                             </div>
                             <div className="flex items-center gap-2 flex-wrap text-xs text-[#94A3B8]">
                               <span className="font-mono">
-                                {movie.durationMinutes} min
+                                {movie.durationMinutes
+                                  ? `${movie.durationMinutes} min`
+                                  : "Runtime TBC"}
                               </span>
                               <span className="text-slate-600">•</span>
                               <span>{movie.director}</span>
                               <span className="text-slate-600">•</span>
                               <span className="inline-flex items-center gap-1 font-mono text-emerald-400">
                                 <Star className="w-3 h-3 fill-emerald-400" />
-                                {movie.rottenTomatoesScore}%
+                                {movie.rottenTomatoesScore === null ||
+                                movie.rottenTomatoesScore === undefined
+                                  ? "Not scored"
+                                  : `${movie.rottenTomatoesScore}%`}
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
@@ -810,11 +828,16 @@ export default function AdminMoviesPage() {
                     <div className="flex items-center gap-3 text-xs text-[#94A3B8]">
                       <span className="inline-flex items-center gap-1 font-mono">
                         <Clock className="w-3.5 h-3.5 text-[#F59E0B]" />
-                        {movie.durationMinutes} min
+                        {movie.durationMinutes
+                          ? `${movie.durationMinutes} min`
+                          : "Runtime TBC"}
                       </span>
                       <span className="inline-flex items-center gap-1 font-mono text-emerald-400">
                         <Star className="w-3 h-3 fill-emerald-400" />
-                        {movie.rottenTomatoesScore}% RT
+                        {movie.rottenTomatoesScore === null ||
+                        movie.rottenTomatoesScore === undefined
+                          ? "Not scored"
+                          : `${movie.rottenTomatoesScore}% RT`}
                       </span>
                       <span className="ml-auto font-mono text-[11px]">
                         {meta.hallLabel}

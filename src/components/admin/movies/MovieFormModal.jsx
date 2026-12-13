@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Film, Plus, Save, X } from "lucide-react";
+import { Film, Link2, Plus, Save, X } from "lucide-react";
 import PosterThumbnail from "./PosterThumbnail";
+import { isYouTubeTrailerUrl } from "../../../utils/youtube";
 import {
   FORMAT_OPTIONS,
   GENRE_OPTIONS,
@@ -22,11 +23,10 @@ function buildInitialState(movie) {
       genres: ["Sci-Fi"],
       formats: ["IMAX", "Dolby Atmos"],
       posterUrl: "",
-      grossVelocity: "0",
-      avgOccupancyRate: "0",
+      trailerUrl: "",
       distributor: "Warner Bros",
-      hallLabel: "Allocating",
-      screeningsPerWeek: "0",
+      revenueSplitPercent: "50",
+      dcpStatus: "Awaiting DCP",
       synopsis: "",
     };
   }
@@ -42,11 +42,10 @@ function buildInitialState(movie) {
     genres: Array.isArray(movie.genres) ? movie.genres : [],
     formats: Array.isArray(movie.formats) ? movie.formats : [],
     posterUrl: movie.posterUrl || "",
-    grossVelocity: String(movie.grossVelocity ?? 0),
-    avgOccupancyRate: String(movie.avgOccupancyRate ?? 0),
+    trailerUrl: movie.trailerUrl || "",
     distributor: movie.distributor || "",
-    hallLabel: movie.hallLabel || "",
-    screeningsPerWeek: String(movie.screeningsPerWeek ?? 0),
+    revenueSplitPercent: String(movie.revenueSplitPercent ?? ""),
+    dcpStatus: movie.dcpStatus || "Awaiting DCP",
     synopsis: movie.synopsis || "",
   };
 }
@@ -106,15 +105,23 @@ export default function MovieFormModal({ movie = null, onClose, onSave }) {
     if (!Number.isFinite(rtScore) || rtScore < 0 || rtScore > 100) {
       nextErrors.rottenTomatoesScore = "Score must be between 0 and 100.";
     }
-    const occupancy = Number(form.avgOccupancyRate);
-    if (!Number.isFinite(occupancy) || occupancy < 0 || occupancy > 100) {
-      nextErrors.avgOccupancyRate = "Occupancy must be between 0 and 100%.";
+    if (form.revenueSplitPercent !== "") {
+      const split = Number(form.revenueSplitPercent);
+      if (!Number.isFinite(split) || split < 0 || split > 100) {
+        nextErrors.revenueSplitPercent =
+          "Revenue split must be between 0 and 100%.";
+      }
     }
     if (form.genres.length === 0) {
       nextErrors.genres = "Select at least one genre.";
     }
     if (form.formats.length === 0) {
       nextErrors.formats = "Select at least one theatrical format.";
+    }
+    const trailer = form.trailerUrl.trim();
+    if (trailer && !isYouTubeTrailerUrl(trailer)) {
+      nextErrors.trailerUrl =
+        "Paste a YouTube link (watch, youtu.be, embed or Shorts).";
     }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -133,6 +140,7 @@ export default function MovieFormModal({ movie = null, onClose, onSave }) {
         form.posterUrl.trim() ||
         movie?.posterUrl ||
         `/posters/${slugifyTitle(cleanTitle) || "cinelux"}.jpg`,
+      trailerUrl: form.trailerUrl.trim(),
       durationMinutes: Number(form.durationMinutes),
       director: form.director.trim(),
       rating: form.rating,
@@ -140,20 +148,14 @@ export default function MovieFormModal({ movie = null, onClose, onSave }) {
       genres: form.genres,
       formats: form.formats,
       status: form.status,
-      releaseDate: form.releaseDate || "2026-12-04",
-      grossVelocity: Math.max(0, Number(form.grossVelocity) || 0),
-      avgOccupancyRate: Math.min(
-        100,
-        Math.max(0, Number(form.avgOccupancyRate) || 0),
-      ),
+      releaseDate: form.releaseDate || "",
       synopsis:
         form.synopsis.trim() ||
         `${cleanTitle} directed by ${form.director.trim()}. Scheduled for CineLux theatrical distribution.`,
-      ...(form.distributor.trim()
-        ? { distributor: form.distributor.trim() }
-        : {}),
-      ...(form.hallLabel.trim() ? { hallLabel: form.hallLabel.trim() } : {}),
-      screeningsPerWeek: Math.max(0, Number(form.screeningsPerWeek) || 0),
+      distributor: form.distributor.trim(),
+      revenueSplitPercent:
+        form.revenueSplitPercent === "" ? null : Number(form.revenueSplitPercent),
+      dcpStatus: form.dcpStatus,
     };
 
     onSave?.(payload);
@@ -382,49 +384,49 @@ export default function MovieFormModal({ movie = null, onClose, onSave }) {
 
             <div>
               <label className="block text-[11px] font-mono uppercase tracking-wider text-[#94A3B8] mb-1.5">
-                Gross Velocity ($)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.grossVelocity}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, grossVelocity: e.target.value }))
-                }
-                className="w-full rounded-lg bg-[#161B26] border border-[#1E2638] px-3 py-2 text-xs font-mono text-[#F8FAFC] focus:outline-none focus:border-[#F59E0B]/60"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-mono uppercase tracking-wider text-[#94A3B8] mb-1.5">
-                Occupancy (%)
+                Revenue Split (%)
               </label>
               <input
                 type="number"
                 min={0}
                 max={100}
-                step="0.1"
-                value={form.avgOccupancyRate}
+                step="0.5"
+                value={form.revenueSplitPercent}
                 onChange={(e) =>
-                  setForm((p) => ({ ...p, avgOccupancyRate: e.target.value }))
+                  setForm((p) => ({
+                    ...p,
+                    revenueSplitPercent: e.target.value,
+                  }))
                 }
-                className="w-full rounded-lg bg-[#161B26] border border-[#1E2638] px-3 py-2 text-xs font-mono text-[#F8FAFC] focus:outline-none focus:border-[#F59E0B]/60"
+                placeholder="e.g. 55"
+                className="w-full rounded-lg bg-[#161B26] border border-[#1E2638] px-3 py-2 text-xs font-mono text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none focus:border-[#F59E0B]/60"
               />
+              {errors.revenueSplitPercent && (
+                <p className="mt-1 text-[10px] text-rose-400">
+                  {errors.revenueSplitPercent}
+                </p>
+              )}
             </div>
 
             <div>
               <label className="block text-[11px] font-mono uppercase tracking-wider text-[#94A3B8] mb-1.5">
-                Screenings / Wk
+                DCP / Media Status
               </label>
-              <input
-                type="number"
-                min={0}
-                value={form.screeningsPerWeek}
+              <select
+                value={form.dcpStatus}
                 onChange={(e) =>
-                  setForm((p) => ({ ...p, screeningsPerWeek: e.target.value }))
+                  setForm((p) => ({ ...p, dcpStatus: e.target.value }))
                 }
-                className="w-full rounded-lg bg-[#161B26] border border-[#1E2638] px-3 py-2 text-xs font-mono text-[#F8FAFC] focus:outline-none focus:border-[#F59E0B]/60"
-              />
+                className="w-full rounded-lg bg-[#161B26] border border-[#1E2638] px-3 py-2 text-xs text-[#F8FAFC] focus:outline-none focus:border-[#F59E0B]/60"
+              >
+                {["Ingested", "Media Loaded", "KDM Pending", "Awaiting DCP"].map(
+                  (option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ),
+                )}
+              </select>
             </div>
           </div>
 
@@ -521,7 +523,7 @@ export default function MovieFormModal({ movie = null, onClose, onSave }) {
             </div>
           </div>
 
-          {/* Poster URL + Hall Assignment */}
+          {/* Poster URL + Trailer link + Hall Assignment */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-mono uppercase tracking-wider text-[#94A3B8] mb-1.5">
@@ -536,20 +538,44 @@ export default function MovieFormModal({ movie = null, onClose, onSave }) {
                 placeholder="/posters/movie-slug.jpg"
                 className="w-full rounded-lg bg-[#161B26] border border-[#1E2638] px-3 py-2 text-xs font-mono text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none focus:border-[#F59E0B]/60"
               />
+              <p className="mt-1 text-[10px] text-[#64748B]">
+                Import a hosted link for now. Direct image uploads ship with the media API.
+              </p>
             </div>
             <div>
               <label className="block text-[11px] font-mono uppercase tracking-wider text-[#94A3B8] mb-1.5">
-                Hall Footprint
+                Trailer Link (YouTube)
               </label>
-              <input
-                type="text"
-                value={form.hallLabel}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, hallLabel: e.target.value }))
-                }
-                placeholder="e.g. 3 Halls (Hall 1, 3, 5)"
-                className="w-full rounded-lg bg-[#161B26] border border-[#1E2638] px-3 py-2 text-xs text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none focus:border-[#F59E0B]/60"
-              />
+              <div className="relative">
+                <Link2
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="url"
+                  value={form.trailerUrl}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, trailerUrl: e.target.value }));
+                    if (errors.trailerUrl) {
+                      setErrors((prev) => ({ ...prev, trailerUrl: "" }));
+                    }
+                  }}
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  aria-invalid={Boolean(errors.trailerUrl)}
+                  className={`w-full rounded-lg bg-[#161B26] border pl-8 pr-3 py-2 text-xs font-mono text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none ${
+                    errors.trailerUrl
+                      ? "border-rose-500/60 focus:border-rose-400"
+                      : "border-[#1E2638] focus:border-[#F59E0B]/60"
+                  }`}
+                />
+              </div>
+              {errors.trailerUrl ? (
+                <p className="mt-1 text-[10px] text-rose-400">{errors.trailerUrl}</p>
+              ) : (
+                <p className="mt-1 text-[10px] text-[#64748B]">
+                  Paste a YouTube link — plays inline on the movie details page.
+                </p>
+              )}
             </div>
           </div>
 

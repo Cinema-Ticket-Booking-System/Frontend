@@ -9,7 +9,9 @@
  *   rowBands         {Array}   – [{ rows: string[], tier: string }]
  *   mode             {"booking"|"editor"}
  *   selectedSeatIds  {string[]}
- *   onSeatClick      {(seat, state) => void}
+ *   onSeatClick      {(seat, state, event) => void}
+ *   onSeatMouseDown  {(seat, event, state) => void}   – editor range-select anchor
+ *   onSeatMouseEnter {(seat, event, state) => void}   – editor range-select extend
  *   screenLabel      {string}
  *   showScreen       {boolean}
  *   showRowLabels    {boolean}
@@ -42,6 +44,7 @@ function buildSeatIndex(seats = []) {
 function resolveSeatState(seat, selectedIds, mode) {
   if (!seat) return SEAT_STATES.BLOCKED;
   if (mode === "editor") {
+    if (selectedIds.has(seat.id)) return SEAT_STATES.SELECTED;
     return seat.status === SEAT_STATES.BLOCKED
       ? SEAT_STATES.BLOCKED
       : SEAT_STATES.AVAILABLE;
@@ -55,12 +58,15 @@ function resolveSeatState(seat, selectedIds, mode) {
 
 // ─── SeatCell ───────────────────────────────────────────────────────────────
 
-function getSeatClasses(state, tier, accessible) {
+function getSeatClasses(state, tier, accessible, seat, mode) {
   const base =
     "w-full aspect-square max-w-[38px] min-w-0 flex items-center justify-center rounded-[5px] sm:rounded-lg border p-px transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 font-mono text-[8px] min-[420px]:text-[9px] sm:text-[10px] md:text-[11px] tracking-[0.2px] sm:tracking-[0.44px] leading-none text-center font-medium select-none";
 
   switch (state) {
     case SEAT_STATES.SELECTED:
+      if (mode === "editor" && seat?.status === SEAT_STATES.BLOCKED) {
+        return `${base} bg-rose-950/60 border-[#F59E0B] text-rose-300 ring-2 ring-[#F59E0B]/45 cursor-pointer`;
+      }
       return `${base} bg-amber-500 border-amber-400 text-[#0B0E14] font-bold shadow-[0_0_14px_rgba(245,158,11,0.55)] cursor-pointer`;
     case SEAT_STATES.HELD:
       return `${base} bg-[rgba(30,36,54,0.6)] border-[rgba(255,193,116,0.3)] text-[#ffc174] cursor-not-allowed`;
@@ -89,12 +95,20 @@ function SeatCellContent({ state, seat }) {
   return <span className="truncate">{seat?.col ?? ""}</span>;
 }
 
-function SeatCell({ seat, state, tier, mode, onSeatClick }) {
+function SeatCell({
+  seat,
+  state,
+  tier,
+  mode,
+  onSeatClick,
+  onSeatMouseDown,
+  onSeatMouseEnter,
+}) {
   const effectiveTier = seat?.tier || tier;
+  // Editor mode keeps every position interactive so maintenance cells stay
+  // selectable/editable (Excel-style cell editing).
   const isInteractive =
-    mode === "editor"
-      ? state !== SEAT_STATES.BLOCKED
-      : state === SEAT_STATES.AVAILABLE || state === SEAT_STATES.SELECTED;
+    mode === "editor" ? Boolean(seat) : state === SEAT_STATES.AVAILABLE || state === SEAT_STATES.SELECTED;
 
   const title = seat
     ? `${seat.id} · ${effectiveTier}${seat.price != null ? ` · $${Number(seat.price).toFixed(2)}` : ""} · ${state}`
@@ -108,8 +122,14 @@ function SeatCell({ seat, state, tier, mode, onSeatClick }) {
       aria-pressed={state === SEAT_STATES.SELECTED}
       aria-disabled={!isInteractive}
       disabled={!isInteractive}
-      onClick={() => isInteractive && onSeatClick?.(seat, state)}
-      className={getSeatClasses(state, effectiveTier, seat?.accessible)}
+      onMouseDown={(event) =>
+        isInteractive && onSeatMouseDown?.(seat, event, state)
+      }
+      onMouseEnter={(event) =>
+        isInteractive && onSeatMouseEnter?.(seat, event, state)
+      }
+      onClick={(event) => isInteractive && onSeatClick?.(seat, state, event)}
+      className={getSeatClasses(state, effectiveTier, seat?.accessible, seat, mode)}
     >
       <SeatCellContent state={state} seat={seat} />
     </button>
@@ -279,6 +299,8 @@ function SeatRow({
   selectedIds,
   mode,
   onSeatClick,
+  onSeatMouseDown,
+  onSeatMouseEnter,
   showRowLabels,
 }) {
   const leftCols = Math.max(0, aisleAfterColumn);
@@ -325,6 +347,8 @@ function SeatRow({
                 tier={rowTier}
                 mode={mode}
                 onSeatClick={onSeatClick}
+                onSeatMouseDown={onSeatMouseDown}
+                onSeatMouseEnter={onSeatMouseEnter}
               />
             );
           })}
@@ -363,6 +387,8 @@ function SeatRow({
                   tier={rowTier}
                   mode={mode}
                   onSeatClick={onSeatClick}
+                  onSeatMouseDown={onSeatMouseDown}
+                  onSeatMouseEnter={onSeatMouseEnter}
                 />
               );
             })}
@@ -392,6 +418,8 @@ export default function SeatGrid({
   mode = "booking",
   selectedSeatIds = [],
   onSeatClick,
+  onSeatMouseDown,
+  onSeatMouseEnter,
   screenLabel = "CURVED IMAX DUAL LASER PROJECTION SURFACE",
   showScreen = true,
   showRowLabels = true,
@@ -455,6 +483,8 @@ export default function SeatGrid({
               selectedIds={selectedIds}
               mode={mode}
               onSeatClick={onSeatClick}
+              onSeatMouseDown={onSeatMouseDown}
+              onSeatMouseEnter={onSeatMouseEnter}
               showRowLabels={showRowLabels}
             />
           ))}

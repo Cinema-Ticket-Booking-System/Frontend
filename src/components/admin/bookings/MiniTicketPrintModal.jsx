@@ -5,6 +5,7 @@ import {
   buildQrPayload,
   formatCurrency,
   formatShortDate,
+  getAdmissionSummary,
   normalizeBookingStatus,
 } from "./bookingUtils";
 
@@ -23,10 +24,12 @@ export default function MiniTicketPrintModal({ booking, movieMeta = null, onClos
   const activePaper =
     PAPER_SIZES.find((p) => p.id === paperSize) || PAPER_SIZES[0];
   const status = normalizeBookingStatus(booking.status);
-  const isRefunded = status === "REFUNDED";
+  const admission = getAdmissionSummary(booking);
+  const isRefunded = status === "REFUNDED" || admission.fullyRefunded;
   const isHeld = status === "HELD";
-  const isCheckedIn =
-    status === "CHECKED_IN" || Boolean(booking.gateValidation?.validated);
+  const isCheckedIn = admission.allAdmitted;
+  const isPartiallyCheckedIn = admission.partiallyAdmitted;
+  const isPartiallyRefunded = admission.partiallyRefunded;
   const qrPayload = buildQrPayload(booking);
   const seats = booking.seats || [];
 
@@ -185,7 +188,11 @@ export default function MiniTicketPrintModal({ booking, movieMeta = null, onClos
                     ? "HOLD LOCKED — UNPAID"
                     : isCheckedIn
                       ? `GATE CLEARED (${booking.gateValidation?.turnstile || "GATE"})`
-                      : "VALID • SCAN AT TURNSTILE"}
+                      : isPartiallyCheckedIn
+                        ? `PARTIAL ADMIT ${admission.admittedCount}/${admission.totalSeats}`
+                        : isPartiallyRefunded
+                          ? `PARTIAL REFUND ${admission.refundedCount}/${admission.purchasedCount}`
+                          : "VALID • SCAN AT TURNSTILE"}
               </div>
             </div>
 

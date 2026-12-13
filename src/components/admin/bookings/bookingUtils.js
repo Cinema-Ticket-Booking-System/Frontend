@@ -18,7 +18,7 @@ export function getInitials(name) {
 }
 
 export function formatShortDate(dateStr) {
-  if (!dateStr) return "Oct 24";
+  if (!dateStr) return "Date TBC";
   const parsed = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return dateStr;
   return parsed.toLocaleDateString("en-US", {
@@ -40,15 +40,120 @@ export function normalizeBookingStatus(status) {
     .toUpperCase();
 }
 
+/**
+ * Seats admitted at the gate. Newer orders track per-seat admissions in
+ * `gateValidation.checkedInSeats`; legacy orders only flipped the booking-level
+ * `validated` flag, which is treated as every seat admitted.
+ */
+export function getCheckedInSeats(booking) {
+  const seats = Array.isArray(booking?.seats) ? booking.seats : [];
+  const gate = booking?.gateValidation || {};
+  const recorded = Array.isArray(gate.checkedInSeats)
+    ? gate.checkedInSeats
+    : [];
+  if (recorded.length > 0) {
+    return recorded.filter((seat) => seats.includes(seat));
+  }
+  const status = normalizeBookingStatus(booking?.status);
+  if (gate.validated || status === "CHECKED_IN") return [...seats];
+  return [];
+}
+
+/**
+ * Per-seat refunds. Older orders only flipped the booking level status to
+ * REFUNDED, which is treated as every seat refunded.
+ */
+export function getRefundedSeats(booking) {
+  const seats = Array.isArray(booking?.seats) ? booking.seats : [];
+  const recorded = Array.isArray(booking?.refundedSeats)
+    ? booking.refundedSeats
+    : [];
+  if (recorded.length > 0) {
+    return recorded.filter((seat) => seats.includes(seat));
+  }
+  const status = normalizeBookingStatus(booking?.status);
+  if (status === "REFUNDED" || status === "CANCELLED") return [...seats];
+  return [];
+}
+
+export function getSeatRefund(booking, seatId) {
+  return booking?.seatRefunds?.[seatId] || null;
+}
+
+export function getRefundSummary(booking) {
+  const seats = getRefundedSeats(booking);
+  const refunds = booking?.seatRefunds || {};
+  let amount = 0;
+  let timestamp = "";
+  let reason = booking?.refundReason || "";
+  for (const seat of seats) {
+    const entry = refunds[seat];
+    if (!entry) continue;
+    amount += Number(entry.amount || 0);
+    if (entry.timestamp) timestamp = entry.timestamp;
+    if (entry.reason) reason = entry.reason;
+  }
+  if (!timestamp) timestamp = booking?.gateValidation?.timestamp || "";
+  return { seats, count: seats.length, amount, timestamp, reason };
+}
+
+export function getAdmissionSummary(booking) {
+  const seats = Array.isArray(booking?.seats) ? booking.seats : [];
+  const refundedSeats = getRefundedSeats(booking);
+  const activeSeats = seats.filter((seat) => !refundedSeats.includes(seat));
+  const admittedSeats = getCheckedInSeats(booking).filter((seat) =>
+    activeSeats.includes(seat),
+  );
+  const pendingSeats = activeSeats.filter(
+    (seat) => !admittedSeats.includes(seat),
+  );
+  return {
+    seats,
+    activeSeats,
+    refundedSeats,
+    admittedSeats,
+    pendingSeats,
+    admittedCount: admittedSeats.length,
+    totalSeats: activeSeats.length,
+    purchasedCount: seats.length,
+    refundedCount: refundedSeats.length,
+    fullyRefunded: seats.length > 0 && activeSeats.length === 0,
+    partiallyRefunded: refundedSeats.length > 0 && activeSeats.length > 0,
+    allAdmitted: activeSeats.length > 0 && pendingSeats.length === 0,
+    partiallyAdmitted: admittedSeats.length > 0 && pendingSeats.length > 0,
+  };
+}
+
+export function getSeatValidation(booking, seatId) {
+  return booking?.gateValidation?.seatValidations?.[seatId] || null;
+}
+
 export function getInspectorBadgeProps(booking) {
   const status = normalizeBookingStatus(booking?.status);
-  if (status === "REFUNDED" || status === "CANCELLED") {
+  const admission = getAdmissionSummary(booking);
+  if (
+    status === "REFUNDED" ||
+    status === "CANCELLED" ||
+    admission.fullyRefunded
+  ) {
     return { status: "revoked", label: "REVOKED" };
   }
   if (status === "HELD") {
     return { status: "pending_auth", label: "HOLD LOCKED" };
   }
-  if (status === "CHECKED_IN" || booking?.gateValidation?.validated) {
+  if (admission.partiallyRefunded) {
+    return {
+      status: "revoked",
+      label: `${admission.refundedCount}/${admission.purchasedCount} REFUNDED`,
+    };
+  }
+  if (admission.partiallyAdmitted) {
+    return {
+      status: "verified_pass",
+      label: `${admission.admittedCount}/${admission.totalSeats} ADMITTED`,
+    };
+  }
+  if (admission.allAdmitted) {
     return { status: "verified_pass", label: "VERIFIED PASS" };
   }
   return { status: "confirmed", label: "VALID PASS" };
@@ -70,22 +175,40 @@ export function buildQrPayload(booking) {
 export function buildAuditTrail(booking) {
   if (!booking) return [];
   const status = normalizeBookingStatus(booking.status);
+  const admission = getAdmissionSummary(booking);
+  const refund = getRefundSummary(booking);
   const events = [];
 
-  if (status === "REFUNDED") {
+  if (admission.fullyRefunded || status === "REFUNDED") {
     events.push({
       id: "refund",
-      title: booking.refundReason
-        ? `Refunded (${booking.refundReason})`
+      title: refund.reason
+        ? `Refunded (${refund.reason})`
         : "Order refunded & seats released",
-      time: booking.gateValidation?.timestamp || "14:20:05",
+      time: refund.timestamp || "—",
       tone: "rose",
     });
-  } else if (booking.gateValidation?.validated || status === "CHECKED_IN") {
+  } else if (admission.partiallyRefunded) {
+    events.push({
+      id: "refund",
+      title: `${refund.seats.join(", ")} refunded (${refund.count}/${admission.purchasedCount})`,
+      time: refund.timestamp || "—",
+      tone: "rose",
+    });
+  }
+
+  if (!admission.fullyRefunded && admission.allAdmitted) {
     events.push({
       id: "gate",
-      title: `${booking.gateValidation?.turnstile || "Turnstile A"} unlatched`,
-      time: booking.gateValidation?.timestamp || "17:04:12",
+      title: `${booking.gateValidation?.turnstile || "Turnstile A"} unlatched • all seats`,
+      time: booking.gateValidation?.timestamp || "—",
+      tone: "emerald",
+    });
+  } else if (!admission.fullyRefunded && admission.partiallyAdmitted) {
+    events.push({
+      id: "gate",
+      title: `${admission.admittedSeats.join(", ")} admitted (${admission.admittedCount}/${admission.totalSeats})`,
+      time: booking.gateValidation?.timestamp || "—",
       tone: "emerald",
     });
   }
@@ -102,7 +225,7 @@ export function buildAuditTrail(booking) {
   events.push({
     id: "hold",
     title: `Seats locked (${(booking.seats || []).join(", ")})`,
-    time: booking.holdCode || "#HLD-00000",
+    time: booking.holdCode || "Hold pending",
     tone: "slate",
   });
 
@@ -258,8 +381,10 @@ export async function downloadTicketCardPng(booking, movieMeta, qrSvgElement) {
   const status = normalizeBookingStatus(booking.status);
   const isRefunded = status === "REFUNDED";
   const isHeld = status === "HELD";
-  const isCheckedIn =
-    status === "CHECKED_IN" || Boolean(booking.gateValidation?.validated);
+  const admission = getAdmissionSummary(booking);
+  const isCheckedIn = admission.allAdmitted;
+  const isPartiallyCheckedIn = admission.partiallyAdmitted;
+  const isPartiallyRefunded = admission.partiallyRefunded;
 
   // Outer backdrop
   ctx.fillStyle = "#0B0E14";
@@ -484,7 +609,7 @@ export async function downloadTicketCardPng(booking, movieMeta, qrSvgElement) {
 
   let statusText = "Ready for turnstile scan";
   let statusColor = "#94A3B8";
-  if (isRefunded) {
+  if (isRefunded || admission.fullyRefunded) {
     statusText = `Revoked at ${booking.gateValidation?.timestamp || "Box Office"}`;
     statusColor = "#FB7185";
   } else if (isHeld) {
@@ -493,6 +618,12 @@ export async function downloadTicketCardPng(booking, movieMeta, qrSvgElement) {
   } else if (isCheckedIn) {
     statusText = `Gate Validated • ${booking.gateValidation?.turnstile || "Turnstile A"}`;
     statusColor = "#34D399";
+  } else if (isPartiallyCheckedIn) {
+    statusText = `Partially Admitted • ${admission.admittedCount}/${admission.totalSeats} seats`;
+    statusColor = "#34D399";
+  } else if (isPartiallyRefunded) {
+    statusText = `Partially Refunded • ${admission.refundedCount}/${admission.purchasedCount} seats`;
+    statusColor = "#FB7185";
   }
   ctx.fillStyle = statusColor;
   ctx.font = "500 11px 'JetBrains Mono', monospace";

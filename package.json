@@ -5,14 +5,23 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/inline-dist.mjs",
+    "build:http": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "icons": "node scripts/generate-favicon.mjs",
+    "sheets": "node scripts/gsheets/cli.mjs",
+    "sheets:ping": "node scripts/gsheets/cli.mjs ping",
+    "sheets:read": "node scripts/gsheets/cli.mjs read",
+    "sheets:set": "node scripts/gsheets/cli.mjs set",
+    "sheets:sync": "node scripts/gsheets/cli.mjs sync",
+    "sheets:pull": "node scripts/gsheets/cli.mjs pull"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",
     "axios": "^1.21.1",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.80.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",

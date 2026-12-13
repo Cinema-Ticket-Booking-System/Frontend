@@ -1,6 +1,11 @@
 # Data and Service Contracts
 
-Source: `src/data/*.json` and `src/services/cinemaService.js`. Update every consumer when a shape changes.
+Source of truth: `src/data/*.json` + `src/services/cinemaService.js` + `src/utils/hallLayout.js`.
+Full ERD and derivation rules: [docs/DATA_MODEL.md](../DATA_MODEL.md).
+
+> **Single-source rule:** JSON stores facts only. Labels, capacity, occupancy, seat
+> inventory, pricing breakdowns, dashboard KPIs and availability are derived by the
+> service so two screens can never disagree.
 
 ## Shared types
 
@@ -8,7 +13,9 @@ Source: `src/data/*.json` and `src/services/cinemaService.js`. Update every cons
 type Role = "customer" | "scanner" | "admin";
 type SeatStatus = "AVAILABLE" | "SELECTED" | "HELD" | "SOLD" | "BLOCKED";
 type MovieStatus = "NOW_SHOWING" | "COMING_SOON" | "ARCHIVED";
+type SessionStatus = "Available" | "Filling" | "Sold Out" | "Scheduled" | "Cancelled";
 type Tier = "STANDARD" | "SWEET_SPOT" | "VIP_RECLINER" | "ADA_ACCESSIBLE";
+
 interface Matrix {
   rows: string[];
   columns: number;
@@ -22,27 +29,190 @@ interface TierPrice {
 
 ## src/data/movies.json — Movie[]
 
+15 titles (4 `NOW_SHOWING`, 11 `COMING_SOON`). `durationMinutes`, `rottenTomatoesScore`
+and `trailerUrl` are nullable for unreleased titles; `cast` may be omitted.
+
 ```ts
 interface Movie {
   id: string;
   title: string;
   slug: string;
   posterUrl: string;
-  durationMinutes: number;
+  durationMinutes: number | null;
   director: string;
+  cast?: string[];
   rating: string;
-  rottenTomatoesScore: number;
+  rottenTomatoesScore: number | null;
   genres: string[];
   formats: string[];
   status: MovieStatus;
-  releaseDate: string;
-  grossVelocity: number;
-  avgOccupancyRate: number;
+  releaseDate: string; // YYYY-MM-DD
   synopsis: string;
+  trailerUrl?: string | null;
+  distributor: string;
+  revenueSplitPercent: number | null;
+  dcpStatus: "Ingested" | "Media Loaded" | "KDM Pending" | "Awaiting DCP";
+  runWeeks: number;
 }
 ```
 
-## src/data/seats.json — SeatMap
+Sample record:
+
+```json
+{
+  "id": "mov_dune_p2",
+  "title": "Dune: Part Two",
+  "slug": "dune-part-two",
+  "posterUrl": "/posters/dune-part-two.jpg",
+  "durationMinutes": 166,
+  "director": "Denis Villeneuve",
+  "cast": ["Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Javier Bardem"],
+  "rating": "PG-13",
+  "rottenTomatoesScore": 93,
+  "genres": ["Sci-Fi", "Adventure"],
+  "formats": ["IMAX Dual Laser", "Dolby Atmos", "70mm"],
+  "status": "NOW_SHOWING",
+  "releaseDate": "2024-03-01",
+  "synopsis": "Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family.",
+  "trailerUrl": "https://www.youtube.com/watch?v=Way9Dexny3w",
+  "distributor": "Warner Bros",
+  "revenueSplitPercent": 58,
+  "dcpStatus": "Ingested",
+  "runWeeks": 4
+}
+```
+
+`getMovies()` / `getMovieById()` add **derived** fields used by admin telemetry and the
+catalog: `hallCount`, `hallNames`, `screeningsPerWeek`, `avgOccupancyRate`,
+`grossVelocity` (weekly gross) and `nextScreening`.
+
+## src/data/halls.json — Hall[]
+
+Stored layout only. `totalSeats`, `bookableSeats`, `calculatedMaxGross` and `utilization`
+are derived from `matrix` / `pricingTiers` / `seats` by `enrichHall()`.
+
+```ts
+interface Hall {
+  id: string;
+  name: string;
+  code: string; // HALL 01
+  tag: string; // IMAX Laser | VIP Lux | Standard
+  status: string;
+  features: string[];
+  curvedScreenLabel: string;
+  specs: { spacing: string; aisle: string; incline: string };
+  pricingTiers: Record<Tier, TierPrice>;
+  matrix: Matrix;
+  /** Optional per-seat layout persisted by updateHallLayout (T-24/T-25). */
+  seats?: {
+    id: string;
+    row: string;
+    col: number;
+    tier: Tier;
+    price: number;
+    status: SeatStatus;
+    accessible: boolean;
+  }[];
+}
+```
+
+Capacity is always `matrix.rows.length × matrix.columns` (Hall 1 = 128, Hall 2 = 48,
+Hall 3 = 96; facility total = 272).
+
+## src/data/showtimes.json — ShowtimeSchedule
+
+A rolling 7-day window (`2026-12-05` … `2026-12-11`). Only schedule facts are stored.
+
+```ts
+interface Session {
+  id: string; // unique across the whole window
+  movieId: string;
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  basePrice: number;
+}
+
+interface ShowtimeDay {
+  date: string; // YYYY-MM-DD
+  halls: { hallId: string; sessions: Session[] }[];
+}
+
+interface ShowtimeSchedule {
+  date: string; // published/default day = days[0].date
+  timelineWindow: { startHour: number; endHour: number; stepMinutes: number };
+  days: ShowtimeDay[]; // oldest first
+}
+```
+
+Derived per session by `decorateSession()`: `date`, `movieTitle`, `moviePosterUrl`,
+`hallName` (`Hall 1`), `tag`, `capacity`, `occupancyPercent`, `bookedSeats`,
+`availableSeats`, `status`, `grossRevenue`.
+
+Day KPIs (`scheduledShows`, `occupancyPercent`, `dayGross`, `sanitizationPercent`) are
+computed by `buildDayKpis()`; collisions are computed in the scheduler UI.
+
+## src/data/bookings.json — Booking[]
+
+Order facts only. Display metadata, seat details and totals are hydrated.
+
+```ts
+interface Booking {
+  orderId: string;
+  ticketCode: string;
+  holdCode: string;
+  showtimeId: string;
+  seats: string[];
+  status: "CONFIRMED" | "HELD" | "CHECKED_IN" | "REFUNDED";
+  source: string;
+  accountId?: string | null;
+  accountEmail?: string | null;
+  customer: { name: string; email: string; phone: string };
+  payment: { method: string; transactionId: string; gateway: string };
+  gateValidation: {
+    validated: boolean; // true only when every seat has been admitted
+    timestamp: string; // most recent admission
+    turnstile: string;
+    checkedInSeats: string[]; // per-seat gate admissions (QR passes are per seat)
+    seatValidations: Record<string, { timestamp: string; turnstile: string }>;
+  };
+  refundReason?: string;
+  refundedSeats: string[]; // per-seat refunds (QR passes are per seat)
+  seatRefunds: Record<string, { timestamp: string; reason: string; amount: number }>;
+  holdExpiresInSeconds?: number; // HELD rows only
+}
+```
+
+`hydrateBooking()` adds:
+
+```ts
+interface HydratedBooking extends Booking {
+  movieId: string;
+  movieTitle: string;
+  posterUrl: string;
+  rating: string;
+  durationMinutes: number | null;
+  format: string;
+  hallId: string;
+  hall: string; // Hall 1
+  hallName: string; // IMAX Grand Theater
+  date: string;
+  showtime: string; // HH:mm
+  endTime: string;
+  seatDetails: { id: string; row: string; col: number; tier: Tier; price: number; status: SeatStatus; accessible: boolean }[];
+  pricingBreakdown: {
+    ticketCount: number;
+    subtotal: number;
+    imaxSurcharge: number;
+    serviceFee: number;
+    tax: number;
+    total: number;
+  };
+}
+```
+
+All ten seeded bookings point at sessions in the 7-day window and real seats in their hall.
+
+## Derived: SeatMap (`getSeatMap(showtimeId)`)
 
 ```ts
 interface Seat {
@@ -51,52 +221,59 @@ interface Seat {
   col: number;
   tier: Tier;
   price: number;
-  status: SeatStatus;
+  status: "AVAILABLE" | "HELD" | "SOLD" | "BLOCKED";
   accessible: boolean;
 }
 interface SeatMap {
   showtimeId: string;
+  movieId: string;
+  movieTitle: string;
   hallId: string;
-  hallName: string;
-  showtimeLabel: string;
-  holdDurationSeconds: number;
+  hallName: string; // "Hall 1 — IMAX Grand Theater"
+  showtimeLabel: string; // "Dune: Part Two (IMAX Laser) • Today, Dec 5 • 10:30 • 68/128 seats (53% Booked)"
+  curvedScreenLabel: string;
+  holdDurationSeconds: number; // 300
   matrix: Matrix;
-  pricingTiers: Record<string, TierPrice>;
+  pricingTiers: Record<Tier, TierPrice>;
   seats: Seat[];
 }
 ```
 
-## src/data/bookings.json — Booking[]
+Seat inventory is generated deterministically from the session id + `basePrice`, then
+overlaid with booking statuses. `holdSeats`/`releaseSeats` mutate that in-memory inventory.
+
+## Derived: Dashboard (`getDashboardMetrics({ date })`)
 
 ```ts
-interface Booking {
-  orderId: string;
-  holdCode: string;
-  ticketCode: string;
-  showtimeId?: string;
-  movieId?: string;
-  hallId?: string;
-  source: string;
-  status: string;
-  seats: string[];
-  accountId?: string | null; // owning customer account (usr_customer_*)
-  accountEmail?: string | null; // owning login email; delivery email stays in customer.email
-  customer: { name: string; email: string; phone: string };
-  movieTitle: string;
-  format: string;
-  hall: string;
-  showtime: string;
-  pricingBreakdown: {
-    subtotal: number;
-    imaxSurcharge: number;
-    serviceFee: number;
-    tax: number;
-    total: number;
+interface Dashboard {
+  date: string;
+  availableDates: { date: string; label: string }[]; // published window
+  hallFilters: { id: string; hallKey: string; label: string; totalSeats: number }[];
+  systemStatus: { online: boolean; node: string; activeHalls: number; mode: string; date: string };
+  kpis: {
+    totalBookings: { value: number; deltaPercent: number; subtext: string };
+    confirmedSales: { value: number; currency: "USD"; deltaAmount: number; subtext: string };
+    occupancyRate: { ratePercent: number; capacity: number; peakTime: string };
   };
-  payment: { method: string; transactionId: string; gateway: string };
-  gateValidation: { validated: boolean; timestamp: string; turnstile: string };
+  turnoverAlert: {
+    movieId: string; movieTitle: string; hall: string;
+    status: string; subtext: string; countdownText: string;
+    turnstileFlow: {
+      gateHealthPercent: number; totalEntries: number;
+      flowDistribution: number[]; buckets: { label: string; entries: number }[];
+    };
+  } | null;
+  showtimesOccupancy: {
+    id: string; movieId: string; movieTitle: string; format: string; posterUrl: string;
+    hallId: string; hall: string; hallName: string; time: string; price: number;
+    occupancy: { booked: number; total: number; percentage: number };
+    status: SessionStatus;
+  }[];
 }
 ```
+
+There is no `dashboard.json`; every field is derived from the published schedule,
+halls, seat inventory and bookings.
 
 ## src/data/users.json — User[]
 
@@ -118,164 +295,40 @@ interface User {
 }
 ```
 
-## src/data/halls.json — Hall[]
-
-```ts
-interface Hall {
-  id: string;
-  name: string;
-  code: string;
-  status: string;
-  utilization: number;
-  totalSeats: number;
-  bookableSeats: number;
-  features: string[];
-  curvedScreenLabel: string;
-  specs: { spacing: string; aisle: string; incline: string };
-  pricingTiers: Record<string, TierPrice>;
-  matrix: Matrix;
-  calculatedMaxGross: number;
-}
-```
-
-## src/data/showtimes.json — ShowtimeDay
-
-```ts
-interface Session {
-  id: string;
-  movieId: string;
-  movieTitle: string;
-  startTime: string;
-  endTime: string;
-  basePrice: number;
-  occupancyPercent: number;
-  status: string;
-  grossRevenue?: number;
-  foodAndBeverageYield?: number;
-  vipPodReserve?: number;
-  cleaningBufferMinutes?: number;
-}
-interface ShowtimeDay {
-  date: string;
-  timelineWindow: { startHour: number; endHour: number; stepMinutes: number };
-  kpis: {
-    scheduledShows: number;
-    collisionStatus: string;
-    occupancyPercent: number;
-    dayGross: number;
-    sanitizationPercent: number;
-  };
-  halls: {
-    hallId: string;
-    hallName: string;
-    tag: string;
-    capacity: number;
-    sessions: Session[];
-  }[];
-}
-```
-
-## src/data/dashboard.json — Dashboard
-
-```ts
-interface Dashboard {
-  date: string;
-  availableDates: { date: string; label: string }[];
-  hallFilters: {
-    id: string;
-    hallKey: string;
-    label: string;
-    totalSeats: number;
-  }[];
-  systemStatus: {
-    online: boolean;
-    node: string;
-    activeHalls: number;
-    mode: string;
-    date: string;
-  };
-  kpis: {
-    totalBookings: { value: number; deltaPercent: number; subtext: string };
-    confirmedSales: {
-      value: number;
-      currency: string;
-      deltaAmount: number;
-      subtext: string;
-    };
-    occupancyRate: { ratePercent: number; capacity: number; peakTime: string };
-  };
-  turnoverAlert: {
-    movieId: string;
-    movieTitle: string;
-    hall: string;
-    status: string;
-    subtext: string;
-    countdownText: string;
-    turnstileFlow: {
-      gateHealthPercent: number;
-      totalEntries: number;
-      flowDistribution: number[];
-      buckets: { label: string; entries: number }[];
-    };
-  };
-  showtimesOccupancy: {
-    id: string;
-    movieId: string;
-    movieTitle: string;
-    format: string;
-    posterUrl: string;
-    hallId: string;
-    hall: string;
-    hallName?: string;
-    time: string;
-    price: number;
-    status: string;
-    occupancy: { booked: number; total: number; percentage: number };
-  }[];
-}
-```
-Note: `dashboard.json` also stores `snapshotsByDate` keyed by `YYYY-MM-DD` (`2026-10-25`, `2026-10-26`); `cinemaService.getDashboardMetrics({ date })` resolves the matching snapshot, computes live occupancy from `seatInventory.json` + session orders, and enriches `hallFilters`, `activeHalls`, and `posterUrl` from `halls.json` and `movies.json`.
-
-## src/data/seatInventory.json — Record<string, ShowtimeSeatInventory>
-
-```ts
-interface ShowtimeSeatInventory {
-  movieId: string;
-  movieTitle: string;
-  hallId: string;
-  date: string;
-  time: string;
-  soldSeats: string[];
-  heldSeats: string[];
-  blockedSeats: string[];
-}
-```
-Note: Seat availability is scoped per `showtimeId` (which links `movieId` + `hallId` + `date` + `time`), never shared globally across movies in the same hall. Initialized with `bookings.json` at startup and mutated in memory by `holdSeats()` and `createBooking()`.
-
 ## cinemaService methods
 
-`USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== "false"` — mock by default; only literal `"false"` calls REST. Sole export is `cinemaService`. Mock promises resolve after 150 ms; REST uses `apiClient` (`VITE_API_BASE_URL`, Bearer `cinelux_token`).
+`USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== "false"` — mock by default; only
+literal `"false"` calls REST. Mock promises resolve after 150 ms; REST uses `apiClient`
+(`VITE_API_BASE_URL`, Bearer `cinelux_token`).
 
-| Method (exact params)                        | Return                                                                                           | Mock behavior                                                                                             | REST endpoint                                       |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `getUsers()`                                 | `Promise<User[]>`                                                                                | users.json plus registered users (localStorage), passwords included                                       | `GET /users`                                        |
-| `login({ email, password })`                 | `Promise<{ user: User without password; token: string; refreshToken?: string }>`                 | email case-insensitive; requires a matching password; checks users.json + registered users; rejects Invalid email or password; returns `mock-refresh-<userId>`                 | `POST /auth/login`                                  |
-| `register({ name, email, password, phone })` | `Promise<{ user: User without password; token: string; refreshToken?: string }>`                 | requires name/email/password, rejects duplicate email, role customer, cinePassBalance 25, persisted in `cinelux_registered_users`, returns `mock-refresh-<userId>` | `POST /auth/register`                               |
-| `getMovies({ status, search } = {})`         | `Promise<Movie[]>`                                                                               | filters status unless ALL and title/genre contains search                                                 | `GET /movies` with params                           |
-| `getMovieById(id)`                           | `Promise<Movie \| null>`                                                                         | returns match or null                                                                                     | `GET /movies/:id`                                   |
-| `getDashboardMetrics({ date } = {})`         | `Promise<Dashboard>`                                                                             | resolves snapshot from dashboard.json snapshotsByDate[date], enriches hallFilters/activeHalls from halls.json & posterUrl from movies.json | `GET /admin/dashboard/metrics`                      |
-| `getHalls()`                                 | `Promise<Hall[]>`                                                                                | cloned halls.json                                                                                         | `GET /admin/auditoriums`                            |
-| `updateHallLayout(hallId, layoutPayload)`    | `Promise<Hall>`                                                                                  | merges hall or builds new object; not persisted                                                           | `PUT /admin/auditoriums/:hallId/layout`             |
-| `getShowtimes({ date } = {})`                | `Promise<ShowtimeDay>`                                                                           | showtimes.json with date override                                                                         | `GET /admin/showtimes`                              |
-| `createShowtime(payload)`                    | `Promise<{ id: string } & typeof payload>`                                                       | returns id sess_timestamp plus payload                                                                    | `POST /admin/showtimes`                             |
-| `getSeatMap(showtimeId)`                     | `Promise<SeatMap>`                                                                               | builds SeatMap from halls.json matrix + explicit sold/held/blocked sets in seatInventory.json (+ bookings.json); falls back to seats.json for st_1024_01 | `GET /showtimes/:showtimeId/seats`                  |
-| `holdSeats(showtimeId, seatIds)`             | `Promise<{ holdCode: string; showtimeId: string; seatIds: string[]; expiresInSeconds: number }>` | rejects if any seat is sold/blocked; adds seatIds to in-memory heldSeats for showtimeId; returns #HLD-84920 and 300s | `POST /showtimes/:showtimeId/hold` body { seatIds } |
-| `releaseSeats(showtimeId, seatIds)`          | `Promise<{ showtimeId: string; seatIds: string[]; released: boolean }>`                          | removes seatIds from in-memory heldSeats for showtimeId                                                  | `POST /showtimes/:showtimeId/release` body { seatIds } |
-| `getBookings(params = {})` | `Promise<Booking[]>` | bookings.json plus persisted user orders (`cinelux_user_orders`); `accountId`/`accountEmail` scope the list to one customer with case-insensitive email fallback on `accountEmail`/`customer.email`; also supports status/date/search filters | `GET /bookings` with params |
-| `createBooking(payload)` | `Promise<Booking>` | generates orderId, ticketCode, source POS-WEB-01, status CONFIRMED; stamps `accountId`/`accountEmail` from the payload and persists account-owned orders; moves seats from heldSeats to soldSeats in showtimeId inventory & updates dashboard KPIs | `POST /bookings` |
-| `checkInBooking(orderId, turnstile)` | `Promise<Booking>` | marks booking CHECKED_IN with gateValidation timestamp and turnstile | `POST /admin/bookings/:orderId/verify-qr` |
-| `refundBooking(orderId, reason)` | `Promise<Booking>` | marks booking REFUNDED and frees seats from soldSeats/heldSeats | `POST /admin/bookings/:orderId/refund` |
-| `releaseBookingHold(orderId)` | `Promise<Booking>` | releases HELD booking seats from heldSeats and marks order released | `POST /admin/bookings/:orderId/release` |
+| Method (exact params) | Return | Mock behavior | REST endpoint |
+| --- | --- | --- | --- |
+| `getUsers()` | `Promise<User[]>` | users.json + registered users (localStorage) | `GET /users` |
+| `login({ email, password })` | `Promise<{ user, token }>` | email case-insensitive; rejects invalid credentials | `POST /auth/login` |
+| `register({ name, email, password, phone })` | `Promise<{ user, token }>` | rejects duplicates; role customer; persists | `POST /auth/register` |
+| `getMovies({ status, search } = {})` | `Promise<Movie[]>` | filters + derived schedule telemetry | `GET /movies` |
+| `getMovieById(id)` | `Promise<Movie \| null>` | enriched catalog record | `GET /movies/:id` |
+| `createMovie(payload)` | `Promise<Movie>` | normalizes + prepends to the catalog | `POST /admin/movies` |
+| `updateMovie(id, payload)` | `Promise<Movie>` | merges and re-enriches | `PUT /admin/movies/:id` |
+| `deleteMovie(id)` | `Promise<Movie>` | removes from the catalog | `DELETE /admin/movies/:id` |
+| `importMovies(list)` | `Promise<Movie[]>` | upserts a batch (bulk import) | `POST /admin/movies/import` |
+| `getMovieShowtimes(movieId, { date } = {})` | `Promise<{ movieId, date, dates[], halls[] }>` | published dates + per-session availability | `GET /movies/:id/showtimes` |
+| `getDashboardMetrics({ date } = {})` | `Promise<Dashboard>` | derives day KPIs/rows/turnover alert | `GET /admin/dashboard/metrics` |
+| `getHalls()` | `Promise<Hall[]>` | enriched hall clones (capacity/max gross/utilization) | `GET /admin/auditoriums` |
+| `updateHallLayout(hallId, layoutPayload)` | `Promise<Hall>` | merges matrix/tiers/seats and returns enriched hall | `PUT /admin/auditoriums/:id/layout` |
+| `getShowtimes({ date } = {})` | `Promise<ShowtimeDay>` | published day (or empty shells for unscheduled dates) | `GET /admin/showtimes` |
+| `getShowtimeWeek({ date } = {})` | `Promise<{ weekStart, timelineWindow, days }>` | rolling 7 days starting at `date` | `GET /admin/showtimes/week` |
+| `createShowtime(payload)` | `Promise<Session>` | registers a runtime session with an empty inventory | `POST /admin/showtimes` |
+| `updateShowtime(id, patch)` | `Promise<Session>` | date-scoped override (reschedule/price/status/buffer) | `PUT /admin/showtimes/:id` |
+| `deleteShowtime(id)` | `Promise<Session>` | marks the session Cancelled | `DELETE /admin/showtimes/:id` |
+| `getSeatMap(showtimeId)` | `Promise<SeatMap \| null>` | derived matrix + inventory + pricing | `GET /showtimes/:id/seats` |
+| `holdSeats(showtimeId, seatIds)` | `Promise<{ holdCode, showtimeId, seatIds, expiresInSeconds }>` | rejects sold/blocked; adds to heldSeats; 300 s | `POST /showtimes/:id/hold` |
+| `releaseSeats(showtimeId, seatIds)` | `Promise<{ showtimeId, seatIds, released }>` | removes held seats | `POST /showtimes/:id/release` |
+| `getBookings(params = {})` | `Promise<HydratedBooking[]>` | ledger + persisted orders; account/status/date/search filters | `GET /bookings` |
+| `createBooking(payload)` | `Promise<HydratedBooking>` | validates seats, derives screening/pricing, persists account orders | `POST /bookings` |
+| `checkInBooking(orderId, turnstile, seatId?)` | `Promise<HydratedBooking>` | admits one seat when `seatId` is supplied, otherwise every pending seat; order becomes CHECKED_IN only when all seats are admitted | `POST /admin/bookings/:id/verify-qr` |
+| `refundBooking(orderId, reason, seatIds?)` | `Promise<HydratedBooking>` | refunds the listed seats (default: every remaining seat), releases them back to the seat map; the order becomes REFUNDED only when all seats are refunded | `POST /admin/bookings/:id/refund` |
+| `releaseBookingHold(orderId)` | `Promise<HydratedBooking>` | releases held seats and marks the order RELEASED | `POST /admin/bookings/:id/release` |
 
 ## Auth session, API client & query cache
 
@@ -286,7 +339,19 @@ Note: Seat availability is scoped per `showtimeId` (which links `movieId` + `hal
 - `src/lib/queryClient.js` — shared TanStack `QueryClient`: `staleTime` 30 s, `gcTime` 5 min, no window-focus refetch, query retry up to 2 times except 400/401/403/404/422, mutations never retry. `src/main.jsx` mounts `QueryClientProvider` around `App`.
 
 Customer ownership rules:
-- `MyTicketsPage` (`/my-tickets`) and `CheckoutPage` (`/checkout`) require a signed-in account; each renders `<Navigate to="/login" state={{ from: location }} replace />` when `useAuth().isAuthenticated` is false.
-- `MyTicketsPage` and the `CustomerNavbar` ticket badge call `getBookings({ accountId: user.id, accountEmail: user.email })` and then keep only rows owned by that account — never the full mock ledger.
-- `CheckoutPage` sends `accountId` + `accountEmail` in the `createBooking` payload so the confirmed order belongs to the purchaser even when the QR delivery email differs.
-- Demo customer accounts (`usr_customer_01`, `usr_customer_02`) own seeded bookings in `bookings.json`; all other seeded rows stay unowned (admin ledger only).
+
+- `MyTicketsPage` and `CheckoutPage` require a signed-in account; both redirect to
+  `/login` when `useAuth().isAuthenticated` is false.
+- `MyTicketsPage` and the `CustomerNavbar` badge call
+  `getBookings({ accountId: user.id, accountEmail: user.email })` and keep only rows owned
+  by that account — never the full mock ledger.
+- `CheckoutPage` sends `accountId` + `accountEmail`; screening metadata and prices are
+  derived by the service, not by the page.
+- Demo customers (`usr_customer_01`, `usr_customer_02`) own seeded bookings; HELD guest
+  orders stay unowned for the admin ledger.
+
+## Removed fixtures
+
+`src/data/seats.json`, `src/data/seatInventory.json` and `src/data/dashboard.json` were
+deleted. Seat maps, inventory and dashboard telemetry are now derived; keeping edited
+copies of them was the source of stale dates (Oct 24) and mismatched hall capacities.

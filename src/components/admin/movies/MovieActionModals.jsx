@@ -147,7 +147,10 @@ export function MovieDetailModal({ movie, onClose, onEdit }) {
                   {movie.rating}
                 </span>
                 <span className="px-2 py-0.5 rounded border border-emerald-500/25 bg-emerald-500/10 text-[11px] font-mono text-emerald-400">
-                  {movie.rottenTomatoesScore}% RT
+                  {movie.rottenTomatoesScore === null ||
+                  movie.rottenTomatoesScore === undefined
+                    ? "Not scored"
+                    : `${movie.rottenTomatoesScore}% RT`}
                 </span>
               </div>
               <h2
@@ -160,7 +163,9 @@ export function MovieDetailModal({ movie, onClose, onEdit }) {
                 <span>Dir. {movie.director}</span>
                 <span className="inline-flex items-center gap-1 font-mono">
                   <Clock className="w-3.5 h-3.5 text-[#F59E0B]" />
-                  {movie.durationMinutes} min
+                  {movie.durationMinutes
+                    ? `${movie.durationMinutes} min`
+                    : "Runtime TBC"}
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono">
                   <Calendar className="w-3.5 h-3.5 text-[#F59E0B]" />
@@ -310,9 +315,14 @@ export function BulkImportModal({ existingIds = [], onClose, onImport }) {
             ? item.formats
             : ["Standard 2D"],
           status: item.status || "COMING_SOON",
-          releaseDate: item.releaseDate || "2026-12-15",
-          grossVelocity: Number(item.grossVelocity ?? 0),
-          avgOccupancyRate: Number(item.avgOccupancyRate ?? 0),
+          releaseDate: item.releaseDate || new Date().toISOString().slice(0, 10),
+          distributor: item.distributor || "CineLux Direct",
+          revenueSplitPercent:
+            item.revenueSplitPercent === undefined
+              ? null
+              : item.revenueSplitPercent,
+          dcpStatus: item.dcpStatus || "Awaiting DCP",
+          runWeeks: Number(item.runWeeks) || 0,
           synopsis: item.synopsis || `${item.title} theatrical DCP package.`,
         };
       });

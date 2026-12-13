@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
-import { ArrowRight, Film } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Film, Loader2 } from "lucide-react";
 import SeatGrid from "../../components/seats/SeatGrid";
 import { SEAT_STATES } from "../../components/seats/seatStates";
-import seatsData from "../../data/seats.json";
+import { cinemaService } from "../../services/cinemaService";
 import { calculateOrderTotals } from "../../utils/pricingCalculator";
 
 const MODES = ["booking", "editor"];
@@ -10,12 +10,33 @@ const MODES = ["booking", "editor"];
 export default function SeatGridPreview() {
   const [mode, setMode] = useState("booking");
   const [selectedSeatIds, setSelectedSeatIds] = useState([]);
+  const [seatMap, setSeatMap] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const seatMap = seatsData;
+  useEffect(() => {
+    let active = true;
+    async function loadDemoSeatMap() {
+      try {
+        const day = await cinemaService.getShowtimes();
+        const session = (day?.halls || [])
+          .flatMap((hall) => hall.sessions || [])
+          .find((entry) => entry.availableSeats > 0);
+        if (!session) return;
+        const map = await cinemaService.getSeatMap(session.id);
+        if (active) setSeatMap(map);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadDemoSeatMap();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const selectedSeats = useMemo(
-    () => seatMap.seats.filter((s) => selectedSeatIds.includes(s.id)),
-    [seatMap.seats, selectedSeatIds],
+    () => (seatMap?.seats || []).filter((s) => selectedSeatIds.includes(s.id)),
+    [seatMap, selectedSeatIds],
   );
 
   const totals = useMemo(
@@ -32,6 +53,23 @@ export default function SeatGridPreview() {
     );
   };
 
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#0B0E14] flex items-center justify-center gap-2 text-slate-400">
+        <Loader2 className="w-5 h-5 animate-spin text-amber-500" />
+        Loading demo seat map…
+      </div>
+    );
+  }
+
+  if (!seatMap) {
+    return (
+      <div className="min-h-screen bg-[#0B0E14] flex items-center justify-center text-sm text-rose-300">
+        No scheduled seat map available.
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#0B0E14] pb-28">
       <div className="max-w-4xl mx-auto px-6 pt-8">
@@ -42,13 +80,12 @@ export default function SeatGridPreview() {
               <Film className="w-3.5 h-3.5 text-amber-500" />
               <span className="font-mono tracking-wider">CINELUX</span>
               <span>•</span>
-              <span>Dune: Part Two</span>
+              <span>{seatMap.movieTitle}</span>
             </div>
             <h1 className="text-xl font-bold text-slate-100">
               {seatMap.hallName}
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              DOLBY ATMOS ·{" "}
               <span className="font-mono">{seatMap.showtimeLabel}</span>
             </p>
           </div>

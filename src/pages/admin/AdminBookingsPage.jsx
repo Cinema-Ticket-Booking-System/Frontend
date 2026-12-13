@@ -11,6 +11,7 @@ import {
   QrCode,
   RefreshCw,
   RotateCcw,
+  ScanLine,
   ShieldCheck,
   Ticket,
   Unlock,
@@ -22,7 +23,9 @@ import {
   StatusBadge,
 } from "../../components/admin";
 import { cinemaService } from "../../services/cinemaService";
+import { useAuth } from "../../context/useAuth";
 import LiveTicketInspector from "../../components/admin/bookings/LiveTicketInspector";
+import GateScannerModal from "../../components/admin/bookings/GateScannerModal";
 import {
   ManualSaleModal,
   RefundConfirmModal,
@@ -33,6 +36,7 @@ import {
   exportBookingsToCsv,
   formatCurrency,
   formatHoldCountdown,
+  getAdmissionSummary,
   getInitials,
   getInspectorBadgeProps,
   normalizeBookingStatus,
@@ -46,6 +50,8 @@ const PAGE_SIZE = 6;
 export default function AdminBookingsPage() {
   const outletContext = useOutletContext() || {};
   const globalSearch = outletContext.searchQuery || "";
+  const { user, role } = useAuth();
+  const canScanGate = role === "admin" || role === "scanner";
 
   const [bookings, setBookings] = useState([]);
   const [movies, setMovies] = useState([]);
@@ -58,6 +64,7 @@ export default function AdminBookingsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [dateFilter, setDateFilter] = useState("ALL");
   const [currentPage, setCurrentPage] = useState(1);
+  // Inspector stays closed until an operator explicitly picks an order row.
   const [selectedOrderId, setSelectedOrderId] = useState(null);
 
   const [elapsedHoldSeconds, setElapsedHoldSeconds] = useState(0);
@@ -65,6 +72,9 @@ export default function AdminBookingsPage() {
   const [showManualModal, setShowManualModal] = useState(false);
   const [printTicketTarget, setPrintTicketTarget] = useState(null);
   const [refundTarget, setRefundTarget] = useState(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerSeedId, setScannerSeedId] = useState(null);
+  const [gateAuditLog, setGateAuditLog] = useState([]);
   const [feedback, setFeedback] = useState(null);
 
   const showToast = useCallback((message, tone = "emerald") => {
@@ -93,9 +103,7 @@ export default function AdminBookingsPage() {
           Array.isArray(dashRes?.availableDates) ? dashRes.availableDates : [],
         );
         setSelectedOrderId((prev) =>
-          prev && list.some((b) => b.orderId === prev)
-            ? prev
-            : list[0]?.orderId || null,
+          prev && list.some((b) => b.orderId === prev) ? prev : null,
         );
         setError("");
       })
@@ -185,10 +193,9 @@ export default function AdminBookingsPage() {
   }, [filteredBookings, safePage]);
 
   const activeBooking = useMemo(() => {
-    if (filteredBookings.length === 0) return null;
+    if (!selectedOrderId) return null;
     return (
-      filteredBookings.find((b) => b.orderId === selectedOrderId) ||
-      filteredBookings[0]
+      filteredBookings.find((b) => b.orderId === selectedOrderId) || null
     );
   }, [filteredBookings, selectedOrderId]);
 
@@ -299,24 +306,72 @@ export default function AdminBookingsPage() {
 
   const syncUpdatedBooking = (updated) => {
     setBookings((prev) =>
-      prev.map((item) => (item.orderId === updated.orderId ? updated : item)),
+      prev.map((item) =>
+        item.orderId === updated.orderId ? { ...item, ...updated } : item,
+      ),
     );
     setSelectedOrderId(updated.orderId);
+  };
+
+  // Mock/API mutations return the raw record, so merge over the hydrated row
+  // to keep movie/hall/showtime fields rendered in the inspector.
+  const admitBooking = async (
+    booking,
+    turnstile = "Turnstile A",
+    seatId = null,
+  ) => {
+    const updated = await cinemaService.checkInBooking(
+      booking.orderId,
+      turnstile,
+      seatId,
+    );
+    syncUpdatedBooking(updated);
+    return updated;
   };
 
   const handleCheckIn = async (booking) => {
     setActionLoading(true);
     try {
-      const updated = await cinemaService.checkInBooking(
-        booking.orderId,
-        "Turnstile A",
+      const updated = await admitBooking(booking, "Turnstile A");
+      const admission = getAdmissionSummary(updated);
+      showToast(
+        admission.totalSeats > 1
+          ? `${updated.orderId} checked in — ${admission.admittedCount}/${admission.totalSeats} seats admitted at Turnstile A.`
+          : `${updated.orderId} checked in at Turnstile A.`,
       );
-      syncUpdatedBooking(updated);
-      showToast(`${updated.orderId} checked in at Turnstile A.`);
     } catch (err) {
       showToast(err?.message || "Failed to validate gate entry.", "rose");
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const logGateScan = useCallback((entry) => {
+    setGateAuditLog((prev) =>
+      [
+        {
+          ...entry,
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          time: new Date().toTimeString().slice(0, 8),
+        },
+        ...prev,
+      ].slice(0, 10),
+    );
+  }, []);
+
+  const handleGateAdmit = async (booking, turnstile, seatId = null) => {
+    try {
+      const updated = await admitBooking(booking, turnstile, seatId);
+      const admission = getAdmissionSummary(updated);
+      showToast(
+        seatId
+          ? `Seat ${seatId} on ${updated.ticketCode || updated.orderId} admitted at ${turnstile} (${admission.admittedCount}/${admission.totalSeats}).`
+          : `${updated.ticketCode || updated.orderId} admitted at ${turnstile} — ${admission.admittedCount}/${admission.totalSeats} seats.`,
+      );
+      return updated;
+    } catch (err) {
+      showToast(err?.message || "Gate validation failed.", "rose");
+      throw err;
     }
   };
 
@@ -394,9 +449,14 @@ export default function AdminBookingsPage() {
     }
   };
 
-  const handleOpenScanner = () => {
-    // TODO(T-17): Wire Live Camera QR Scanner Modal for Scanner/Admin roles
-    showToast("Live Camera QR Scanner modal will open here (T-17).", "amber");
+  const handleOpenScanner = (booking) => {
+    if (!canScanGate) {
+      showToast("Gate scanning requires the Scanner or Admin role.", "rose");
+      return;
+    }
+    const target = booking || activeBooking;
+    setScannerSeedId(target?.orderId || null);
+    setScannerOpen(true);
   };
 
   const activeBadge = getInspectorBadgeProps(activeBooking);
@@ -444,12 +504,31 @@ export default function AdminBookingsPage() {
 
           <button
             type="button"
-            disabled={!activeBooking}
             onClick={handlePrintTicket}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#1E2638] bg-[#111622] text-xs font-medium text-[#F8FAFC] hover:border-[#2A344B] disabled:opacity-40 transition"
+            title={
+              activeBooking
+                ? `Print ticket ${activeBooking.ticketCode}`
+                : "Select an order row to print its ticket"
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#1E2638] bg-[#111622] text-xs font-medium text-[#F8FAFC] hover:border-[#2A344B] transition"
           >
             <Printer className="w-3.5 h-3.5 text-[#94A3B8]" />
             <span>Print Ticket</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleOpenScanner()}
+            disabled={!canScanGate}
+            title={
+              canScanGate
+                ? "Open the live gate QR scanner"
+                : "Scanner or Admin role required"
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition"
+          >
+            <ScanLine className="w-3.5 h-3.5" />
+            <span>Gate Scanner</span>
           </button>
 
           <button
@@ -558,6 +637,7 @@ export default function AdminBookingsPage() {
       {/* Main Ledger + Live Ticket Inspector (SplitInspectorLayout) */}
       <SplitInspectorLayout
         inspectorWidth={356}
+        hideWhenEmpty
         stickyInspector={false}
         className={printTicketTarget ? "print:hidden" : ""}
         mainClassName="print:hidden"
@@ -569,6 +649,7 @@ export default function AdminBookingsPage() {
             ? `${activeBooking.orderId} • ${activeBooking.holdCode}`
             : "Select an order"
         }
+        onCloseInspector={() => setSelectedOrderId(null)}
         inspectorBadge={
           activeBooking ? (
             <StatusBadge
@@ -592,19 +673,9 @@ export default function AdminBookingsPage() {
               onPrintTicket={handlePrintTicket}
               onDownloadTicketImage={handleDownloadTicketImage}
               onOpenScanner={handleOpenScanner}
+              canScan={canScanGate}
             />
           ) : null
-        }
-        emptyInspector={
-          <div className="p-8 text-center space-y-2">
-            <QrCode className="w-8 h-8 text-slate-600 mx-auto" />
-            <p className="text-sm font-medium text-[#F8FAFC]">
-              No ticket selected
-            </p>
-            <p className="text-xs text-[#94A3B8]">
-              Select any order row from the ledger to inspect its live QR boarding pass.
-            </p>
-          </div>
         }
       >
         {/* Filter & Search Toolbar */}
@@ -625,6 +696,12 @@ export default function AdminBookingsPage() {
               options: dateSelectOptions,
             },
           ]}
+          actions={
+            <span className="text-[11px] font-mono text-[#94A3B8] whitespace-nowrap">
+              {filteredBookings.length} order
+              {filteredBookings.length === 1 ? "" : "s"}
+            </span>
+          }
         />
 
         {/* Orders Data Table Card */}
@@ -669,10 +746,10 @@ export default function AdminBookingsPage() {
                     const isSelected = activeBooking?.orderId === booking.orderId;
                     const status = normalizeBookingStatus(booking.status);
                     const isHeld = status === "HELD";
-                    const isRefunded = status === "REFUNDED";
-                    const isCheckedIn =
-                      status === "CHECKED_IN" ||
-                      Boolean(booking.gateValidation?.validated);
+                    const admission = getAdmissionSummary(booking);
+                    const isCheckedIn = admission.allAdmitted;
+                    const fullyRefunded =
+                      status === "REFUNDED" || admission.fullyRefunded;
                     const rowHoldRem = isHeld
                       ? Math.max(
                           0,
@@ -736,14 +813,33 @@ export default function AdminBookingsPage() {
                         {/* Seats */}
                         <td className="py-3 px-2.5 align-middle">
                           <div className="flex items-center gap-1 flex-wrap max-w-[84px]">
-                            {(booking.seats || []).map((seat) => (
-                              <span
-                                key={seat}
-                                className="px-1.5 py-0.5 rounded border border-[#232A38] bg-[#161B26] font-mono text-[10px] font-semibold text-[#F8FAFC]"
-                              >
-                                {seat}
-                              </span>
-                            ))}
+                            {(booking.seats || []).map((seat) => {
+                              const refundedSeat =
+                                admission.refundedSeats.includes(seat);
+                              const admittedSeat =
+                                admission.admittedSeats.includes(seat);
+                              return (
+                                <span
+                                  key={seat}
+                                  title={
+                                    refundedSeat
+                                      ? `Seat ${seat} refunded & released`
+                                      : admittedSeat
+                                        ? `Seat ${seat} admitted`
+                                        : `Seat ${seat} pending gate scan`
+                                  }
+                                  className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-semibold ${
+                                    refundedSeat
+                                      ? "border-rose-500/40 bg-rose-500/10 text-rose-300 line-through"
+                                      : admittedSeat
+                                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                                        : "border-[#232A38] bg-[#161B26] text-[#F8FAFC]"
+                                  }`}
+                                >
+                                  {seat}
+                                </span>
+                              );
+                            })}
                           </div>
                         </td>
 
@@ -761,6 +857,16 @@ export default function AdminBookingsPage() {
                         <td className="py-3 px-2.5 align-middle whitespace-nowrap">
                           <div className="flex flex-col items-start gap-1">
                             <StatusBadge status={booking.status} dot />
+                            {admission.partiallyAdmitted && (
+                              <span className="font-mono text-[10px] text-emerald-300">
+                                {admission.admittedCount}/{admission.totalSeats} admitted
+                              </span>
+                            )}
+                            {admission.partiallyRefunded && (
+                              <span className="font-mono text-[10px] text-rose-300">
+                                {admission.refundedCount}/{admission.purchasedCount} refunded
+                              </span>
+                            )}
                             {isHeld && rowHoldRem !== null && (
                               <span className="font-mono text-[10px] text-[#FFC174] tabular-nums">
                                 Exp: {formatHoldCountdown(rowHoldRem)}
@@ -774,7 +880,7 @@ export default function AdminBookingsPage() {
                           className="py-3 pl-2 pr-4 align-middle text-right whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {isRefunded ? (
+                          {fullyRefunded ? (
                             <button
                               type="button"
                               onClick={() => setSelectedOrderId(booking.orderId)}
@@ -806,7 +912,9 @@ export default function AdminBookingsPage() {
                               onClick={() => handleCheckIn(booking)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[11px] font-mono font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 transition"
                             >
-                              Quick In
+                              {admission.partiallyAdmitted
+                                ? `In Remaining (${admission.pendingSeats.length})`
+                                : "Quick In"}
                             </button>
                           )}
                         </td>
@@ -903,6 +1011,23 @@ export default function AdminBookingsPage() {
           booking={printTicketTarget}
           movieMeta={activeMovieMeta}
           onClose={() => setPrintTicketTarget(null)}
+        />
+      )}
+
+      {scannerOpen && (
+        <GateScannerModal
+          bookings={bookings}
+          initialBooking={
+            bookings.find((item) => item.orderId === scannerSeedId) ||
+            activeBooking ||
+            null
+          }
+          role={role}
+          checkerName={user?.name || "Gate Staff"}
+          auditLog={gateAuditLog}
+          onAdmit={handleGateAdmit}
+          onLogScan={logGateScan}
+          onClose={() => setScannerOpen(false)}
         />
       )}
     </div>
