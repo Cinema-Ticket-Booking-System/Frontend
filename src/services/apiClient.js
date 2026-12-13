@@ -3,29 +3,8 @@ import {
   clearSession,
   notifyAuthSession,
   readAccessToken,
-  readRefreshToken,
   updateStoredTokens,
 } from "./authStorage";
-
-const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
-
-const AUTH_FREE_PATHS = ["/auth/login", "/auth/register", "/auth/refresh"];
-
-function isAuthFreePath(url = "") {
-  return AUTH_FREE_PATHS.some((path) => url.includes(path));
-}
-
-function readTokenPair(payload = {}) {
-  const body = payload?.data ?? payload;
-  return {
-    token: body?.token || body?.accessToken || null,
-    refreshToken: body?.refreshToken || null,
-  };
-}
-
-const TOKEN_KEY = "cinelux_token";
-const USER_KEY = "cinelux_user";
 
 const LOCAL_API_BASE_URL =
   import.meta.env.DEV ? "/api/v1" : "http://localhost:8080/api/v1";
@@ -51,8 +30,6 @@ function resolveApiBaseUrl() {
 
 export const API_BASE_URL = resolveApiBaseUrl();
 
-export const SESSION_EXPIRED_EVENT = "cinelux:session-expired";
-
 const AUTH_ENDPOINTS_WITHOUT_REFRESH = [
   "/auth/login",
   "/auth/register",
@@ -71,52 +48,6 @@ const apiClient = axios.create({
     "Content-Type": "application/json",
   },
 });
-
-// ---------------------------------------------------------------------------
-// Session storage — the access token lives here; the refresh token is an
-// HttpOnly cookie owned by the backend.
-// ---------------------------------------------------------------------------
-
-export function getStoredToken() {
-  try {
-    return (
-      window.localStorage.getItem(TOKEN_KEY) ||
-      window.sessionStorage.getItem(TOKEN_KEY) ||
-      null
-    );
-  } catch {
-    return null;
-  }
-}
-
-export function setStoredToken(token) {
-  for (const store of [window.localStorage, window.sessionStorage]) {
-    try {
-      if (store.getItem(TOKEN_KEY)) {
-        store.setItem(TOKEN_KEY, token);
-        return;
-      }
-    } catch {
-      // ignore unavailable storage
-    }
-  }
-  try {
-    window.localStorage.setItem(TOKEN_KEY, token);
-  } catch {
-    // ignore unavailable storage
-  }
-}
-
-export function clearStoredSession() {
-  for (const store of [window.localStorage, window.sessionStorage]) {
-    try {
-      store.removeItem(TOKEN_KEY);
-      store.removeItem(USER_KEY);
-    } catch {
-      // ignore unavailable storage
-    }
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Error normalization — backend failures are `{timestamp,status,error,message}`
@@ -180,7 +111,7 @@ async function requestNewAccessToken() {
   if (!accessToken) {
     throw new Error("Refresh response did not include an access token.");
   }
-  setStoredToken(accessToken);
+  updateStoredTokens({ token: accessToken });
   return accessToken;
 }
 
@@ -202,7 +133,7 @@ function isAuthEndpoint(url = "") {
 // ---------------------------------------------------------------------------
 
 apiClient.interceptors.request.use(async (config) => {
-  const token = getStoredToken();
+  const token = readAccessToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -234,7 +165,7 @@ apiClient.interceptors.response.use(
       config &&
       !config.__cineluxRetried &&
       !isAuthEndpoint(config.url) &&
-      Boolean(getStoredToken());
+      Boolean(readAccessToken());
 
     if (!canRefresh) {
       return Promise.reject(normalizeApiError(error));
@@ -250,8 +181,8 @@ apiClient.interceptors.response.use(
       };
       return apiClient(config);
     } catch {
-      clearStoredSession();
-      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      clearSession();
+      notifyAuthSession({ reason: "expired" });
       return Promise.reject(normalizeApiError(error));
     }
   },

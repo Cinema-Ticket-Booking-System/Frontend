@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { cinemaService, isMockApi } from "../services/cinemaService";
-import { SESSION_EXPIRED_EVENT, clearStoredSession } from "../services/apiClient";
+import {
+  clearSession as clearStoredSession,
+  onAuthSessionEvent,
+  persistSession,
+  readStoredSession,
+} from "../services/authStorage";
 import { AuthContext } from "./useAuth";
 
 export function AuthProvider({ children }) {
@@ -8,14 +13,20 @@ export function AuthProvider({ children }) {
 
   const clearSession = () => {
     clearStoredSession();
-    setSession({ token: null, user: null, remembered: true });
+    setSession({ token: null, refreshToken: null, user: null, remembered: true });
   };
 
   // The axios interceptor already rotated/cleared tokens; just mirror it here.
   useEffect(() => {
-    window.addEventListener(SESSION_EXPIRED_EVENT, clearSession);
-    return () =>
-      window.removeEventListener(SESSION_EXPIRED_EVENT, clearSession);
+    const unsubscribe = onAuthSessionEvent(() => {
+      setSession({
+        token: null,
+        refreshToken: null,
+        user: null,
+        remembered: true,
+      });
+    });
+    return unsubscribe;
   }, []);
 
   // Re-validate a restored access token against the live API (mock sessions
@@ -34,7 +45,7 @@ export function AuthProvider({ children }) {
       .catch((error) => {
         if (cancelled || error?.status !== 401) return;
         clearStoredSession();
-        setSession({ token: null, user: null, remembered: true });
+        setSession({ token: null, refreshToken: null, user: null, remembered: true });
       });
 
     return () => {

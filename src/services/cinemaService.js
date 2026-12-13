@@ -1,4 +1,5 @@
-import apiClient, { clearStoredSession } from "./apiClient";
+import apiClient from "./apiClient";
+import { clearSession } from "./authStorage";
 import usersData from "../data/users.json";
 import moviesData from "../data/movies.json";
 import bookingsData from "../data/bookings.json";
@@ -705,17 +706,22 @@ function mapAuthUser(user = {}) {
   };
 }
 
-/** Backend `AuthResponse` -> the `{ user, token }` shape the app persists. */
-function mapAuthResponse(data = {}) {
+/** Backend `AuthResponse`/mock session -> the `{ user, token, refreshToken }` shape the app persists. */
+function toAuthResult(data = {}) {
   return {
     token: data.accessToken || data.token || null,
+    refreshToken: data.refreshToken || null,
     user: mapAuthUser(data.user || {}),
   };
 }
 
+function extractApiMessage(error, fallback) {
+  return error?.message || fallback;
+}
+
 async function loginWithBackend({ email, password }) {
   const { data } = await apiClient.post("/auth/login", { email, password });
-  return mapAuthResponse(data);
+  return toAuthResult(data);
 }
 
 function enrichMovie(movie) {
@@ -1043,15 +1049,16 @@ export const cinemaService = {
       });
     }
     try {
-      const { data } = await apiClient.post("/auth/login", credentials);
-      return await toAuthResult(data);
+      const { data } = await apiClient.post("/auth/login", {
+        email: String(credentials.email || "").trim(),
+        password: credentials.password,
+      });
+      return toAuthResult(data);
     } catch (error) {
-      throw new Error(extractApiMessage(error, "Invalid email or password"), { cause: error });
+      throw new Error(extractApiMessage(error, "Invalid email or password"), {
+        cause: error,
+      });
     }
-    return loginWithBackend({
-      email: String(credentials.email || "").trim(),
-      password: credentials.password,
-    });
   },
 
   async logout() {
@@ -1062,7 +1069,7 @@ export const cinemaService = {
         // Sign-out stays local even when the API is unreachable.
       }
     }
-    clearStoredSession();
+    clearSession();
   },
 
   async fetchMe() {
@@ -1110,30 +1117,31 @@ export const cinemaService = {
         refreshToken: `mock-refresh-${newUser.id}`,
       });
     }
-    try {
-      const { data } = await apiClient.post("/auth/register", payload);
-      return await toAuthResult(data);
-    } catch (error) {
-      throw new Error(
-        extractApiMessage(error, "Unable to create your account. Please try again."),
-        { cause: error },
-      );
-    }
     const trimmedEmail = String(payload.email || "")
       .trim()
       .toLowerCase();
 
-    // `/auth/register` only returns the created user (no token), so sign in
-    // straight after to keep the register tab a one-step flow.
-    await apiClient.post("/auth/register", {
-      name: String(payload.name || "").trim(),
-      email: trimmedEmail,
-      password: payload.password,
-    });
-    return loginWithBackend({
-      email: trimmedEmail,
-      password: payload.password,
-    });
+    try {
+      // `/auth/register` only returns the created user (no token), so sign in
+      // straight after to keep the register tab a one-step flow.
+      await apiClient.post("/auth/register", {
+        name: String(payload.name || "").trim(),
+        email: trimmedEmail,
+        password: payload.password,
+      });
+      return await loginWithBackend({
+        email: trimmedEmail,
+        password: payload.password,
+      });
+    } catch (error) {
+      throw new Error(
+        extractApiMessage(
+          error,
+          "Unable to create your account. Please try again.",
+        ),
+        { cause: error },
+      );
+    }
   },
 
   // --- Movies ---
