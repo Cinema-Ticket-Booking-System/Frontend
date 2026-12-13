@@ -452,9 +452,7 @@ export default function AdminDashboardPage() {
         <KpiCard
           loading={loading && !dashboard}
           label="Total Bookings"
-          value={
-            kpis ? kpis.totalBookings.value.toLocaleString("en-US") : "—"
-          }
+          value={kpis ? kpis.totalBookings.value.toLocaleString("en-US") : "—"}
           delta={
             kpis
               ? formatSignedPercent(kpis.totalBookings.deltaPercent)
@@ -501,9 +499,7 @@ export default function AdminDashboardPage() {
               : null
           }
           metaLeft={kpis ? `Cap: ${kpis.occupancyRate.capacity}` : undefined}
-          metaRight={
-            kpis ? `Peak: ${kpis.occupancyRate.peakTime}` : undefined
-          }
+          metaRight={kpis ? `Peak: ${kpis.occupancyRate.peakTime}` : undefined}
           icon={Users}
           accent="sky"
         />
@@ -851,7 +847,9 @@ export default function AdminDashboardPage() {
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => navigate(`/showtimes/${row.id}/seats`)}
+                            onClick={() =>
+                              navigate(`/showtimes/${row.id}/seats`)
+                            }
                             title="Inspect Seat Map"
                             aria-label={`Inspect seat map for ${row.movieTitle} at ${row.time}`}
                             className="px-2.5 py-1.5 rounded-lg border border-[#1E2638] bg-[#161B26] hover:border-[#F59E0B]/50 hover:text-[#FFC174] text-xs font-medium text-[#94A3B8] transition"

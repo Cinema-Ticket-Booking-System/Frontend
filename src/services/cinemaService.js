@@ -1261,7 +1261,7 @@ export const cinemaService = {
     if (USE_MOCK_API) {
       return delay(hallsData.map(enrichHall));
     }
-    const { data } = await apiClient.get("/admin/auditoriums");
+    const { data } = await apiClient.get("/auditoriums");
     return data;
   },
 

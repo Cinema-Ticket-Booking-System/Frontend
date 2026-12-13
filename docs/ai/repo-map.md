@@ -87,6 +87,7 @@
 - `.figma-refs/` — Local cached Figma screenshots and design reference assets (`seat-map.png`, etc.) stored in-repo for reuse without repeated Figma MCP downloads.
 - `docs/AGENT_CONTEXT_BRIEF.md` — One-line pointer to tracker, repo map, contracts, handoffs, lessons.
 - `docs/ai/contracts.md` — ⚠ Data shapes plus `cinemaService` signatures and mock toggle behavior.
+- `docs/API_SPEC.md` — ⚠ Backend contract for all 30 REST calls: base URL/headers/CSRF, roles, error envelope, request bodies and response samples per endpoint.
 - `docs/ai/gsheets-bot.md` — Google Sheets service-account setup, `npm run sheets:*` commands, safety rules (dry-run, no status downgrades, masked credentials), and troubleshooting.
 - `docs/ai/handoff-protocol.md` — Agent ownership table, handoff templates, Token Discipline.
 - `docs/ai/lessons.md` — Capped 30-line ledger for repeated fixes and missing context.

@@ -348,8 +348,11 @@ Auth wiring maps backend roles (`ADMIN | STAFF | CUSTOMER`) to UI roles
 
 - `src/services/authStorage.js` — single source for session persistence. Keys: `cinelux_token` (access token), `cinelux_refresh_token`, `cinelux_user` (JSON profile), `cinelux_remember` (`"true"` → localStorage, `"false"` → sessionStorage). `persistSession()` writes all keys to the chosen store, `updateStoredTokens()` rewrites only the token pair in the active store, `clearSession()` removes them from both stores, and `notifyAuthSession()` broadcasts the `cinelux:auth-session` DOM event (`{ type: "refreshed" | "expired" }`).
 - `src/services/apiClient.js` — Axios instance (`VITE_API_BASE_URL`). The request interceptor attaches `Authorization: Bearer <cinelux_token>` except for `/auth/login`, `/auth/register`, and `/auth/refresh`. On `401` it marks the request `_retry`, performs one refresh through a bare Axios client, stores the new token pair, broadcasts `refreshed`, and replays the original request. Concurrent 401s share one in-flight refresh. If refresh fails it clears the session, broadcasts `expired`, and rejects; `AuthContext` listens to both events.
-- `POST /auth/refresh` — body `{ refreshToken }`; returns `{ token | accessToken, refreshToken? }` (top level or under `data`).
-- `POST /auth/login` / `POST /auth/register` — return `{ user, token | accessToken, refreshToken? }` (top level or under `data`). If the payload omits `user`, `cinemaService` calls `GET /auth/me` with the new token; server `message`/`detail`/`error` is surfaced through a plain `Error`.
+- `POST /auth/refresh` — no body; relies on the HttpOnly refresh cookie plus the
+  `X-XSRF-TOKEN` header fetched from `GET /auth/csrf`; returns
+  `{ token | accessToken, refreshToken? }` (top level or under `data`).
+  Full request/response bodies for every endpoint: [docs/API_SPEC.md](../API_SPEC.md).
+- `POST /auth/login` / `POST /auth/register` — return `{ user, token | accessToken, refreshToken? }` (top level or under `data`). `user` is **required**: `AuthContext` only considers a session authenticated when both `token` and `user` exist, and `toAuthResult()` does not back-fill it with `GET /auth/me`. Server `message`/`detail`/`error` is surfaced through a plain `Error`.
 - `src/lib/queryClient.js` — shared TanStack `QueryClient`: `staleTime` 30 s, `gcTime` 5 min, no window-focus refetch, query retry up to 2 times except 400/401/403/404/422, mutations never retry. `src/main.jsx` mounts `QueryClientProvider` around `App`.
 
 Customer ownership rules:
