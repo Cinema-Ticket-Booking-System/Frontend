@@ -299,13 +299,27 @@ interface User {
 
 `USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== "false"` — mock by default; only
 literal `"false"` calls REST. Mock promises resolve after 150 ms; REST uses `apiClient`
-(`VITE_API_BASE_URL`, Bearer `cinelux_token`).
+(`API_BASE_URL`, Bearer `cinelux_token`, `withCredentials`).
+
+`apiClient` (`src/services/apiClient.js`) resolves the base URL local-first: in dev a
+`localhost` `VITE_API_BASE_URL` (or none) becomes the relative `/api/v1`, which
+`vite.config.js` proxies to `VITE_API_PROXY_TARGET` (default `http://localhost:8080`) so
+the HttpOnly `refresh_token` and `XSRF-TOKEN` cookies stay same-origin. Remote hosts are
+used verbatim. A `401` on any non-auth request triggers one shared `POST /auth/refresh`
+(CSRF header from `GET /auth/csrf`), the new access token replaces `cinelux_token`, and
+the original request is replayed once; a failed refresh clears the session and emits
+`cinelux:session-expired`.
+
+Auth wiring maps backend roles (`ADMIN | STAFF | CUSTOMER`) to UI roles
+(`admin | scanner | customer`) and `AuthResponse.accessToken` to `token`.
 
 | Method (exact params) | Return | Mock behavior | REST endpoint |
 | --- | --- | --- | --- |
 | `getUsers()` | `Promise<User[]>` | users.json + registered users (localStorage) | `GET /users` |
-| `login({ email, password })` | `Promise<{ user, token }>` | email case-insensitive; rejects invalid credentials | `POST /auth/login` |
-| `register({ name, email, password, phone })` | `Promise<{ user, token }>` | rejects duplicates; role customer; persists | `POST /auth/register` |
+| `login({ email, password })` | `Promise<{ user, token }>` | email case-insensitive; rejects invalid credentials | `POST /auth/login` → `{accessToken, tokenType, expiresIn, user}`; maps `accessToken`→`token` + role |
+| `register({ name, email, password, phone })` | `Promise<{ user, token }>` | rejects duplicates; role customer; persists | `POST /auth/register` (201, no token) then auto `POST /auth/login`; only `name/email/password` are sent |
+| `logout()` | `Promise<void>` | clears local session | `POST /auth/logout` (CSRF header) then clears `cinelux_token`/`cinelux_user` |
+| `fetchMe()` | `Promise<User \| null>` | resolves `null` (mock session already carries the user) | `GET /users/me`; used to validate a restored token |
 | `getMovies({ status, search } = {})` | `Promise<Movie[]>` | filters + derived schedule telemetry | `GET /movies` |
 | `getMovieById(id)` | `Promise<Movie \| null>` | enriched catalog record | `GET /movies/:id` |
 | `createMovie(payload)` | `Promise<Movie>` | normalizes + prepends to the catalog | `POST /admin/movies` |

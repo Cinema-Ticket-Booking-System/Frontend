@@ -1,4 +1,4 @@
-import apiClient from "./apiClient";
+import apiClient, { clearStoredSession } from "./apiClient";
 import usersData from "../data/users.json";
 import moviesData from "../data/movies.json";
 import bookingsData from "../data/bookings.json";
@@ -9,6 +9,12 @@ import { calculateOrderTotals } from "../utils/pricingCalculator";
 import { assetUrl } from "../utils/assets";
 
 const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== "false";
+
+/** Exposed so the auth bootstrap can skip `/users/me` while mocks are active. */
+export const isMockApi = USE_MOCK_API;
+
+// Backend roles (ADMIN | STAFF | CUSTOMER) vs UI roles (admin | scanner | customer).
+const ROLE_MAP = { ADMIN: "admin", STAFF: "scanner", CUSTOMER: "customer" };
 
 const delay = (result, ms = 150) =>
   new Promise((resolve) => setTimeout(() => resolve(result), ms));
@@ -686,6 +692,32 @@ function sanitizeUser(user) {
   return safeUser;
 }
 
+function normalizeRole(role) {
+  const key = String(role || "").toUpperCase();
+  return ROLE_MAP[key] || String(role || "").toLowerCase() || "customer";
+}
+
+function mapAuthUser(user = {}) {
+  return {
+    ...user,
+    id: user.id === undefined || user.id === null ? user.id : String(user.id),
+    role: normalizeRole(user.role),
+  };
+}
+
+/** Backend `AuthResponse` -> the `{ user, token }` shape the app persists. */
+function mapAuthResponse(data = {}) {
+  return {
+    token: data.accessToken || data.token || null,
+    user: mapAuthUser(data.user || {}),
+  };
+}
+
+async function loginWithBackend({ email, password }) {
+  const { data } = await apiClient.post("/auth/login", { email, password });
+  return mapAuthResponse(data);
+}
+
 function enrichMovie(movie) {
   const sessions = getSessionRecords()
     .filter((session) => session.movieId === movie.id)
@@ -1016,6 +1048,27 @@ export const cinemaService = {
     } catch (error) {
       throw new Error(extractApiMessage(error, "Invalid email or password"), { cause: error });
     }
+    return loginWithBackend({
+      email: String(credentials.email || "").trim(),
+      password: credentials.password,
+    });
+  },
+
+  async logout() {
+    if (!USE_MOCK_API) {
+      try {
+        await apiClient.post("/auth/logout");
+      } catch {
+        // Sign-out stays local even when the API is unreachable.
+      }
+    }
+    clearStoredSession();
+  },
+
+  async fetchMe() {
+    if (USE_MOCK_API) return null;
+    const { data } = await apiClient.get("/users/me");
+    return mapAuthUser(data);
   },
 
   async register(payload = {}) {
@@ -1066,6 +1119,21 @@ export const cinemaService = {
         { cause: error },
       );
     }
+    const trimmedEmail = String(payload.email || "")
+      .trim()
+      .toLowerCase();
+
+    // `/auth/register` only returns the created user (no token), so sign in
+    // straight after to keep the register tab a one-step flow.
+    await apiClient.post("/auth/register", {
+      name: String(payload.name || "").trim(),
+      email: trimmedEmail,
+      password: payload.password,
+    });
+    return loginWithBackend({
+      email: trimmedEmail,
+      password: payload.password,
+    });
   },
 
   // --- Movies ---

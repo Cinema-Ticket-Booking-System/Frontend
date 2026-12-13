@@ -1,34 +1,46 @@
 import { useEffect, useState } from "react";
-import { cinemaService } from "../services/cinemaService";
-import {
-  clearSession,
-  onAuthSessionEvent,
-  persistSession,
-  readStoredSession,
-} from "../services/authStorage";
+import { cinemaService, isMockApi } from "../services/cinemaService";
+import { SESSION_EXPIRED_EVENT, clearStoredSession } from "../services/apiClient";
 import { AuthContext } from "./useAuth";
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(() => readStoredSession());
 
+  const clearSession = () => {
+    clearStoredSession();
+    setSession({ token: null, user: null, remembered: true });
+  };
+
+  // The axios interceptor already rotated/cleared tokens; just mirror it here.
   useEffect(() => {
-    return onAuthSessionEvent((detail) => {
-      if (detail?.type === "refreshed" && detail.token) {
-        setSession((current) => ({
-          ...current,
-          token: detail.token,
-          refreshToken: detail.refreshToken ?? current.refreshToken,
-        }));
-      } else if (detail?.type === "expired") {
-        setSession({
-          token: null,
-          refreshToken: null,
-          user: null,
-          remembered: true,
-        });
-      }
-    });
+    window.addEventListener(SESSION_EXPIRED_EVENT, clearSession);
+    return () =>
+      window.removeEventListener(SESSION_EXPIRED_EVENT, clearSession);
   }, []);
+
+  // Re-validate a restored access token against the live API (mock sessions
+  // already carry their user object).
+  useEffect(() => {
+    if (isMockApi || !session.token) return undefined;
+
+    let cancelled = false;
+    cinemaService
+      .fetchMe()
+      .then((user) => {
+        if (!cancelled && user) {
+          setSession((previous) => ({ ...previous, user }));
+        }
+      })
+      .catch((error) => {
+        if (cancelled || error?.status !== 401) return;
+        clearStoredSession();
+        setSession({ token: null, user: null, remembered: true });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session.token]);
 
   const login = async ({ email, password, rememberMe = true }) => {
     const result = await cinemaService.login({ email, password });
@@ -59,14 +71,13 @@ export function AuthProvider({ children }) {
     return result;
   };
 
-  const logout = () => {
+  const logout = async () => {
     clearSession();
-    setSession({
-      token: null,
-      refreshToken: null,
-      user: null,
-      remembered: true,
-    });
+    try {
+      await cinemaService.logout();
+    } catch {
+      // Sign-out is already complete locally.
+    }
   };
 
   const value = {
