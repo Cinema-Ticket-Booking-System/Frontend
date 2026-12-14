@@ -33,6 +33,8 @@ export const API_BASE_URL = resolveApiBaseUrl();
 const AUTH_ENDPOINTS_WITHOUT_REFRESH = [
   "/auth/login",
   "/auth/register",
+  "/auth/forgot-password",
+  "/auth/reset-password",
   "/auth/refresh",
   "/auth/csrf",
   "/auth/logout",

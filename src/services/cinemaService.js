@@ -1015,6 +1015,61 @@ function buildTurnoverAlert(sessions, checkedInBookings, gateHealthPercent) {
 }
 
 // ---------------------------------------------------------------------------
+// Password recovery — mock reset tokens mirror the 15-minute email link so the
+// flow stays testable with `VITE_USE_MOCK_API`.
+// ---------------------------------------------------------------------------
+
+const PASSWORD_RESETS_STORAGE_KEY = "cinelux_password_resets";
+const PASSWORD_RESET_TTL_SECONDS = 900;
+
+function readPasswordResets() {
+  try {
+    const raw = window.localStorage.getItem(PASSWORD_RESETS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((entry) => entry?.token && entry?.email)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistPasswordResets(resets) {
+  try {
+    window.localStorage.setItem(
+      PASSWORD_RESETS_STORAGE_KEY,
+      JSON.stringify(resets),
+    );
+  } catch {
+    // Ignore storage access errors (private mode / quota)
+  }
+}
+
+function createMockResetToken() {
+  const bytes = new Uint8Array(24);
+  if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) {
+      bytes[index] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
+}
+
+function toPasswordResetResult(data, fallbackMessage) {
+  return {
+    message: data?.message || fallbackMessage,
+    expiresInSeconds:
+      data?.expiresInSeconds ??
+      data?.expiresIn ??
+      PASSWORD_RESET_TTL_SECONDS,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Public service
 // ---------------------------------------------------------------------------
 
@@ -1138,6 +1193,133 @@ export const cinemaService = {
         extractApiMessage(
           error,
           "Unable to create your account. Please try again.",
+        ),
+        { cause: error },
+      );
+    }
+  },
+
+  async forgotPassword({ email } = {}) {
+    const normalizedEmail = String(email || "")
+      .trim()
+      .toLowerCase();
+
+    if (!normalizedEmail) {
+      throw new Error("Please enter your email address.");
+    }
+
+    if (USE_MOCK_API) {
+      const account = [...usersData, ...registeredMockUsers].find(
+        (user) => user.email.toLowerCase() === normalizedEmail,
+      );
+
+      let demoResetToken = null;
+      if (account) {
+        demoResetToken = createMockResetToken();
+        const resets = readPasswordResets().filter(
+          (entry) => entry.email !== normalizedEmail,
+        );
+        resets.push({
+          token: demoResetToken,
+          email: normalizedEmail,
+          expiresAt: Date.now() + PASSWORD_RESET_TTL_SECONDS * 1000,
+        });
+        persistPasswordResets(resets);
+      }
+
+      return delay({
+        message:
+          "If an account exists for that email, a password reset link has been sent.",
+        expiresInSeconds: PASSWORD_RESET_TTL_SECONDS,
+        demoResetToken,
+      });
+    }
+
+    try {
+      const { data } = await apiClient.post("/auth/forgot-password", {
+        email: normalizedEmail,
+      });
+      return toPasswordResetResult(
+        data,
+        "If an account exists for that email, a password reset link has been sent.",
+      );
+    } catch (error) {
+      throw new Error(
+        extractApiMessage(
+          error,
+          "We could not send the reset link. Please try again shortly.",
+        ),
+        { cause: error },
+      );
+    }
+  },
+
+  async resetPassword({ token, newPassword, confirmPassword } = {}) {
+    const resetToken = String(token || "").trim();
+
+    if (!resetToken) {
+      throw new Error("This reset link is missing its token.");
+    }
+    if (newPassword !== confirmPassword) {
+      throw new Error("Passwords do not match.");
+    }
+
+    if (USE_MOCK_API) {
+      const resets = readPasswordResets();
+      const entry = resets.find((item) => item.token === resetToken);
+
+      if (!entry) {
+        throw new Error(
+          "This reset link is invalid or has already been used. Request a new one.",
+        );
+      }
+      if (entry.expiresAt < Date.now()) {
+        persistPasswordResets(
+          resets.filter((item) => item.token !== resetToken),
+        );
+        throw new Error(
+          "This reset link has expired. Request a new one to continue.",
+        );
+      }
+
+      const account = [...usersData, ...registeredMockUsers].find(
+        (user) => user.email.toLowerCase() === entry.email,
+      );
+      if (!account) {
+        throw new Error("No CineLux account matches this reset link.");
+      }
+
+      // Mock-only: the seeded passkey changes for this session so the reset is
+      // observable, then reverts on reload to keep the demo roles usable.
+      account.password = newPassword;
+      if (registeredMockUsers.includes(account)) {
+        persistRegisteredUsers();
+      }
+      persistPasswordResets(
+        resets.filter((item) => item.token !== resetToken),
+      );
+
+      return delay({
+        message:
+          "Your password has been updated. Sign in with your new password.",
+      });
+    }
+
+    try {
+      const { data } = await apiClient.post("/auth/reset-password", {
+        token: resetToken,
+        newPassword,
+        confirmPassword,
+      });
+      return toPasswordResetResult(
+        data,
+        "Your password has been updated. Sign in with your new password.",
+      );
+    } catch (error) {
+      throw new Error(
+        extractApiMessage(
+          error,
+          "We could not reset your password. Request a new link and try again.",
         ),
         { cause: error },
       );

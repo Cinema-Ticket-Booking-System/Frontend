@@ -5,3 +5,4 @@
 2026-12-04 | T-07 | Built CheckoutPage (/checkout) w/ timer, delivery, Card/Wallet/CinePass & FIX-02 totals; set In Review; added .figma-refs rule
 2026-12-04 | T-08 | Built MyTicketsPage (/my-tickets) w/ upcoming/past tabs, QR passes, Wallet download & cancel/refund; refined T-07 handoff; In Review
 2026-12-05 | DATA | Canonicalized mock data: movies/halls/showtimes/bookings store facts only; cinemaService derives capacity, seats, inventory, pricing, dashboard; removed seats.json/seatInventory.json/dashboard.json; ERD in docs/DATA_MODEL.md + docs/schema/*
+2026-12-14 | T-09 | Added /forgot-password + /reset-password (AuthShell) over POST /auth/forgot-password and /auth/reset-password; login "Forgot key?" prefills email, mock mode issues a 15-minute demoResetToken (in-session password change, token single-use); Sheet+tracker notes updated (In Review)

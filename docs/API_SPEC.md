@@ -256,7 +256,62 @@ storage is always cleared.
 
 `role` is mapped to the UI role. `401` → session is discarded.
 
-### 2.7 `GET /users`
+### 2.7 `POST /auth/forgot-password`
+
+No auth header. CSRF header `X-XSRF-TOKEN` (from `GET /auth/csrf`) is required.
+
+**Request**
+
+```json
+{
+  "email": "alex.rivera@cinelux.com"
+}
+```
+
+**Response `200` / `202`**
+
+```json
+{
+  "message": "If an account exists for that email, a password reset link has been sent."
+}
+```
+
+- The backend emails a link to `http://localhost:5173/reset-password?token=<token>`;
+  the token expires after `900` seconds and is single-use.
+- The UI always renders the generic success state (mock and live) so unknown emails
+  cannot be enumerated. `message` is displayed when the API supplies one.
+- Mock mode returns `demoResetToken` plus `expiresInSeconds` so the recovery flow can be
+  exercised without SMTP; the UI renders an "Open reset link" shortcut for it.
+
+### 2.8 `POST /auth/reset-password`
+
+No auth header. CSRF header required. The token comes from the emailed link
+(`/reset-password?token=<token>`).
+
+**Request**
+
+```json
+{
+  "token": "qhBcQtnSsQA-KH0LuTNWhhn07IACvFoqf8bV50wFAnY",
+  "newPassword": "Password123$",
+  "confirmPassword": "Password123$"
+}
+```
+
+**Response `200`**
+
+```json
+{
+  "message": "Your password has been updated. Sign in with your new password."
+}
+```
+
+- `400` / `422` → invalid, expired or already-used token, or password policy rejection;
+  the normalized `message` is shown inline on the reset form.
+- The UI enforces ≥ 8 characters and matching confirm fields before calling the API, then
+  links back to `/login` with a success notice.
+
+### 2.9 `GET /users`
 
 **Response `200`** — `User[]` (credentials stripped).
 

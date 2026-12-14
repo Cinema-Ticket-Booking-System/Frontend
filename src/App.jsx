@@ -13,6 +13,8 @@ import AuthLayout from "./layouts/AuthLayout";
 import ProtectedRoute from "./components/common/ProtectedRoute";
 import Placeholder from "./pages/Placeholder";
 import LoginPage from "./pages/auth/LoginPage";
+import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
 import SeatGridPreview from "./pages/customer/SeatGridPreview";
 import MovieCardPreview from "./pages/customer/MovieCardPreview";
 import MovieCatalogPage from "./pages/customer/MovieCatalogPage";
@@ -40,6 +42,8 @@ export default function App() {
           {/* Auth Route */}
           <Route element={<AuthLayout />}>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
           </Route>
 
           {/* Customer Facing Routes */}

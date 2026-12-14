@@ -319,6 +319,8 @@ Auth wiring maps backend roles (`ADMIN | STAFF | CUSTOMER`) to UI roles
 | `login({ email, password })` | `Promise<{ user, token }>` | email case-insensitive; rejects invalid credentials | `POST /auth/login` → `{accessToken, tokenType, expiresIn, user}`; maps `accessToken`→`token` + role |
 | `register({ name, email, password, phone })` | `Promise<{ user, token }>` | rejects duplicates; role customer; persists | `POST /auth/register` (201, no token) then auto `POST /auth/login`; only `name/email/password` are sent |
 | `logout()` | `Promise<void>` | clears local session | `POST /auth/logout` (CSRF header) then clears `cinelux_token`/`cinelux_user` |
+| `forgotPassword({ email })` | `Promise<{ message, expiresInSeconds, demoResetToken? }>` | generic success; stores a 15-minute mock token for known emails and returns it as `demoResetToken` | `POST /auth/forgot-password` (CSRF header) → generic `message`; no account enumeration |
+| `resetPassword({ token, newPassword, confirmPassword })` | `Promise<{ message }>` | validates the stored mock token (expiry + single use) and updates the mock password | `POST /auth/reset-password` (CSRF header) → `{ message }`; invalid/expired token message surfaced inline |
 | `fetchMe()` | `Promise<User \| null>` | resolves `null` (mock session already carries the user) | `GET /users/me`; used to validate a restored token |
 | `getMovies({ status, search } = {})` | `Promise<Movie[]>` | filters + derived schedule telemetry | `GET /movies` |
 | `getMovieById(id)` | `Promise<Movie \| null>` | enriched catalog record | `GET /movies/:id` |
