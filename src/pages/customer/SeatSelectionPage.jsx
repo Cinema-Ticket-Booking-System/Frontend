@@ -93,13 +93,27 @@ export default function SeatSelectionPage() {
     setHolding(true);
     setHoldError(null);
     try {
-      const hold = await cinemaService.holdSeats(id, selectedSeatIds);
+      const response = await cinemaService.holdSeats(id, selectedSeatIds);
+      const holds = Array.isArray(response) ? response : [response].filter(Boolean);
+      const holdGroupId = holds[0]?.holdGroupId;
+      if (!holdGroupId) {
+        throw new Error("The API did not return a seat-hold group.");
+      }
+      const expiresAt =
+        holds[0]?.expiresAt ||
+        new Date(Date.now() + 300 * 1000).toISOString();
+      const expiresInSeconds = Math.max(
+        1,
+        Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000),
+      );
       navigate("/checkout", {
         state: {
-          holdCode: hold?.holdCode,
-          showtimeId: hold?.showtimeId ?? id,
-          seatIds: hold?.seatIds ?? selectedSeatIds,
-          expiresInSeconds: hold?.expiresInSeconds,
+          holdGroupId,
+          backendShowtimeId: holds[0]?.showtimeId,
+          showtimeId: id,
+          seatIds: selectedSeats.map((seat) => seat.id),
+          expiresAt,
+          expiresInSeconds,
           movieId: seatMap.movieId,
           movieTitle: seatMap.movieTitle,
           hallName: seatMap.hallName,

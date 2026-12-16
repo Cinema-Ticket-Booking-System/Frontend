@@ -136,7 +136,7 @@ function isAuthEndpoint(url = "") {
 
 apiClient.interceptors.request.use(async (config) => {
   const token = readAccessToken();
-  if (token) {
+  if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
 

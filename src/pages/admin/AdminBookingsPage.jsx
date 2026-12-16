@@ -319,7 +319,76 @@ export default function AdminBookingsPage() {
     booking,
     turnstile = "Turnstile A",
     seatId = null,
+    scannedCode = null,
   ) => {
+    if (!booking && scannedCode) {
+      await cinemaService.checkInTicket(scannedCode);
+      return null;
+    }
+    const ticketEntries = Array.isArray(booking.ticketEntries)
+      ? booking.ticketEntries
+      : [];
+    if (ticketEntries.length > 0 && booking.documentedBackend) {
+      const targets = ticketEntries.filter((entry) =>
+        seatId
+          ? entry.seatId === seatId && !entry.checkedIn
+          : !entry.checkedIn,
+      );
+      if (targets.length === 0) return booking;
+      const checkedAt = new Map();
+      for (const target of targets) {
+        const ticketCode = scannedCode || target.ticketCode;
+        if (!ticketCode) {
+          throw new Error(
+            "Scan the protected ticket QR code at the gate to check in this ticket.",
+          );
+        }
+        const response = await cinemaService.checkInTicket(ticketCode);
+        checkedAt.set(target.id, response.checkedInAt || new Date().toISOString());
+      }
+      const clock = (iso) => {
+        const date = new Date(iso);
+        return Number.isNaN(date.getTime())
+          ? String(iso || "").slice(11, 19)
+          : date.toTimeString().slice(0, 8);
+      };
+      const nextEntries = ticketEntries.map((entry) =>
+        checkedAt.has(entry.id)
+          ? { ...entry, checkedIn: true, checkedInAt: checkedAt.get(entry.id) }
+          : entry,
+      );
+      const seatValidations = { ...(booking.gateValidation?.seatValidations || {}) };
+      for (const target of targets) {
+        const stamp = checkedAt.get(target.id);
+        seatValidations[target.seatId] = {
+          timestamp: clock(stamp),
+          turnstile,
+        };
+      }
+      const checkedInSeats = nextEntries
+        .filter((entry) => entry.checkedIn)
+        .map((entry) => entry.seatId);
+      const allChecked =
+        nextEntries.length > 0 && nextEntries.every((entry) => entry.checkedIn);
+      const lastCheckedAt = [...checkedAt.values()].sort().at(-1);
+      const updated = {
+        ...booking,
+        ticketEntries: nextEntries,
+        status: allChecked
+          ? "CHECKED_IN"
+          : booking.backendStatus || booking.status,
+        gateValidation: {
+          ...booking.gateValidation,
+          validated: allChecked,
+          timestamp: clock(lastCheckedAt),
+          turnstile,
+          checkedInSeats,
+          seatValidations,
+        },
+      };
+      syncUpdatedBooking(updated);
+      return updated;
+    }
     const updated = await cinemaService.checkInBooking(
       booking.orderId,
       turnstile,
@@ -359,14 +428,35 @@ export default function AdminBookingsPage() {
     );
   }, []);
 
-  const handleGateAdmit = async (booking, turnstile, seatId = null) => {
+  const handleGateAdmit = async (
+    booking,
+    turnstile,
+    seatId = null,
+    scannedCode = null,
+  ) => {
     try {
-      const updated = await admitBooking(booking, turnstile, seatId);
+      const updated = await admitBooking(
+        booking,
+        turnstile,
+        seatId,
+        scannedCode,
+      );
+      if (!updated) {
+        showToast(`${scannedCode} admitted at ${turnstile}.`);
+        return null;
+      }
       const admission = getAdmissionSummary(updated);
+      const verifiedCode =
+        scannedCode ||
+        updated.ticketEntries?.find(
+          (entry) => entry.seatId === seatId && entry.checkedIn,
+        )?.ticketCode ||
+        updated.ticketCode ||
+        updated.orderId;
       showToast(
         seatId
-          ? `Seat ${seatId} on ${updated.ticketCode || updated.orderId} admitted at ${turnstile} (${admission.admittedCount}/${admission.totalSeats}).`
-          : `${updated.ticketCode || updated.orderId} admitted at ${turnstile} — ${admission.admittedCount}/${admission.totalSeats} seats.`,
+          ? `Seat ${seatId} on ${verifiedCode} admitted at ${turnstile} (${admission.admittedCount}/${admission.totalSeats}).`
+          : `${verifiedCode} admitted at ${turnstile} — ${admission.admittedCount}/${admission.totalSeats} seats.`,
       );
       return updated;
     } catch (err) {
@@ -405,7 +495,7 @@ export default function AdminBookingsPage() {
   const handleCreateManualBooking = async (payload) => {
     setActionLoading(true);
     try {
-      const created = await cinemaService.createBooking(payload);
+      const created = await cinemaService.createPosBooking(payload);
       setBookings((prev) => [created, ...prev]);
       setSelectedOrderId(created.orderId);
       setStatusFilter("ALL");

@@ -353,7 +353,9 @@ Auth wiring maps backend roles (`ADMIN | STAFF | CUSTOMER`) to UI roles
 - `POST /auth/refresh` — no body; relies on the HttpOnly refresh cookie plus the
   `X-XSRF-TOKEN` header fetched from `GET /auth/csrf`; returns
   `{ token | accessToken, refreshToken? }` (top level or under `data`).
-  Full request/response bodies for every endpoint: [docs/API_SPEC.md](../API_SPEC.md).
+  Frontend/mock request/response bodies: [docs/API_SPEC.md](../API_SPEC.md) §0 covers aligned documented flows. Documented backend routes: [docs/api/README.md](../api/README.md) + [Cinema_Ticket_Booking_API_Documentation.md](../api/Cinema_Ticket_Booking_API_Documentation.md); resolution status: [API_SPEC_COMPARISON.md](../api/API_SPEC_COMPARISON.md).
+- `src/services/documentedMockBackend.js` — backend-shaped mock (Spring DTOs, numeric IDs, UUID `holdGroupId`, `PENDING_PAYMENT → KHQR → verify → tickets`, check-in); used by `cinemaService` for documented flows while catalog/admin modules stay on legacy mocks.
+- Documented booking flows: `holdSeats` → `SeatHoldResponse[]` (`holdGroupId`); `releaseHoldGroup(holdGroupId)`; `createBooking({ holdGroupId })` → `PENDING_PAYMENT` booking; `createPayment({ bookingId, paymentMethod, idempotencyKey })` → `PaymentQrResponse`; `verifyPayment(paymentId)`; `getMyBookings()` (hydrates `/bookings/me` with booking items + tickets); `getTicketQrImage(ticketId)`; `checkInTicket(ticketCode)`. Legacy `createPosBooking` / `checkInBooking` / `refundBooking` / `releaseBookingHold` remain mock-only for old admin ledger.
 - `POST /auth/login` / `POST /auth/register` — return `{ user, token | accessToken, refreshToken? }` (top level or under `data`). `user` is **required**: `AuthContext` only considers a session authenticated when both `token` and `user` exist, and `toAuthResult()` does not back-fill it with `GET /auth/me`. Server `message`/`detail`/`error` is surfaced through a plain `Error`.
 - `src/lib/queryClient.js` — shared TanStack `QueryClient`: `staleTime` 30 s, `gcTime` 5 min, no window-focus refetch, query retry up to 2 times except 400/401/403/404/422, mutations never retry. `src/main.jsx` mounts `QueryClientProvider` around `App`.
 

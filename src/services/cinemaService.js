@@ -1,5 +1,6 @@
 import apiClient from "./apiClient";
-import { clearSession } from "./authStorage";
+import { clearSession, readStoredSession } from "./authStorage";
+import { documentedMockBackend } from "./documentedMockBackend";
 import usersData from "../data/users.json";
 import moviesData from "../data/movies.json";
 import bookingsData from "../data/bookings.json";
@@ -228,12 +229,56 @@ function createSeededInventory(session) {
   };
 }
 
+function syncDocumentedMockSeatState(session) {
+  if (!USE_MOCK_API || !session?.id) return;
+  const inventory = runtimeSeatInventory[session.id];
+  if (!inventory) return;
+  let backendShowtimeId;
+  try {
+    backendShowtimeId = mockShowtimeIdToNumber(session.id);
+  } catch {
+    return;
+  }
+  const heldLabels = documentedMockBackend
+    .getActiveHoldSeatIdsSync(backendShowtimeId)
+    .map((seatId) => mockSeatNumberToLabel(backendShowtimeId, seatId));
+  const bookedLabels = documentedMockBackend
+    .getBookedSeatIdsSync(backendShowtimeId)
+    .map((seatId) => mockSeatNumberToLabel(backendShowtimeId, seatId));
+
+  const previouslyAdded = new Set(inventory.documentedSoldAdded || []);
+  inventory.soldSeats = inventory.soldSeats.filter(
+    (id) => !previouslyAdded.has(id),
+  );
+  const added = [];
+  for (const label of bookedLabels) {
+    if (!inventory.soldSeats.includes(label)) {
+      inventory.soldSeats.push(label);
+      added.push(label);
+    }
+  }
+  inventory.documentedSoldAdded = added;
+
+  const legacyHeld = new Set();
+  for (const booking of runtimeBookings) {
+    if (
+      booking.showtimeId === session.id &&
+      String(booking.status || "").toUpperCase() === "HELD"
+    ) {
+      for (const seatId of booking.seats || []) legacyHeld.add(seatId);
+    }
+  }
+  inventory.heldSeats = Array.from(new Set([...legacyHeld, ...heldLabels])).filter(
+    (seatId) => !inventory.soldSeats.includes(seatId),
+  );
+}
+
 function ensureInventory(session) {
   if (!session?.id) return null;
-  if (runtimeSeatInventory[session.id]) {
-    return runtimeSeatInventory[session.id];
+  if (!runtimeSeatInventory[session.id]) {
+    runtimeSeatInventory[session.id] = createSeededInventory(session);
   }
-  runtimeSeatInventory[session.id] = createSeededInventory(session);
+  syncDocumentedMockSeatState(session);
   return runtimeSeatInventory[session.id];
 }
 
@@ -721,7 +766,355 @@ function extractApiMessage(error, fallback) {
 
 async function loginWithBackend({ email, password }) {
   const { data } = await apiClient.post("/auth/login", { email, password });
-  return toAuthResult(data);
+  const token = data?.accessToken || data?.token || null;
+  // Backend docs: POST /auth/login returns only { accessToken } and sets the
+  // HttpOnly refresh cookie. Hydrate the user with the documented /users/me.
+  let user = data?.user || null;
+  if (!user && token) {
+    const { data: me } = await apiClient.get("/users/me", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    user = me;
+  }
+  return {
+    ...toAuthResult(data),
+    token,
+    user: mapAuthUser(user || {}),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Documented backend adapter — mock mode emits the same Spring DTO shapes as
+// the live API for holds, bookings, KHQR payments, tickets and check-in.
+// ---------------------------------------------------------------------------
+
+const MOCK_USER_NUMBER_HINTS = {
+  usr_customer_01: 101,
+  usr_customer_02: 102,
+  usr_scanner_01: 201,
+  usr_admin_01: 301,
+};
+
+const BACKEND_ROLE_BY_UI_ROLE = {
+  admin: "ADMIN",
+  scanner: "STAFF",
+  customer: "CUSTOMER",
+};
+
+function toLong(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const text = String(value ?? "").trim();
+  if (text && Number.isFinite(Number(text))) return Number(text);
+  return value;
+}
+
+function mockNumericUserId(userId) {
+  if (typeof userId === "number" && Number.isFinite(userId)) return userId;
+  const key = String(userId || "");
+  if (MOCK_USER_NUMBER_HINTS[key]) return MOCK_USER_NUMBER_HINTS[key];
+  if (/^\d+$/.test(key)) return Number(key);
+  return 10000 + (hashString(key) % 80000);
+}
+
+function currentViewer() {
+  return readStoredSession()?.user || null;
+}
+
+function getMockActor() {
+  const session = readStoredSession();
+  if (!session?.token || !session?.user) {
+    const error = new Error("Authentication is required.");
+    error.status = 401;
+    error.isApiError = true;
+    throw error;
+  }
+  const uiRole = String(session.user.role || "customer").toLowerCase();
+  return {
+    userId: mockNumericUserId(session.user.id),
+    role: BACKEND_ROLE_BY_UI_ROLE[uiRole] || String(session.user.role || "").toUpperCase(),
+    user: session.user,
+  };
+}
+
+function mockShowtimeIdToNumber(showtimeId) {
+  if (typeof showtimeId === "number" && Number.isFinite(showtimeId)) {
+    if (showtimeId >= 1000) return showtimeId;
+    const found = getSessionRecords().find(
+      (session) => Number(session.id) === showtimeId,
+    );
+    if (found) return showtimeId;
+  }
+  const key = String(showtimeId ?? "");
+  const records = getSessionRecords();
+  const index = records.findIndex((session) => String(session.id) === key);
+  if (index >= 0) return 1000 + index;
+  const numeric = Number(key);
+  if (Number.isFinite(numeric)) return numeric;
+  const error = new Error(`Showtime ${key} not found.`);
+  error.status = 404;
+  error.isApiError = true;
+  throw error;
+}
+
+function mockShowtimeNumberToId(showtimeNumber) {
+  const number = Number(showtimeNumber);
+  const records = getSessionRecords();
+  if (Number.isFinite(number) && number >= 1000) {
+    const candidate = records[number - 1000];
+    if (candidate) return candidate.id;
+  }
+  const direct = records.find((session) => String(session.id) === String(showtimeNumber));
+  return direct?.id ?? String(showtimeNumber);
+}
+
+function mockSeatLabelsForShowtime(showtimeNumber) {
+  // Uses raw session records only: this runs inside ensureInventory, so it
+  // must not call findShowtimeRecord/decorateSession (which needs inventory).
+  const sessionId = mockShowtimeNumberToId(showtimeNumber);
+  const session = getSessionRecords().find((entry) => entry.id === sessionId);
+  const hall = session ? findHall(session.hallId) : null;
+  return seatIdsForHall(hall);
+}
+
+function mockSeatLabelToNumber(showtimeId, seatLabel) {
+  const labels = mockSeatLabelsForShowtime(mockShowtimeIdToNumber(showtimeId));
+  const index = labels.indexOf(String(seatLabel));
+  if (index >= 0) return index + 1;
+  const numeric = Number(seatLabel);
+  return Number.isFinite(numeric) ? numeric : hashString(`${showtimeId}:${seatLabel}`) + 100000;
+}
+
+function mockSeatNumberToLabel(showtimeNumber, seatNumber) {
+  const labels = mockSeatLabelsForShowtime(showtimeNumber);
+  const index = Number(seatNumber) - 1;
+  return labels[index] || String(seatNumber);
+}
+
+function toListPayload(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.content)) return data.content;
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.items)) return data.items;
+  return data == null ? [] : [data];
+}
+
+function formatIsoClock(iso) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso).slice(11, 19);
+  return date.toTimeString().slice(0, 8);
+}
+
+function buildDocumentedBookingView(
+  rawBooking = {},
+  rawItems = [],
+  rawTickets = [],
+  { mock = false, viewer = null } = {},
+) {
+  const rawStatus = String(rawBooking.status || "PENDING_PAYMENT").toUpperCase();
+  const showtimeNumber = Number(rawBooking.showtimeId);
+  const mockShowtimeId = mock ? mockShowtimeNumberToId(showtimeNumber) : null;
+  const record = mock ? findShowtimeRecord(mockShowtimeId) : null;
+  const items = rawItems.length > 0 ? rawItems : Array.isArray(rawBooking.items) ? rawBooking.items : [];
+  const tickets = rawTickets.length > 0 ? rawTickets : Array.isArray(rawBooking.tickets) ? rawBooking.tickets : [];
+
+  const itemSeatEntries = items.map((item) => {
+    const numericSeat = Number(item.seatId);
+    const label = mock
+      ? mockSeatNumberToLabel(showtimeNumber, numericSeat)
+      : String(item.seatId);
+    return { item, numericSeat, label };
+  });
+
+  const ticketEntries = tickets.map((ticket) => {
+    const matched =
+      itemSeatEntries.find((entry) => entry.item.id === ticket.bookingItemId) ||
+      null;
+    const fallbackSeat =
+      matched?.label ||
+      (mock
+        ? mockSeatNumberToLabel(showtimeNumber, ticket.bookingItemId)
+        : String(ticket.bookingItemId));
+    const ticketCode =
+      ticket.ticketCode ||
+      (mock ? documentedMockBackend.getTicketCodeInternal(ticket.id) : null) ||
+      null;
+    return {
+      ...ticket,
+      ticketCode,
+      seatId: fallbackSeat,
+    };
+  });
+
+  const seats =
+    ticketEntries.length > 0
+      ? ticketEntries.map((entry) => entry.seatId)
+      : itemSeatEntries.map((entry) => entry.label);
+  const bookingCode = rawBooking.bookingCode || String(rawBooking.id ?? "");
+  const seatMap = mock ? buildSeatMapForShowtime(mockShowtimeId) : null;
+  const totalAmount = Number(rawBooking.totalAmount ?? 0);
+  const itemPriceByLabel = new Map(
+    itemSeatEntries.map((entry) => [entry.label, Number(entry.item.price ?? 0)]),
+  );
+  const seatDetails = seats.map((seatId, index) => {
+    const seatFromMap = seatMap?.seats.find((seat) => seat.id === seatId);
+    return {
+      id: seatId,
+      row: seatFromMap?.row || String(seatId).replace(/\d+/g, ""),
+      col: seatFromMap?.col || Number(String(seatId).replace(/\D+/g, "")) || index + 1,
+      tier: seatFromMap?.tier || "STANDARD",
+      price: Number(
+        seatFromMap?.price ?? itemPriceByLabel.get(seatId) ?? (seats.length ? totalAmount / seats.length : 0),
+      ),
+      status: "SOLD",
+      accessible: Boolean(seatFromMap?.accessible),
+    };
+  });
+
+  const checkedTickets = tickets.filter((ticket) => ticket.checkedIn);
+  const allTicketsChecked =
+    tickets.length > 0 && checkedTickets.length === tickets.length;
+  const checkedInSeats = ticketEntries
+    .filter((entry) => entry.checkedIn)
+    .map((entry) => entry.seatId);
+  const seatValidations = {};
+  for (const entry of ticketEntries) {
+    if (!entry.checkedIn) continue;
+    const stamp = formatIsoClock(entry.checkedInAt);
+    seatValidations[entry.seatId] = { timestamp: stamp, turnstile: "Gate Verified" };
+  }
+  const lastCheckedIn = checkedTickets
+    .map((ticket) => ticket.checkedInAt)
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+  const subtotal = seatDetails.reduce((sum, seat) => sum + Number(seat.price || 0), 0);
+  const total = Number.isFinite(totalAmount) ? totalAmount : subtotal;
+  const ownerName = viewer?.name || rawBooking.customer?.name || "Guest";
+  const ownerEmail = viewer?.email || rawBooking.customer?.email || "";
+  const movie = record ? findMovie(record.movieId) : null;
+  const displayStatus =
+    rawStatus === "CONFIRMED" && allTicketsChecked ? "CHECKED_IN" : rawStatus;
+
+  return {
+    ...rawBooking,
+    orderId: bookingCode || String(rawBooking.id ?? ""),
+    bookingId: rawBooking.id ?? null,
+    bookingCode,
+    holdCode: rawBooking.holdCode || "",
+    ticketCode: rawBooking.ticketCode || ticketEntries[0]?.ticketCode || bookingCode,
+    ticketEntries,
+    showtimeId: mock ? mockShowtimeId : rawBooking.showtimeId,
+    backendShowtimeId: rawBooking.showtimeId,
+    seats,
+    status: displayStatus,
+    backendStatus: rawStatus,
+    source: rawBooking.source || "WEB",
+    accountId: viewer?.id ? String(viewer.id) : rawBooking.accountId || null,
+    accountEmail: ownerEmail || rawBooking.accountEmail || null,
+    customer: rawBooking.customer || {
+      name: ownerName,
+      email: ownerEmail,
+      phone: viewer?.phone || "",
+    },
+    payment: rawBooking.payment || {
+      method: "Bakong KHQR",
+      transactionId: rawBooking.paymentId ? `PAY-${rawBooking.paymentId}` : "Pending",
+      gateway: "Bakong",
+    },
+    gateValidation: {
+      validated: allTicketsChecked,
+      timestamp: formatIsoClock(lastCheckedIn),
+      turnstile: allTicketsChecked ? "Gate Verified" : "Pending",
+      checkedInSeats,
+      seatValidations,
+    },
+    refundedSeats: Array.isArray(rawBooking.refundedSeats) ? rawBooking.refundedSeats : [],
+    seatRefunds: rawBooking.seatRefunds || {},
+    refundReason: rawBooking.refundReason || "",
+    documentedBackend: true,
+    canRefund: false,
+    movieId: rawBooking.movieId || record?.movieId || null,
+    movieTitle: rawBooking.movieTitle || record?.movieTitle || "Screening details pending",
+    posterUrl: rawBooking.posterUrl || assetUrl(movie?.posterUrl || ""),
+    rating: rawBooking.rating || movie?.rating || "",
+    durationMinutes: rawBooking.durationMinutes ?? movie?.durationMinutes ?? null,
+    format: rawBooking.format || record?.format || "Standard",
+    audioFormat: rawBooking.audioFormat || "Digital Surround",
+    hallId: rawBooking.hallId || record?.hallId || null,
+    hall: rawBooking.hall || record?.hallLabel || "Hall TBC",
+    hallName: rawBooking.hallName || record?.hallName || "Auditorium details pending",
+    date: rawBooking.date || record?.date || "",
+    showtime: rawBooking.showtime || record?.startTime || "",
+    endTime: rawBooking.endTime || record?.endTime || "",
+    seatDetails,
+    pricingBreakdown: {
+      ticketCount: seats.length,
+      subtotal: round(subtotal, 2),
+      imaxSurcharge: 0,
+      serviceFee: 0,
+      tax: round(Math.max(0, total - subtotal), 2),
+      total: round(total, 2),
+    },
+    holdExpiresInSeconds: null,
+  };
+}
+
+async function fetchMyBookingsView() {
+  const viewer = currentViewer();
+  if (USE_MOCK_API) {
+    const actor = getMockActor();
+    const rawBookings = await documentedMockBackend.listMyBookings(actor);
+    const documentedViews = await Promise.all(
+      rawBookings.map(async (booking) => {
+        const [items, tickets] = await Promise.all([
+          documentedMockBackend.listBookingItems(actor, booking.id).catch(() => []),
+          documentedMockBackend.listTicketsByBooking(actor, booking.id).catch(() => []),
+        ]);
+        return buildDocumentedBookingView(booking, items, tickets, {
+          mock: true,
+          viewer: actor.user,
+        });
+      }),
+    );
+    return [...documentedViews];
+  }
+
+  const { data } = await apiClient.get("/bookings/me");
+  const rawBookings = toListPayload(data);
+  return Promise.all(
+    rawBookings.map(async (booking) => {
+      const bookingId = booking.id ?? booking.bookingId;
+      const [itemsRes, ticketsRes] = await Promise.allSettled([
+        apiClient.get(`/booking-items/booking/${bookingId}`),
+        apiClient.get(`/bookings/${bookingId}/tickets`),
+      ]);
+      const items =
+        itemsRes.status === "fulfilled" ? toListPayload(itemsRes.value.data) : [];
+      const tickets =
+        ticketsRes.status === "fulfilled" ? toListPayload(ticketsRes.value.data) : [];
+      return buildDocumentedBookingView(booking, items, tickets, {
+        mock: false,
+        viewer,
+      });
+    }),
+  );
+}
+
+function fetchAllDocumentedMockBookingsView() {
+  const allUsers = [...usersData, ...registeredMockUsers];
+  const rawBookings = documentedMockBackend.listAllBookingsInternal();
+  return rawBookings.map((booking) => {
+    const owner = allUsers.find(
+      (user) => Number(mockNumericUserId(user.id)) === Number(booking.userId),
+    );
+    const items = documentedMockBackend.getBookingItemsInternal(booking.id);
+    const tickets = documentedMockBackend.getTicketsByBookingInternal(booking.id);
+    return buildDocumentedBookingView(booking, items, tickets, {
+      mock: true,
+      viewer: owner || null,
+    });
+  });
 }
 
 function enrichMovie(movie) {
@@ -1061,7 +1454,10 @@ function createMockResetToken() {
 
 function toPasswordResetResult(data, fallbackMessage) {
   return {
-    message: data?.message || fallbackMessage,
+    message:
+      (typeof data === "string" && data.trim()) ||
+      data?.message ||
+      fallbackMessage,
     expiresInSeconds:
       data?.expiresInSeconds ??
       data?.expiresIn ??
@@ -1104,11 +1500,10 @@ export const cinemaService = {
       });
     }
     try {
-      const { data } = await apiClient.post("/auth/login", {
+      return await loginWithBackend({
         email: String(credentials.email || "").trim(),
         password: credentials.password,
       });
-      return toAuthResult(data);
     } catch (error) {
       throw new Error(extractApiMessage(error, "Invalid email or password"), {
         cause: error,
@@ -1125,6 +1520,85 @@ export const cinemaService = {
       }
     }
     clearSession();
+  },
+
+  async logoutAll() {
+    if (USE_MOCK_API) {
+      clearSession();
+      return null;
+    }
+    try {
+      const { data } = await apiClient.post("/auth/logout-all");
+      return data;
+    } finally {
+      clearSession();
+    }
+  },
+
+  async verifyEmail(token) {
+    if (USE_MOCK_API) {
+      return { message: "Email verified." };
+    }
+    const { data } = await apiClient.post("/auth/verify-email", {
+      token: String(token || "").trim(),
+    });
+    return data;
+  },
+
+  async resendVerification(email) {
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    if (USE_MOCK_API) {
+      return {
+        message:
+          "If an unverified account exists for that email, a verification link has been sent.",
+      };
+    }
+    const { data } = await apiClient.post("/auth/resend-verification", {
+      email: normalizedEmail,
+    });
+    return data;
+  },
+
+  async updateProfile(payload = {}) {
+    if (USE_MOCK_API) {
+      const actor = getMockActor();
+      const allUsers = [...usersData, ...registeredMockUsers];
+      const matched = allUsers.find(
+        (user) => Number(mockNumericUserId(user.id)) === Number(actor.userId),
+      );
+      if (!matched) throw new Error("Account not found.");
+      if (payload.name !== undefined) {
+        matched.name = String(payload.name).trim();
+      }
+      if (registeredMockUsers.includes(matched)) persistRegisteredUsers();
+      return mapAuthUser(sanitizeUser(matched));
+    }
+    const body = {};
+    if (payload.name !== undefined) body.name = String(payload.name).trim();
+    const { data } = await apiClient.patch("/users/me", body);
+    return mapAuthUser(data);
+  },
+
+  async changePassword({ currentPassword, newPassword } = {}) {
+    if (USE_MOCK_API) {
+      const actor = getMockActor();
+      const allUsers = [...usersData, ...registeredMockUsers];
+      const matched = allUsers.find(
+        (user) => Number(mockNumericUserId(user.id)) === Number(actor.userId),
+      );
+      if (!matched) throw new Error("Account not found.");
+      if (matched.password !== currentPassword) {
+        throw new Error("Current password is incorrect.");
+      }
+      matched.password = newPassword;
+      if (registeredMockUsers.includes(matched)) persistRegisteredUsers();
+      return { message: "Password changed successfully." };
+    }
+    const { data } = await apiClient.patch("/users/me/password", {
+      currentPassword,
+      newPassword,
+    });
+    return data;
   },
 
   async fetchMe() {
@@ -1309,7 +1783,6 @@ export const cinemaService = {
       const { data } = await apiClient.post("/auth/reset-password", {
         token: resetToken,
         newPassword,
-        confirmPassword,
       });
       return toPasswordResetResult(
         data,
@@ -1649,70 +2122,151 @@ export const cinemaService = {
   },
 
   // --- Seats & Holds ---
+  // NOTE: the backend API doc has no full seat-map endpoint yet. The rich seat
+  // map stays on mock data until that backend contract exists.
   async getSeatMap(showtimeId) {
-    if (USE_MOCK_API) {
-      return delay(buildSeatMapForShowtime(showtimeId));
-    }
-    const { data } = await apiClient.get(`/showtimes/${showtimeId}/seats`);
-    return data;
+    return delay(buildSeatMapForShowtime(showtimeId));
   },
 
+  /** Backend: POST /seat-holds -> SeatHoldResponse[]. */
   async holdSeats(showtimeId, seatIds = []) {
     if (USE_MOCK_API) {
       const session = findSession(showtimeId);
       if (!session) {
         return Promise.reject(new Error("Showtime not found."));
       }
-      const inventory = ensureInventory(session);
-      const unavailable = seatIds.filter(
-        (id) =>
-          inventory.soldSeats.includes(id) ||
-          inventory.blockedSeats.includes(id),
+      const seatMap = buildSeatMapForShowtime(showtimeId);
+      const selectedSeats = seatIds.map((seatId) =>
+        seatMap?.seats?.find((seat) => seat.id === seatId),
       );
+      const unavailable = seatIds.filter((seatId, index) => {
+        const seat = selectedSeats[index];
+        return !seat || seat.status === "SOLD" || seat.status === "BLOCKED";
+      });
       if (unavailable.length > 0) {
         return Promise.reject(
           new Error(`Seats no longer available: ${unavailable.join(", ")}`),
         );
       }
-      for (const id of seatIds) {
-        if (!inventory.heldSeats.includes(id)) inventory.heldSeats.push(id);
-      }
-      return delay({
-        holdCode: `#HLD-${Math.floor(
-          80000 + (hashString(`${showtimeId}:${Date.now()}`) % 10000),
-        )}`,
-        showtimeId,
-        seatIds,
-        expiresInSeconds: HOLD_DURATION_SECONDS,
-      });
+      const actor = getMockActor();
+      const backendShowtimeId = mockShowtimeIdToNumber(showtimeId);
+      const numericSeatIds = seatIds.map((seatId) =>
+        mockSeatLabelToNumber(showtimeId, seatId),
+      );
+      const totals = calculateOrderTotals(
+        selectedSeats.map((seat) => ({ ...seat, price: Number(seat.price) || 0 })),
+      );
+      const seatPrices = Object.fromEntries(
+        numericSeatIds.map((seatId, index) => [
+          seatId,
+          Number(selectedSeats[index]?.price) || 0,
+        ]),
+      );
+      const holds = await documentedMockBackend.createHoldGroup(
+        actor,
+        { showtimeId: backendShowtimeId, seatIds: numericSeatIds },
+        {
+          seatLabels: seatIds,
+          totalAmount: totals.total,
+          currency: "USD",
+          seatPrices,
+          ttlSeconds: HOLD_DURATION_SECONDS,
+        },
+      );
+      ensureInventory(session);
+      return delay(holds);
     }
-    const { data } = await apiClient.post(`/showtimes/${showtimeId}/hold`, {
-      seatIds,
+    const { data } = await apiClient.post("/seat-holds", {
+      showtimeId: toLong(showtimeId),
+      seatIds: seatIds.map(toLong),
     });
     return data;
   },
 
-  async releaseSeats(showtimeId, seatIds = []) {
+  /** Backend: DELETE /seat-holds/group/{holdGroupId} -> 204 No Content. */
+  async releaseHoldGroup(holdGroupId) {
+    if (!holdGroupId) return null;
     if (USE_MOCK_API) {
-      const inventory = runtimeSeatInventory[showtimeId];
-      if (inventory && Array.isArray(seatIds) && seatIds.length > 0) {
-        const seatSet = new Set(seatIds);
-        inventory.heldSeats = inventory.heldSeats.filter(
-          (id) => !seatSet.has(id),
-        );
+      const actor = getMockActor();
+      let holds;
+      try {
+        holds = await documentedMockBackend.getHoldGroup(actor, holdGroupId);
+      } catch (error) {
+        if (error?.status === 404) return null;
+        throw error;
       }
-      return delay({ showtimeId, seatIds, released: true });
+      await documentedMockBackend.releaseHoldGroup(actor, holdGroupId);
+      for (const hold of holds) {
+        if (hold.status === "BOOKED") continue;
+        const session = findSession(mockShowtimeNumberToId(hold.showtimeId));
+        if (session) ensureInventory(session);
+      }
+      return null;
     }
-    const { data } = await apiClient.post(`/showtimes/${showtimeId}/release`, {
-      seatIds,
-    });
-    return data;
+    await apiClient.delete(`/seat-holds/group/${holdGroupId}`);
+    return null;
+  },
+
+  /** Backend: GET /seat-holds/me. */
+  async getMySeatHolds() {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.getMyHolds(getMockActor());
+    }
+    const { data } = await apiClient.get("/seat-holds/me");
+    return toListPayload(data);
+  },
+
+  /** Backend: GET /seat-holds/group/{holdGroupId}. */
+  async getSeatHoldGroup(holdGroupId) {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.getHoldGroup(getMockActor(), holdGroupId);
+    }
+    const { data } = await apiClient.get(`/seat-holds/group/${holdGroupId}`);
+    return toListPayload(data);
+  },
+
+  /** Backend: GET /seat-holds/showtimes/{showtimeId}/unavailable-seats. */
+  async getUnavailableSeats(showtimeId) {
+    if (USE_MOCK_API) {
+      const backendShowtimeId = mockShowtimeIdToNumber(showtimeId);
+      return documentedMockBackend.getUnavailableSeats(backendShowtimeId);
+    }
+    const { data } = await apiClient.get(
+      `/seat-holds/showtimes/${toLong(showtimeId)}/unavailable-seats`,
+    );
+    return toListPayload(data);
   },
 
   // --- Bookings & Checkout ---
+  /** Backend: GET /bookings/me (+ booking items + tickets for view hydration). */
+  async getMyBookings() {
+    if (USE_MOCK_API) {
+      const viewer = currentViewer();
+      const documented = await fetchMyBookingsView();
+      const legacy = runtimeBookings
+        .map(hydrateBooking)
+        .filter((booking) => {
+          const viewerId = String(viewer?.id || "");
+          const viewerEmail = String(viewer?.email || "").toLowerCase();
+          if (viewerId && String(booking.accountId || "") === viewerId) return true;
+          const ownerEmail = String(
+            booking.accountEmail || booking.customer?.email || "",
+          ).toLowerCase();
+          return Boolean(viewerEmail) && ownerEmail === viewerEmail;
+        });
+      return delay([...documented, ...legacy]);
+    }
+    return fetchMyBookingsView();
+  },
+
+  // Legacy mock/admin ledger shape (undocumented admin endpoint kept for the
+  // existing dashboard screens until the backend publishes those routes).
   async getBookings(params = {}) {
     if (USE_MOCK_API) {
-      let list = runtimeBookings.map(hydrateBooking);
+      let list = [
+        ...fetchAllDocumentedMockBookingsView(),
+        ...runtimeBookings.map(hydrateBooking),
+      ];
       const accountId = params.accountId
         ? String(params.accountId).trim()
         : "";
@@ -1768,7 +2322,34 @@ export const cinemaService = {
     return data;
   },
 
-  async createBooking(payload = {}) {
+  /** Backend: POST /bookings { holdGroupId } -> 201 BookingResponse. */
+  async createBooking({ holdGroupId } = {}) {
+    if (!holdGroupId) {
+      const error = new Error("holdGroupId is required.");
+      error.status = 400;
+      error.isApiError = true;
+      throw error;
+    }
+    if (USE_MOCK_API) {
+      const actor = getMockActor();
+      const holds = await documentedMockBackend.getHoldGroup(actor, holdGroupId);
+      const booking = await documentedMockBackend.createBooking(actor, {
+        holdGroupId,
+      });
+      for (const hold of holds) {
+        if (hold.showtimeId === undefined) continue;
+        const session = findSession(mockShowtimeNumberToId(hold.showtimeId));
+        if (session) ensureInventory(session);
+      }
+      return delay(booking);
+    }
+    const { data } = await apiClient.post("/bookings", { holdGroupId });
+    return data;
+  },
+
+  // Legacy POS/manual sale shape — kept on mock for the undocumented admin
+  // booking module until the backend exposes an admin booking contract.
+  async createPosBooking(payload = {}) {
     if (USE_MOCK_API) {
       const session = findSession(payload.showtimeId);
       if (!session) {
@@ -1858,6 +2439,146 @@ export const cinemaService = {
       return delay(hydrateBooking(newOrder));
     }
     const { data } = await apiClient.post("/bookings", payload);
+    return data;
+  },
+
+  // --- Documented Bakong KHQR payments ---
+  /** Backend: POST /payments -> 201 PaymentQrResponse. */
+  async createPayment({
+    bookingId,
+    paymentMethod = "BAKONG_KHQR",
+    idempotencyKey,
+  } = {}) {
+    const key =
+      idempotencyKey ||
+      `pay-bk${bookingId}-${Date.now().toString(36)}-${Math.random()
+        .toString(36)
+        .slice(2, 8)}`;
+    if (USE_MOCK_API) {
+      return documentedMockBackend.createPayment(getMockActor(), {
+        bookingId: Number(bookingId),
+        paymentMethod,
+        idempotencyKey: key,
+      });
+    }
+    const { data } = await apiClient.post("/payments", {
+      bookingId: toLong(bookingId),
+      paymentMethod,
+      idempotencyKey: key,
+    });
+    return data;
+  },
+
+  /** Backend: GET /payments/me/{id}. */
+  async getPayment(paymentId) {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.getPayment(getMockActor(), paymentId);
+    }
+    const { data } = await apiClient.get(`/payments/me/${toLong(paymentId)}`);
+    return data;
+  },
+
+  /** Backend: POST /payments/me/{id}/verify -> PaymentStatusResponse. */
+  async verifyPayment(paymentId) {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.verifyPayment(getMockActor(), paymentId);
+    }
+    const { data } = await apiClient.post(
+      `/payments/me/${toLong(paymentId)}/verify`,
+    );
+    return data;
+  },
+
+  /** Backend: GET /payments/me/booking/{bookingId}-seats (verify suffix with backend OpenAPI). */
+  async getPaymentsForBooking(bookingId) {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.listPaymentsForBooking(
+        getMockActor(),
+        bookingId,
+      );
+    }
+    const { data } = await apiClient.get(
+      `/payments/me/booking/${toLong(bookingId)}-seats`,
+    );
+    return toListPayload(data);
+  },
+
+  // --- Documented tickets & QR ---
+  /** Backend: GET /tickets/me. */
+  async getMyTickets() {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.listMyTickets(getMockActor());
+    }
+    const { data } = await apiClient.get("/tickets/me");
+    return toListPayload(data);
+  },
+
+  /** Backend: GET /tickets/{id}. */
+  async getTicket(ticketId) {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.getTicket(getMockActor(), ticketId);
+    }
+    const { data } = await apiClient.get(`/tickets/${toLong(ticketId)}`);
+    return data;
+  },
+
+  /** Backend: GET /bookings/{id}/tickets. */
+  async getBookingTickets(bookingId) {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.listTicketsByBooking(
+        getMockActor(),
+        bookingId,
+      );
+    }
+    const { data } = await apiClient.get(
+      `/bookings/${toLong(bookingId)}/tickets`,
+    );
+    return toListPayload(data);
+  },
+
+  /** Backend: GET /booking-items/booking/{bookingId}. */
+  async getBookingItems(bookingId) {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.listBookingItems(getMockActor(), bookingId);
+    }
+    const { data } = await apiClient.get(
+      `/booking-items/booking/${toLong(bookingId)}`,
+    );
+    return toListPayload(data);
+  },
+
+  /** Backend: GET /tickets/{id}/qr -> binary PNG (returned as a data URL for <img>). */
+  async getTicketQrImage(ticketId) {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.getTicketQrDataUrl(
+        getMockActor(),
+        ticketId,
+      );
+    }
+    const { data } = await apiClient.get(
+      `/tickets/${toLong(ticketId)}/qr`,
+      { responseType: "blob", headers: { Accept: "image/png" } },
+    );
+    if (typeof data === "string") return data;
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Unable to read ticket QR image."));
+      reader.readAsDataURL(data);
+    });
+  },
+
+  /** Backend: POST /tickets/check-in { ticketCode } -> check-in result. */
+  async checkInTicket(ticketCode) {
+    const code = String(ticketCode || "").trim();
+    if (USE_MOCK_API) {
+      return documentedMockBackend.checkInTicket(getMockActor(), {
+        ticketCode: code,
+      });
+    }
+    const { data } = await apiClient.post("/tickets/check-in", {
+      ticketCode: code,
+    });
     return data;
   },
 

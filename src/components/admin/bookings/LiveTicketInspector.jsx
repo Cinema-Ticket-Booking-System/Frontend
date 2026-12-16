@@ -63,6 +63,8 @@ export default function LiveTicketInspector({
   const admission = getAdmissionSummary(booking);
   const isRefunded = status === "REFUNDED" || admission.fullyRefunded;
   const isHeld = status === "HELD";
+  const isPayable = status === "PENDING_PAYMENT" || status === "EXPIRED";
+  const canRefund = booking.canRefund !== false && !isPayable;
   const isCheckedIn = admission.allAdmitted;
   const isPartiallyCheckedIn = admission.partiallyAdmitted;
   const isPartiallyRefunded = admission.partiallyRefunded;
@@ -453,7 +455,7 @@ export default function LiveTicketInspector({
             <Unlock className="w-3.5 h-3.5" />
             <span>Release Hold</span>
           </button>
-        ) : !isCheckedIn && !isRefunded ? (
+        ) : !isPayable && !isCheckedIn && !isRefunded ? (
           <>
             <button
               type="button"
@@ -468,21 +470,23 @@ export default function LiveTicketInspector({
                   : "Validate Gate"}
               </span>
             </button>
-            <button
-              type="button"
-              disabled={actionLoading}
-              onClick={() => onRequestRefund?.(booking)}
-              className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-rose-500/25 bg-rose-500/10 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-40 transition"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>
-                {isPartiallyRefunded
-                  ? `Refund Remaining (${admission.totalSeats})`
-                  : "Issue Refund"}
-              </span>
-            </button>
+            {canRefund && (
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => onRequestRefund?.(booking)}
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-rose-500/25 bg-rose-500/10 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-40 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>
+                  {isPartiallyRefunded
+                    ? `Refund Remaining (${admission.totalSeats})`
+                    : "Issue Refund"}
+                </span>
+              </button>
+            )}
           </>
-        ) : (
+        ) : canRefund && isRefunded ? (
           <button
             type="button"
             disabled={isRefunded || actionLoading}
@@ -490,9 +494,9 @@ export default function LiveTicketInspector({
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>{isRefunded ? "Refunded" : "Issue Refund"}</span>
+            <span>Refunded</span>
           </button>
-        )}
+        ) : null}
       </div>
 
       {/* Security Trail */}

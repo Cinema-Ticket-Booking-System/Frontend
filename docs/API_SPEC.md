@@ -1,5 +1,32 @@
 # CineLux REST API Contract
 
+> **Backend alignment status (2026-12-16):** the documented backend flows — auth/profile, seat holds, bookings, Bakong KHQR payments, tickets/QR, and ticket check-in — are now implemented in `src/services/cinemaService.js` with a matching backend-shaped mock in `src/services/documentedMockBackend.js`. The canonical backend route reference is [docs/api/README.md](./api/README.md); see [API_SPEC_COMPARISON.md](./api/API_SPEC_COMPARISON.md) for the resolved gap analysis. **The legacy sections below still describe frontend-only/mock shapes for undocumented modules (catalog, showtimes, auditoriums, admin dashboard/ledger/refunds, genres, legacy bookings) and are not the contract for the aligned documented flows.** Registered in `docs/ai/repo-map.md` / `docs/ai/contracts.md`.
+
+### 0. Documented backend flows (implemented)
+
+This is the authoritative quick map for the aligned flows. DTOs use numeric `Long` IDs; `holdGroupId` is a UUID string.
+
+| Flow | Frontend call(s) | Backend contract / behavior |
+| --- | --- | --- |
+| Login | `POST /auth/login` then `GET /users/me` with the new Bearer token | Login response is only `{ accessToken }` + HttpOnly refresh cookie; user profile is hydrated from `/users/me` |
+| Register | `POST /auth/register { name, email, password }` → auto `POST /auth/login` → `GET /users/me` | Public registration cannot self-assign elevated roles |
+| Session restore | `GET /users/me`, `POST /auth/refresh`, `POST /auth/logout` | `ADMIN | STAFF | CUSTOMER` mapped to `admin | scanner | customer` in the UI |
+| Password recovery | `GET /auth/csrf` → `POST /auth/forgot-password { email }`; `GET /auth/csrf` → `POST /auth/reset-password { token, newPassword }` (no `confirmPassword` on the wire) | `200` on forgot-password to prevent enumeration; confirm-password is local validation only |
+| Profile extras | `POST /auth/logout-all`, `POST /auth/verify-email { token }`, `POST /auth/resend-verification { email }`, `PATCH /users/me { name? }`, `PATCH /users/me/password { currentPassword, newPassword }` | Service methods exist; no dedicated UI screens yet |
+| Hold seats | `POST /seat-holds { showtimeId, seatIds }` → `201 SeatHoldResponse[]`; UI stores `holdGroupId` from the first row | Numeric showtime/seat IDs in live mode; mock maps catalog seat labels to numeric IDs |
+| Release hold | `DELETE /seat-holds/group/{holdGroupId}` → `204` | Releasing is by `holdGroupId`, not by showtime/seat list |
+| Seat availability | `GET /seat-holds/showtimes/{showtimeId}/unavailable-seats` → `Long[]` | Supplement for the still-undocumented full seat-map endpoint |
+| Create booking | `POST /bookings { holdGroupId }` → `201 BookingResponse` | Returns `bookingCode`, `totalAmount`, `currency`, `status: PENDING_PAYMENT`, `paymentDeadline` |
+| Ownership/list | `GET /bookings/me`, `GET /bookings/me/{bookingId}`, `GET /booking-items/booking/{bookingId}` | My Tickets hydrates bookings from items + tickets; legacy `/bookings` list remains only for the old admin/mock ledger |
+| KHQR payment | `POST /payments { bookingId, paymentMethod: "BAKONG_KHQR", idempotencyKey }` → `201 PaymentQrResponse`; `GET /payments/me/{id}`; `GET /payments/me/booking/{bookingId}-seats` | Checkout renders `qrImageBase64`, `qrString`, `md5`, `expiresAt`; same idempotency key returns the same payment |
+| Verify payment | `POST /payments/me/{id}/verify` → `PaymentStatusResponse` | Live checkout polls every 5s; mock settles only when the user clicks Verify. `SUCCESS`/`SUCCESS_LATE` confirms booking and enables ticket issuance |
+| Tickets | `GET /tickets/me`, `GET /tickets/{id}`, `GET /bookings/{id}/tickets`, `GET /tickets/{id}/qr` | Ticket list is `{ id, bookingItemId, checkedIn, checkedInAt }`; QR is a protected binary PNG with `Cache-Control: no-store` |
+| Gate check-in | `POST /tickets/check-in { ticketCode }` (`STAFF`/`ADMIN`) | Ticket code is `TKT-` + 43 URL-safe Base64 chars; valid inside the documented check-in window (30 min before to 15 min after start). One ticket per seat, single use |
+
+Booking statuses: `PENDING_PAYMENT | CONFIRMED | CANCELLED | EXPIRED`. Seat-hold statuses: `ACTIVE | RELEASED | EXPIRED | BOOKED`. Payment statuses: `PENDING | SUCCESS | SUCCESS_LATE | FAILED | EXPIRED | REFUNDED`.
+
+Refunds, movie catalog, showtimes, auditoriums, admin dashboard, admin ledger, genres UI, and the legacy POS/manual-sale flow remain mock/placeholder behavior until the backend documents those endpoints. In particular, documented bookings hide refund actions (`canRefund: false`) because no refund endpoint is in the supplied backend contract.
+
 Every endpoint below is **actually called by the frontend** through
 [`src/services/apiClient.js`](../src/services/apiClient.js) and
 [`src/services/cinemaService.js`](../src/services/cinemaService.js).

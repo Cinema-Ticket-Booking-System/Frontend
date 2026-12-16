@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 import StatusBadge from "../StatusBadge";
 import PosterThumbnail from "../movies/PosterThumbnail";
+import { isMockApi } from "../../../services/cinemaService";
+
+const DOCUMENTED_TICKET_CODE_PATTERN = /^TKT-[A-Za-z0-9_-]{43}$/;
 import {
   formatShortDate,
   getAdmissionSummary,
@@ -98,14 +101,31 @@ function resolveBooking(rawCode, bookings) {
   }
 
   const targets = candidates.map((value) => value.trim().toLowerCase());
-  let booking =
-    bookings.find((item) =>
-      [item.ticketCode, item.orderId, item.holdCode]
-        .filter(Boolean)
-        .some((value) => targets.includes(String(value).trim().toLowerCase())),
-    ) || null;
-
+  let booking = null;
   let seat = parsedSeat;
+
+  // Documented per-seat tickets carry their own TKT-… credential.
+  for (const item of bookings) {
+    const matchedTicket = (item.ticketEntries || []).find(
+      (entry) =>
+        entry.ticketCode &&
+        targets.includes(String(entry.ticketCode).trim().toLowerCase()),
+    );
+    if (matchedTicket) {
+      booking = item;
+      seat = matchedTicket.seatId || "";
+      break;
+    }
+  }
+
+  if (!booking) {
+    booking =
+      bookings.find((item) =>
+        [item.ticketCode, item.orderId, item.holdCode]
+          .filter(Boolean)
+          .some((value) => targets.includes(String(value).trim().toLowerCase())),
+      ) || null;
+  }
 
   // Per-seat pass IDs look like "<ticketCode>-<seat>" (e.g. TCK-88420-VIP-C4).
   if (!booking) {
@@ -361,13 +381,57 @@ export default function GateScannerModal({
       if (!raw || admittingRef.current) return;
 
       const { booking, displayCode, seat } = resolveBooking(raw, bookings);
-      const resolvedCode = booking?.ticketCode || displayCode;
+      const scannedTicketCode = DOCUMENTED_TICKET_CODE_PATTERN.test(raw)
+        ? raw
+        : null;
+      const liveUnmatchedTicket =
+        !booking && !isMockApi && Boolean(scannedTicketCode);
+      const resolvedCode = scannedTicketCode
+        ? scannedTicketCode
+        : booking?.documentedBackend
+          ? booking.ticketCode || displayCode
+          : booking?.ticketCode || displayCode;
       setCodeInput(resolvedCode);
 
-      if (!booking) {
+      if (!booking && !liveUnmatchedTicket) {
         const reason = "No ticket matches this code in the ledger.";
         setResult({ outcome: "rejected", booking: null, code: resolvedCode, reason, source });
         onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
+        return;
+      }
+
+      if (liveUnmatchedTicket) {
+        admittingRef.current = true;
+        setResult({
+          outcome: "processing",
+          booking: null,
+          code: resolvedCode,
+          source,
+          seatId: "",
+        });
+        try {
+          await onAdmit?.(null, turnstile, null, scannedTicketCode);
+          setResult({
+            outcome: "admitted",
+            booking: null,
+            code: resolvedCode,
+            source,
+            seatId: "",
+          });
+          onLogScan?.({
+            outcome: "admitted",
+            code: resolvedCode,
+            reason: `${turnstile} unlatched at ${timeStamp()} • Verified by backend`,
+            turnstile,
+            source,
+          });
+        } catch (err) {
+          const reason = err?.message || "Gate validation failed.";
+          setResult({ outcome: "rejected", booking: null, code: resolvedCode, reason, source });
+          onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
+        } finally {
+          admittingRef.current = false;
+        }
         return;
       }
 
@@ -378,8 +442,14 @@ export default function GateScannerModal({
         onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
         return;
       }
-      if (status === "HELD") {
-        const reason = "Seats still on hold — payment not captured.";
+      if (status === "EXPIRED") {
+        const reason = "Booking expired — payment was not completed in time.";
+        setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
+        onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
+        return;
+      }
+      if (status === "PENDING_PAYMENT" || status === "HELD") {
+        const reason = "Payment not captured — booking is not confirmed.";
         setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
         onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
         return;
@@ -427,10 +497,19 @@ export default function GateScannerModal({
       admittingRef.current = true;
       setResult({ outcome: "processing", booking, code: resolvedCode, source, seatId });
       try {
-        const updated = await onAdmit?.(booking, turnstile, seatId || null);
+        const updated = await onAdmit?.(
+          booking,
+          turnstile,
+          seatId || null,
+          scannedTicketCode,
+        );
         setResult({
           outcome: "admitted",
-          booking: updated ? { ...booking, ...updated } : booking,
+          booking: updated
+            ? booking
+              ? { ...booking, ...updated }
+              : updated
+            : booking,
           code: resolvedCode,
           source,
           seatId,
@@ -668,7 +747,7 @@ export default function GateScannerModal({
                 type="text"
                 value={codeInput}
                 onChange={(event) => setCodeInput(event.target.value)}
-                placeholder="TCK-94821-D5"
+                placeholder="TKT-…"
                 autoComplete="off"
                 spellCheck={false}
                 className="min-w-0 flex-1 rounded-lg border border-[#1E2638] bg-[#0B0E14] px-3 py-2 font-mono text-xs text-[#F8FAFC] placeholder:text-slate-600 focus:border-[#F59E0B]/60 focus:outline-none"
@@ -760,7 +839,7 @@ export default function GateScannerModal({
                     />
                     <DetailField
                       label="Ticket ID"
-                      value={result.booking.ticketCode}
+                      value={result.code || result.booking.ticketCode}
                       className="col-span-2"
                     />
                   </dl>
@@ -783,7 +862,7 @@ export default function GateScannerModal({
                   {result.seatId
                     ? `${result.seatId} • `
                     : `${(result.booking?.seats || []).join(" • ")} • `}
-                  {result.booking?.ticketCode || result.code}
+                  {result.code || result.booking?.ticketCode}
                 </span>
               </div>
             </section>
