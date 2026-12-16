@@ -299,7 +299,9 @@ interface User {
 
 `USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== "false"` — mock by default; only
 literal `"false"` calls REST. Mock promises resolve after 150 ms; REST uses `apiClient`
-(`API_BASE_URL`, Bearer `cinelux_token`, `withCredentials`).
+(`API_BASE_URL`, Bearer `cinelux_token`, `withCredentials`). Live REST branches live in
+domain modules under `src/services/api/`; mock branches live under `src/services/mock/`.
+`cinemaService.js` stays the public facade and only dispatches between them.
 
 `apiClient` (`src/services/apiClient.js`) resolves the base URL local-first: in dev a
 `localhost` `VITE_API_BASE_URL` (or none) becomes the relative `/api/v1`, which
