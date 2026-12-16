@@ -15,7 +15,8 @@
     "sheets:read": "node scripts/gsheets/cli.mjs read",
     "sheets:set": "node scripts/gsheets/cli.mjs set",
     "sheets:sync": "node scripts/gsheets/cli.mjs sync",
-    "sheets:pull": "node scripts/gsheets/cli.mjs pull"
+    "sheets:pull": "node scripts/gsheets/cli.mjs pull",
+    "sheets:roadmap": "node scripts/gsheets/roadmap.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",

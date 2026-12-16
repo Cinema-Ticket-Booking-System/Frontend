@@ -2,6 +2,7 @@
 
 - **Google Sheet:** [CineLux React.js Frontend Task Tracker](https://docs.google.com/spreadsheets/d/1n_91on4gb-CKNwX8X_k8Yg1P_7hSlfo8hfW_f7Uqisk/edit)
 - **Spreadsheet ID:** `1n_91on4gb-CKNwX8X_k8Yg1P_7hSlfo8hfW_f7Uqisk`
+- **Backend API Integration Roadmap:** [API Integration Roadmap tab](https://docs.google.com/spreadsheets/d/1n_91on4gb-CKNwX8X_k8Yg1P_7hSlfo8hfW_f7Uqisk/edit#gid=1611766547) — sheet truth for `API-001`–`API-039`; local mirror [API_INTEGRATION_PROGRESS.md](../API_INTEGRATION_PROGRESS.md). Seeded 2026-12-16. The legacy [API Integration Tracker](#5-rest-api--mock-integration-tracker-api-01api-13) rows (`API-01`–`API-13`) remain separate.
 - **Figma File:** [Cinema-Page](https://www.figma.com/design/my4V8oncIa4rgg2yYUEXD8/Cinema-Page?node-id=0-1) (`fileKey`: `my4V8oncIa4rgg2yYUEXD8`)
 - **Last Synced:** 2026-12-05
 - **Status Ownership:** AI agents update task `Status` (`In Progress`, `In Review`) directly in the Google Sheet when `gsheets` is accessible, then mirror into this file. Never mark a task `Done` directly after implementation — set `In Review` first so the user can test and review. If the AI agent cannot access the Google Sheet (e.g., `gsheets` disconnected or non-Google-Sheets AI agent), update `Status` directly in `docs/TASK_TRACKER.md` and note `Sheet sync pending`.
@@ -96,6 +97,8 @@
 ---
 
 ## 5. REST API & Mock Integration Tracker (`API-01`–`API-13`)
+
+> Legacy frontend/mock endpoint checklist. The audited backend integration roadmap uses `API-001`–`API-039` in the [API Integration Roadmap tab](https://docs.google.com/spreadsheets/d/1n_91on4gb-CKNwX8X_k8Yg1P_7hSlfo8hfW_f7Uqisk/edit#gid=1611766547) and [API_INTEGRATION_PROGRESS.md](../API_INTEGRATION_PROGRESS.md); do not confuse these two numbering schemes.
 
 | Endpoint ID | Owner     | Service File           | Mock JSON File   | Method & Endpoint                                | Target Week | Mock Ready | API Connected |
 | ----------- | --------- | ---------------------- | ---------------- | ------------------------------------------------ | ----------- | ---------- | ------------- |

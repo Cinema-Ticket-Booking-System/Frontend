@@ -34,9 +34,9 @@ Never prefix these with `VITE_` — Vite inlines those into the browser bundle.
 npm run sheets:ping
 ```
 
-Expected: authenticated email (masked), spreadsheet title, and the four tabs
+Expected: authenticated email (masked), spreadsheet title, and the five tabs
 `Overview & Progress`, `Task Tracker`, `Mockup Fixes Checklist`,
-`API Integration Tracker`.
+`API Integration Tracker`, `API Integration Roadmap`.
 
 ## Commands
 
@@ -47,7 +47,10 @@ Expected: authenticated email (masked), spreadsheet title, and the four tabs
 | `npm run sheets:set -- --id T-26 --status "In Review"` | Update one row (`--notes`, `--mock-ready`, `--api-connected`, `--dry-run`) |
 | `npm run sheets:sync` | `docs/TASK_TRACKER.md` → sheet, **dry-run**; add `--apply` to write |
 | `npm run sheets:pull` | Sheet → `docs/TASK_TRACKER.md`, **dry-run**; add `--write` to write |
+| `npm run sheets:roadmap` | `API_INTEGRATION_PROGRESS.md` → `API Integration Roadmap` tab, **dry-run**; add `--apply` to create/update rows + formatting |
 | `npm --silent run sheets -- --help` | Full usage |
+
+> `sync`/`pull` only mirror `docs/TASK_TRACKER.md` (`T-xx`, `FIX-xx`, legacy `API-01`–`API-13`). The audited backend roadmap lives on the `API Integration Roadmap` tab with `API-001`–`API-039`; read/set it with `--tab "API Integration Roadmap"`. The sheet is task truth: update status there first, then mirror `API_INTEGRATION_PROGRESS.md`. `sheets:roadmap --apply` seeds/refreshes the tab from the local progress mirror and can overwrite sheet-side edits, so use it for initial/structured re-sync, not routine status changes.
 
 ### Examples
 
@@ -55,6 +58,11 @@ Expected: authenticated email (masked), spreadsheet title, and the four tabs
 # Read the showtime task and the FIX-05 row
 npm run sheets:read -- --id T-26
 npm run sheets:read -- --id FIX-05
+
+# Read or update a backend integration roadmap task on its own tab
+npm run sheets:read -- --tab "API Integration Roadmap" --id API-008
+npm run sheets:set -- --id API-008 --tab "API Integration Roadmap" --status "IN PROGRESS" --notes "Started"
+npm run sheets:roadmap -- --apply
 
 # Move T-26 to In Review with a note
 npm run sheets:set -- --id T-26 --status "In Review" --notes "Horizontal Gantt landed"
