@@ -3,17 +3,19 @@ import {
   clearSession,
   notifyAuthSession,
   readAccessToken,
-  updateStoredTokens,
+  setAccessToken,
 } from "./authStorage";
 
-const LOCAL_API_BASE_URL =
-  import.meta.env.DEV ? "/api/v1" : "http://localhost:8080/api/v1";
+const ENV = import.meta.env ?? {};
+const LOCAL_API_BASE_URL = ENV.DEV
+  ? "/api/v1"
+  : "http://localhost:8080/api/v1";
 
 const LOCAL_API_URL_PATTERN =
   /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/api(\/|$)/i;
 
 function resolveApiBaseUrl() {
-  const configured = import.meta.env.VITE_API_BASE_URL;
+  const configured = ENV.VITE_API_BASE_URL;
 
   if (!configured) return LOCAL_API_BASE_URL;
 
@@ -21,7 +23,7 @@ function resolveApiBaseUrl() {
   // (`/api` -> VITE_API_PROXY_TARGET, default http://localhost:8080) so the
   // HttpOnly refresh cookie + CSRF cookie stay same-origin. Remote deployments
   // use the configured URL unchanged.
-  if (import.meta.env.DEV && LOCAL_API_URL_PATTERN.test(configured)) {
+  if (ENV.DEV && LOCAL_API_URL_PATTERN.test(configured)) {
     return "/api/v1";
   }
 
@@ -39,6 +41,19 @@ const AUTH_ENDPOINTS_WITHOUT_REFRESH = [
   "/auth/csrf",
   "/auth/logout",
   "/auth/logout-all",
+  "/auth/verify-email",
+  "/auth/resend-verification",
+];
+
+// Auth calls that never need an access token (logout-all still does).
+const AUTH_ENDPOINTS_WITHOUT_BEARER = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/auth/refresh",
+  "/auth/csrf",
+  "/auth/logout",
   "/auth/verify-email",
   "/auth/resend-verification",
 ];
@@ -127,25 +142,50 @@ async function requestNewAccessToken() {
   if (!accessToken) {
     throw new Error("Refresh response did not include an access token.");
   }
-  updateStoredTokens({ token: accessToken });
+  setAccessToken(accessToken);
+  notifyAuthSession({ type: "refreshed", reason: "refreshed", token: accessToken });
   return accessToken;
 }
 
 export function refreshAccessToken() {
   if (!refreshPromise) {
-    refreshPromise = requestNewAccessToken().finally(() => {
-      refreshPromise = null;
-    });
+    refreshPromise = requestNewAccessToken()
+      .catch((error) => {
+        // Shared failure path: every waiter sees one expired notification.
+        clearSession();
+        notifyAuthSession({ type: "expired", reason: "expired" });
+        throw error;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
   }
   return refreshPromise;
 }
 
+function endpointPath(url = "") {
+  return String(url)
+    .split("?")[0]
+    .replace(/^https?:\/\/[^/]+/i, "");
+}
+
+function matchesEndpoint(url, endpoints) {
+  const path = endpointPath(url);
+  return endpoints.some(
+    (endpoint) => path === endpoint || path.endsWith(endpoint),
+  );
+}
+
 function isAuthEndpoint(url = "") {
-  return AUTH_ENDPOINTS_WITHOUT_REFRESH.some((path) => url.includes(path));
+  return matchesEndpoint(url, AUTH_ENDPOINTS_WITHOUT_REFRESH);
+}
+
+function isBearerExemptEndpoint(url = "") {
+  return matchesEndpoint(url, AUTH_ENDPOINTS_WITHOUT_BEARER);
 }
 
 function isCsrfProtectedAuthEndpoint(url = "") {
-  return CSRF_PROTECTED_AUTH_ENDPOINTS.some((path) => url.includes(path));
+  return matchesEndpoint(url, CSRF_PROTECTED_AUTH_ENDPOINTS);
 }
 
 // ---------------------------------------------------------------------------
@@ -154,7 +194,11 @@ function isCsrfProtectedAuthEndpoint(url = "") {
 
 apiClient.interceptors.request.use(async (config) => {
   const token = readAccessToken();
-  if (token && !config.headers.Authorization) {
+  if (
+    token &&
+    !isBearerExemptEndpoint(config.url) &&
+    !config.headers.Authorization
+  ) {
     config.headers.Authorization = `Bearer ${token}`;
   }
 
@@ -201,8 +245,6 @@ apiClient.interceptors.response.use(
       };
       return apiClient(config);
     } catch {
-      clearSession();
-      notifyAuthSession({ reason: "expired" });
       return Promise.reject(normalizeApiError(error));
     }
   },

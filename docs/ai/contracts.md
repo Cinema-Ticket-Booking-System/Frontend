@@ -319,28 +319,31 @@ interface User {
 
 `USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== "false"` — mock by default; only
 literal `"false"` calls REST. Mock promises resolve after 150 ms; REST uses `apiClient`
-(`API_BASE_URL`, Bearer `cinelux_token`, `withCredentials`). Live REST branches live in
-domain modules under `src/services/api/`; mock branches live under `src/services/mock/`.
-`cinemaService.js` stays the public facade and only dispatches between them.
+(`API_BASE_URL`, in-memory Bearer access token, `withCredentials`). Live REST branches
+live in domain modules under `src/services/api/`; mock branches live under
+`src/services/mock/`. `cinemaService.js` stays the public facade and only dispatches
+between them.
 
 `apiClient` (`src/services/apiClient.js`) resolves the base URL local-first: in dev a
 `localhost` `VITE_API_BASE_URL` (or none) becomes the relative `/api/v1`, which
 `vite.config.js` proxies to `VITE_API_PROXY_TARGET` (default `http://localhost:8080`) so
 the HttpOnly `refresh_token` and `XSRF-TOKEN` cookies stay same-origin. Remote hosts are
 used verbatim. A `401` on any non-auth request triggers one shared `POST /auth/refresh`
-(CSRF header from `GET /auth/csrf`), the new access token replaces `cinelux_token`, and
-the original request is replayed once; a failed refresh clears the session and emits
-`cinelux:session-expired`.
+(CSRF header from `GET /auth/csrf`); the new access token replaces the module-memory
+token and the original request is replayed once. A failed refresh clears memory and emits
+`cinelux:auth-session` `{ type: "expired" }` once.
 
 Auth wiring maps backend roles (`ADMIN | STAFF | CUSTOMER`) to UI roles
-(`admin | scanner | customer`) and `AuthResponse.accessToken` to `token`.
+(`admin | scanner | customer`) and `AuthResponse.accessToken` to `token`. Live login
+stores the access token in module memory only; the refresh token stays in the backend's
+HttpOnly cookie and is never read into JS.
 
 | Method (exact params) | Return | Mock behavior | REST endpoint |
 | --- | --- | --- | --- |
 | `getUsers()` | `Promise<User[]>` | users.json + registered users (localStorage) | `GET /users` |
 | `login({ email, password })` | `Promise<{ user, token }>` | email case-insensitive; rejects invalid credentials | `POST /auth/login` → `{accessToken, tokenType, expiresIn, user}`; maps `accessToken`→`token` + role |
 | `register({ name, email, password, phone })` | `Promise<{ user, token }>` | rejects duplicates; role customer; persists | `POST /auth/register` (201, no token) then auto `POST /auth/login`; only `name/email/password` are sent |
-| `logout()` | `Promise<void>` | clears local session | `POST /auth/logout` (CSRF header) then clears `cinelux_token`/`cinelux_user` |
+| `logout()` | `Promise<void>` | clears local/mock session | `POST /auth/logout` (CSRF header, cookie-bearing) then clears memory session and legacy/mock auth keys |
 | `forgotPassword({ email })` | `Promise<{ message, expiresInSeconds, demoResetToken? }>` | generic success; stores a 15-minute mock token for known emails and returns it as `demoResetToken` | `POST /auth/forgot-password` (CSRF header) → generic `message`; no account enumeration |
 | `resetPassword({ token, newPassword, confirmPassword })` | `Promise<{ message }>` | validates the stored mock token (expiry + single use) and updates the mock password | `POST /auth/reset-password` (CSRF header) → `{ message }`; invalid/expired token message surfaced inline |
 | `fetchMe()` | `Promise<User \| null>` | resolves `null` (mock session already carries the user) | `GET /users/me`; used to validate a restored token |
@@ -355,7 +358,7 @@ Auth wiring maps backend roles (`ADMIN | STAFF | CUSTOMER`) to UI roles
 | `createGenre({ name, description? })` | `Promise<Genre>` | appends to mock genre registry | `POST /genres` |
 | `getClassifications()` | `Promise<{ id, code, name, description }[]>` | static mock rating codes | `GET /classifications` |
 | `createClassification({ code, name, description? })` | `Promise<Classification>` | appends to mock classification registry | `POST /classifications` |
-| `getMovieShowtimes(movieId, { date } = {})` | `Promise<{ movieId, date, dates[], halls[] }>` | future sessions and auditorium metadata; seat availability is explicitly unknown until the live seat-map contract exists | `GET /movies/:id/showtimes` + `GET /auditoriums` |
+| `getMovieShowtimes(movieId, { date } = {})` | `Promise<{ movieId, date, dates[], halls[] }>` | future sessions and auditorium metadata; seat availability is explicitly unknown | `GET /showtimes` + `GET /auditoriums` (runtime also has `GET /movies/{id}/showtimes`) |
 | `getDashboardMetrics({ date } = {})` | `Promise<Dashboard>` | derives day KPIs/rows/turnover alert | `GET /admin/dashboard/metrics` |
 | `getHalls()` | `Promise<Hall[]>` | auditorium list; live scheduler joins by numeric auditorium ID | `GET /auditoriums` |
 | `updateHallLayout(hallId, layoutPayload)` | `Promise<Hall>` | merges matrix/tiers/seats and returns enriched hall | `PUT /admin/auditoriums/:id/layout` |
@@ -364,9 +367,9 @@ Auth wiring maps backend roles (`ADMIN | STAFF | CUSTOMER`) to UI roles
 | `createShowtime(payload)` | `Promise<Session>` | sends numeric movie/auditorium IDs, local cinema date/time (`Asia/Phnom_Penh`) and base price | `POST /showtimes` (`ShowtimeRequest`) |
 | `updateShowtime(id, patch)` | `Promise<Session>` | fetches current values before the backend's full-body update; status uses its dedicated endpoint; unsupported mock-only fields are rejected | `GET /showtimes/:id` then `PUT /showtimes/:id`, or `PATCH /showtimes/:id/status` |
 | `deleteShowtime(id)` | `Promise<null>` | permanently deletes the showtime; use status cancellation when preserving a cancellation record is required | `DELETE /showtimes/:id` |
-| `getSeatMap(showtimeId)` | `Promise<SeatMap \| null>` | derived matrix + inventory + pricing | `GET /showtimes/:id/seats` |
-| `holdSeats(showtimeId, seatIds)` | `Promise<{ holdCode, showtimeId, seatIds, expiresInSeconds }>` | rejects sold/blocked; adds to heldSeats; 300 s | `POST /showtimes/:id/hold` |
-| `releaseSeats(showtimeId, seatIds)` | `Promise<{ showtimeId, seatIds, released }>` | removes held seats | `POST /showtimes/:id/release` |
+| `getSeatMap(showtimeId)` | `Promise<SeatMap \| null>` | mock: derived matrix + inventory + pricing. Live: layout seats from showtime + auditorium + seat-layout, unavailable numeric IDs → `SOLD`, price = showtime `basePrice`, 401/403 → sign-in message | `GET /showtimes/{id}` + `GET /auditoriums/{id}` + `GET /auditoriums/{id}/seat-layout` + `GET /seat-holds/showtimes/{id}/unavailable-seats` (runtime has no `/showtimes/{id}/seats`) |
+| `holdSeats(showtimeId, seatIds)` | `Promise<SeatHoldResponse[]>` (live) / `{ holdCode, ... }` (mock) | mock legacy behavior; live resolves labels such as `A1` via auditorium seat layout to numeric seat IDs and posts `{showtimeId:Long, seatIds:Long[]}`, returning `holdGroupId`/`expiresAt` | `POST /seat-holds` (runtime has no `/showtimes/{id}/hold`) |
+| `releaseSeats` / `releaseShowtimeSeats` | `Promise<...>` | legacy label-based release is not in runtime OpenAPI: live helpers throw `501 UNSUPPORTED_LIVE_ENDPOINT`; use `releaseHoldGroup(holdGroupId)` → `DELETE /seat-holds/group/{holdGroupId}` | — |
 | `getBookings(params = {})` | `Promise<HydratedBooking[]>` | ledger + persisted orders; account/status/date/search filters | `GET /bookings` |
 | `createBooking(payload)` | `Promise<HydratedBooking>` | validates seats, derives screening/pricing, persists account orders | `POST /bookings` |
 | `checkInBooking(orderId, turnstile, seatId?)` | `Promise<HydratedBooking>` | admits one seat when `seatId` is supplied, otherwise every pending seat; order becomes CHECKED_IN only when all seats are admitted | `POST /admin/bookings/:id/verify-qr` |
@@ -375,15 +378,15 @@ Auth wiring maps backend roles (`ADMIN | STAFF | CUSTOMER`) to UI roles
 
 ## Auth session, API client & query cache
 
-- `src/services/authStorage.js` — single source for session persistence. Keys: `cinelux_token` (access token), `cinelux_refresh_token`, `cinelux_user` (JSON profile), `cinelux_remember` (`"true"` → localStorage, `"false"` → sessionStorage). `persistSession()` writes all keys to the chosen store, `updateStoredTokens()` rewrites only the token pair in the active store, `clearSession()` removes them from both stores, and `notifyAuthSession()` broadcasts the `cinelux:auth-session` DOM event (`{ type: "refreshed" | "expired" }`).
-- `src/services/apiClient.js` — Axios instance (`VITE_API_BASE_URL`). The request interceptor attaches `Authorization: Bearer <cinelux_token>` except for `/auth/login`, `/auth/register`, and `/auth/refresh`. On `401` it marks the request `_retry`, performs one refresh through a bare Axios client, stores the new token pair, broadcasts `refreshed`, and replays the original request. Concurrent 401s share one in-flight refresh. If refresh fails it clears the session, broadcasts `expired`, and rejects; `AuthContext` listens to both events.
+- `src/services/authStorage.js` — single source for auth session state. Live mode keeps `token` and `user` in module-scoped memory only (`setAccessToken`/`clearAccessToken`/`readAccessToken`/`updateSessionUser`); it never writes tokens, users, or auth headers to Web Storage. `persistSession()` in live mode stores only the non-sensitive `cinelux_remember` UI preference. Legacy keys `cinelux_token`, `cinelux_refresh_token`, `cinelux_user` are purged on startup/session writes; mock demo sessions are isolated under `cinelux_mock_session` (localStorage vs sessionStorage per remember-me) and migrate legacy `mock-jwt-*` entries. `clearSession()` clears memory and removes legacy/mock auth keys. `notifyAuthSession()` broadcasts `cinelux:auth-session` with `{ type: "refreshed", token }` or `{ type: "expired" }`.
+- `src/services/apiClient.js` — Axios instance (`VITE_API_BASE_URL`, `withCredentials: true`). The request interceptor reads the Bearer token from module memory and skips Bearer on auth calls that do not need it (`/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/refresh`, `/auth/csrf`, `/auth/logout`, `/auth/verify-email`, `/auth/resend-verification`; `/auth/logout-all` keeps Bearer). On `401` for a non-`/auth/*` request it marks `__cineluxRetried`, performs one shared single-flight refresh (cookie + CSRF) through bare Axios, updates memory and emits `refreshed`, then replays the original request at most once. Concurrent 401s share one refresh POST; if refresh fails the shared catch clears memory, emits `expired` once, and every original call rejects; `AuthContext` listens and syncs token/clear state.
 - `POST /auth/refresh` — no body; relies on the HttpOnly refresh cookie plus the
-  `X-XSRF-TOKEN` header fetched from `GET /auth/csrf`; returns
-  `{ token | accessToken, refreshToken? }` (top level or under `data`).
+  `X-XSRF-TOKEN` header fetched from `GET /auth/csrf`; returns `{ accessToken }`
+  (top level; only `accessToken` is read). No refresh token is ever read into JS.
   Frontend/mock request/response bodies: [docs/API_SPEC.md](../API_SPEC.md) §0 covers aligned documented flows. Documented backend routes: [docs/api/README.md](../api/README.md) + [Cinema_Ticket_Booking_API_Documentation.md](../api/Cinema_Ticket_Booking_API_Documentation.md); resolution status: [API_SPEC_COMPARISON.md](../api/API_SPEC_COMPARISON.md).
 - `src/services/documentedMockBackend.js` — backend-shaped mock (Spring DTOs, numeric IDs, UUID `holdGroupId`, `PENDING_PAYMENT → KHQR → verify → tickets`, check-in); used by `cinemaService` for documented flows while catalog/admin modules stay on legacy mocks.
-- Documented booking flows: `holdSeats` → `SeatHoldResponse[]` (`holdGroupId`); `releaseHoldGroup(holdGroupId)`; `createBooking({ holdGroupId })` → `PENDING_PAYMENT` booking; `createPayment({ bookingId, paymentMethod, idempotencyKey })` → `PaymentQrResponse`; `verifyPayment(paymentId)`; `getMyBookings()` (hydrates `/bookings/me` with booking items + tickets); `getTicketQrImage(ticketId)`; `checkInTicket(ticketCode)`. Legacy `createPosBooking` / `checkInBooking` / `refundBooking` / `releaseBookingHold` remain mock-only for old admin ledger.
-- `POST /auth/login` / `POST /auth/register` — return `{ user, token | accessToken, refreshToken? }` (top level or under `data`). `user` is **required**: `AuthContext` only considers a session authenticated when both `token` and `user` exist, and `toAuthResult()` does not back-fill it with `GET /auth/me`. Server `message`/`detail`/`error` is surfaced through a plain `Error`.
+- Documented booking flows: `holdSeats` → `SeatHoldResponse[]` (`holdGroupId`); `releaseHoldGroup(holdGroupId)`; `createBooking({ holdGroupId })` → `PENDING_PAYMENT` booking; `createPayment({ bookingId, paymentMethod, idempotencyKey })` → `PaymentQrResponse` (`paymentsApi.createPayment` defaults to runtime `KHQR` and translates `BAKONG_KHQR` → `KHQR`); `verifyPayment(paymentId)`; `getMyBookings()` (hydrates `/bookings/me` with booking items + tickets); `getTicketQrImage(ticketId)`; `checkInTicket(ticketCode)`. `getPaymentsForBooking(bookingId)` calls runtime `GET /payments/me/booking/{bookingId}` (not `-seats`). Runtime-verified 2026-12-17: staging `/v3/api-docs` has no `/admin/showtimes*`, `/showtimes/{id}/seats`, `/showtimes/{id}/hold` or `/release`; showtime planner is derived from public `/showtimes` + `/auditoriums` + `/schedule` and seat map from showtime/layout/unavailable-seats. Legacy `createPosBooking` / `checkInBooking` / `refundBooking` / `releaseBookingHold` remain mock-only for old admin ledger.
+- `POST /auth/login` / `POST /auth/register` — live returns `{ accessToken, user }` (top level). `loginWithBackend` stores the token in memory only and, if `user` is absent, hydrates it via `GET /users/me` with the new Bearer token; `toAuthResult()` returns `{ user, token }` with no refresh token. `AuthContext` only considers a session authenticated when both `token` and `user` exist. Server `message`/`detail`/`error` is surfaced through a plain `Error`. Mock login still returns its isolated mock session `{ user, token, refreshToken }`.
 - `src/lib/queryClient.js` — shared TanStack `QueryClient`: `staleTime` 30 s, `gcTime` 5 min, no window-focus refetch, query retry up to 2 times except 400/401/403/404/422, mutations never retry. `src/main.jsx` mounts `QueryClientProvider` around `App`.
 
 Customer ownership rules:

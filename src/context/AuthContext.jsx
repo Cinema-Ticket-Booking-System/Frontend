@@ -5,31 +5,37 @@ import {
   onAuthSessionEvent,
   persistSession,
   readStoredSession,
+  updateSessionUser,
 } from "../services/authStorage";
 import { AuthContext } from "./useAuth";
+
+const EMPTY_SESSION = {
+  token: null,
+  refreshToken: null,
+  user: null,
+  remembered: true,
+};
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(() => readStoredSession());
 
   const clearSession = () => {
     clearStoredSession();
-    setSession({
-      token: null,
-      refreshToken: null,
-      user: null,
-      remembered: true,
-    });
+    setSession(EMPTY_SESSION);
   };
 
-  // The axios interceptor already rotated/cleared tokens; just mirror it here.
+  // The axios interceptor rotates the in-memory token on refresh and clears it
+  // (emitting "expired" once) when refresh fails.
   useEffect(() => {
-    const unsubscribe = onAuthSessionEvent(() => {
-      setSession({
-        token: null,
-        refreshToken: null,
-        user: null,
-        remembered: true,
-      });
+    const unsubscribe = onAuthSessionEvent((detail) => {
+      const type = detail?.type || detail?.reason;
+      if (type === "refreshed" && detail?.token) {
+        setSession((previous) => ({ ...previous, token: detail.token }));
+        return;
+      }
+      if (type === "expired") {
+        setSession(EMPTY_SESSION);
+      }
     });
     return unsubscribe;
   }, []);
@@ -44,18 +50,14 @@ export function AuthProvider({ children }) {
       .fetchMe()
       .then((user) => {
         if (!cancelled && user) {
+          updateSessionUser(user);
           setSession((previous) => ({ ...previous, user }));
         }
       })
       .catch((error) => {
         if (cancelled || error?.status !== 401) return;
         clearStoredSession();
-        setSession({
-          token: null,
-          refreshToken: null,
-          user: null,
-          remembered: true,
-        });
+        setSession(EMPTY_SESSION);
       });
 
     return () => {

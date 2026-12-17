@@ -1,29 +1,30 @@
 # API Integration Progress
 
 - **Project:** CineLux Cinema Ticket Booking System — React frontend
-- **Last updated:** 2026-12-16
+- **Last updated:** 2026-12-17
 - **Google Sheet task truth:** [API Integration Roadmap tab](https://docs.google.com/spreadsheets/d/1n_91on4gb-CKNwX8X_k8Yg1P_7hSlfo8hfW_f7Uqisk/edit#gid=1611766547) in [CineLux React.js Frontend Task Tracker](https://docs.google.com/spreadsheets/d/1n_91on4gb-CKNwX8X_k8Yg1P_7hSlfo8hfW_f7Uqisk/edit). Seeded and verified 2026-12-16 with all 39 API tasks. The legacy `API Integration Tracker` tab (`API-01`–`API-13`) is preserved separately.
-- **Integration guide:** backend base URL `http://localhost:8080/api/v1`; backend reference `docs/api/Cinema_Ticket_Booking_API_Documentation.md`; frontend/mock contract `docs/API_SPEC.md`; prior gap analysis `docs/api/API_SPEC_COMPARISON.md`.
-- **Current assignment:** API-001 only — inspection, comparison, mapping and roadmap. **No application source code was changed, no packages were installed, no mocks were removed, and no new integration was implemented or approved.** Tracker tooling/docs were updated afterward to connect the roadmap to Google Sheets.
+- **Integration guide:** live API base `/api/v1` served through the Vite dev proxy (`VITE_API_PROXY_TARGET`, staging backend) or `VITE_API_BASE_URL` for remote HTTP builds; backend reference `docs/api/Cinema_Ticket_Booking_API_Documentation.md`; frontend/mock contract `docs/API_SPEC.md`; prior gap analysis `docs/api/API_SPEC_COMPARISON.md`.
+- **Current assignment:** API-008 implemented and in REVIEW (memory-only live access JWT, legacy key purge, single-flight cookie+CSRF refresh, isolated mock session). Showtime/schedule/seat-map/payment endpoint mapping hardened against the staging runtime OpenAPI and in REVIEW: admin planner derived from public `/showtimes` + `/auditoriums` + `/schedule`; full `ShowtimeRequest` create/update; live seat map from showtime + auditorium + seat layout + unavailable seats; runtime `KHQR` payment method and `/payments/me/booking/{bookingId}` path. Staging currently has 0 showtimes/auditoriums, so data-dependent UI flows await fixtures. No packages added; no mocks removed. Reload restoration remains API-010.
 
 ## 1. Status Dashboard
 
 | Field | Value |
 | --- | --- |
-| Overall status | Phase 1 audit/planning complete; implementation awaits approval |
-| Sheet sync | Synced to `API Integration Roadmap` tab on 2026-12-16: 39 tasks, 12 columns (`Task ID`, `Phase`, `Title`, `Status`, `Dependencies`, `Objective`, `Scope`, `Likely Files`, `Implementation Steps`, `Acceptance Criteria`, `Testing Instructions`, `Notes`) |
-| Current phase | Phase 1 — Project Audit and Planning |
-| Current task | None — stopped after API-001 |
-| Completed in this assignment | API-001; API-004 scope absorbed into API-001 (both planning deliverables created) |
+| Overall status | API-001 audit complete; API-008 and showtime/schedule/seat/payment endpoint mappings implemented and awaiting review |
+| Sheet sync | `API Integration Roadmap` tab updated 2026-12-17: `API-008` REVIEW; `API-002` BLOCKED → REVIEW; `API-018` BLOCKED → REVIEW; `API-019` PENDING → REVIEW; `API-020` BLOCKED → REVIEW; `API-021` BLOCKED → REVIEW; `API-026` PENDING → IN PROGRESS; `API-003` stays BLOCKED with runtime gap notes; `API-023`/`API-024`/`API-025` notes refreshed. 39 tasks, 12 columns (`Task ID`, `Phase`, `Title`, `Status`, `Dependencies`, `Objective`, `Scope`, `Likely Files`, `Implementation Steps`, `Acceptance Criteria`, `Testing Instructions`, `Notes`) |
+| Current phase | Phase 2 — API Infrastructure, with Phase 5 endpoint mapping in REVIEW |
+| Current task | API-008 + showtime/schedule/seat/payment endpoints — implemented, in REVIEW awaiting review and staging fixtures |
+| Completed in this assignment | API-008 implementation (live auth transport and token lifecycle hardening); endpoint mapping for API-002/018/019/020/021; partial API-026 payment contract fix; API-001/API-004 planning remain COMPLETED |
 | Baseline already in repository | Partial auth/REST plumbing and a backend-shaped mock/flow adapter exist; they are **not** accepted as completed integration by this audit |
-| Pending tasks | 23 |
-| Blocked tasks | 6 (`API-002`, `API-003`, `API-017`, `API-018`, `API-020`, `API-021`) |
-| Review tasks (pre-existing baseline) | 8 (`API-005`, `API-006`, `API-007`, `API-011`, `API-023`, `API-024`, `API-031`, `API-033`) |
-| Task totals | 39 total: 2 COMPLETED (API-001 + absorbed API-004), 8 REVIEW, 6 BLOCKED, 23 PENDING |
-| New live integrations accepted this assignment | 0 |
-| Recommended next task | **API-008 — Live auth transport and token lifecycle hardening** (see §12) |
-| Backend runtime verification | Not available during audit: `GET http://localhost:8080/v3/api-docs` timed out after 5 seconds |
-| Lint baseline | `npm run lint`: exit code 0; 1 warning, 0 errors (CheckoutPage polling effect dependency) |
+| Pending tasks | 20 |
+| In progress tasks | 1 (`API-026`) |
+| Blocked tasks | 2 (`API-003`, `API-017`) |
+| Review tasks | 14 (`API-002`, `API-005`, `API-006`, `API-007`, `API-008`, `API-011`, `API-018`, `API-019`, `API-020`, `API-021`, `API-023`, `API-024`, `API-031`, `API-033`) |
+| Task totals | 39 total: 2 COMPLETED (API-001 + absorbed API-004), 14 REVIEW, 1 IN PROGRESS, 2 BLOCKED, 20 PENDING |
+| New live integrations accepted this assignment | API-008 live auth lifecycle verified against local backend; showtime/schedule/seat-map/payment endpoint mappings verified against staging runtime OpenAPI and a 25-case mocked service harness; staging public data is empty so live data flows are not yet accepted |
+| Recommended next task | **API-009 — CSRF bootstrap and cookie lifecycle** (see §12); seed staging auditorium/showtime data to finish live verification of API-018–021 |
+| Backend runtime verification | Staging runtime via Vite proxy 2026-12-17: `/v3/api-docs` returns 58 paths / 66 schemas (local runtime earlier returned 57/64; staging only adds `/api/v1/images`). Public `GET /health` 200; `GET /showtimes` 200 `[]`; `GET /auditoriums` 200 `[]`; `GET /schedule?from=today&to=today` 200 with valid `timelineWindow`/`days`. Protected probes without token return 401 for hold/booking/payment/seat-hold routes. Staging `GET /auditoriums/{missing}` returns 500 instead of 404. Local runtime earlier exposed the live auth lifecycle; it is now offline and not used. |
+| Lint baseline | `npm run lint`: exit code 0; 1 warning, 0 errors (CheckoutPage polling effect dependency); `npm run build:http`: pass |
 
 > Task statuses describe the integration roadmap, not the state of unrelated product tasks in `docs/TASK_TRACKER.md`. REVIEW marks code already present before this audit that still needs review/correction; it is not an API-001 completion claim. Product task rows in `docs/TASK_TRACKER.md` were not changed; only a pointer to this roadmap/tab was added.
 
@@ -203,38 +204,38 @@ Current inspection confirms:
 
 ### 6.3 Detailed conflicts and uncertainties
 
-1. **Access token persistence:** Required access JWT in memory; actual live code stores under `cinelux_token` in local/session storage and refresh replaces it in storage. `rememberMe` currently chooses storage, not server cookie lifetime.
+1. **Access token persistence (resolved by API-008 in REVIEW):** Original audit found live code storing under `cinelux_token` in local/session storage; API-008 now keeps live access JWT/user in module memory only, purges legacy keys, isolates mock sessions under `cinelux_mock_session`, and refreshes through the HttpOnly cookie + CSRF. `rememberMe` is now only a non-sensitive UI preference in live mode; backend cookie lifetime governs persistence (clarified in API-010).
 2. **Genre authorization anomaly:** Genre mutations list optional Bearer as temporary dev access with intended ADMIN-only. Do not implement admin UI as if optional is final. `GET /genres/{id}` documents no auth; `GET /genres` none.
-3. **Suspicious payment route:** Literal `/payments/me/booking/{bookingId}-seats` conflicts semantically with payment listing; response unspecified. Verify OpenAPI/controller before implementation; do not silently change path.
+3. **Suspicious payment route (resolved by runtime OpenAPI):** The runtime staging OpenAPI exposes `GET /payments/me/booking/{bookingId}` returning `PaymentResponse[]`; the documented `-seats` suffix was a typo. `paymentsApi.getPaymentsForBooking` was corrected to `/payments/me/booking/{bookingId}` (REVIEW).
 4. **Response omissions:** 16 endpoints lack response body/example per prior comparison: register/logout/logout-all/verify-email/resend/forgot/reset, profile patch/change password, holds me/group, bookings me/detail, payment get/list, tickets by booking. UI adapters that guess array/envelope/message must be treated as PARTIAL/VERIFY.
 5. **Messaging assumptions:** `toPasswordResetResult` and UI fallback messages handle undocumented bodies; mock token/TTL/single-use details are frontend-only, not backend guarantees. HTTP success for forgot is documented anti-enumeration; do not reveal account existence.
 6. **ID and currency shapes:** Backend numeric IDs and UUID hold group vs mock labels/order codes. Currency displayed from backend `USD` when booking/payment exists; pre-booking mock totals may differ from server. Do not merge them as if authoritative.
 7. **Lifecycle:** Backend booking statuses limited to PENDING_PAYMENT/CONFIRMED/CANCELLED/EXPIRED; UI legacy statuses CHECKED_IN/REFUNDED/HELD are derived/mock-only. Checked-in is ticket-level in backend; CANCELLED vs REFUNDED payment status must not be conflated. Payment terminal statuses include SUCCESS_LATE; late success handled in UI verification code but not end-to-end tested.
 8. **Protected QR/ticket credential:** Backend ticket list schema does not include `ticketCode`; QR is protected PNG stream. Ticket check-in accepts `TKT-` code scanned from that QR. Live frontend must not fabricate a QR or display one for unpaid bookings. Scanner direct TKT path exists; ticket code should come from trusted server-issued QR.
-9. **`unavailable-seats`:** Backend returns only IDs currently held or booked, does not say which; no full seat statuses/pricing. Existing UI wants several statuses; product/backend decision required. Auth row says none documented; avoid assuming it is always public without OpenAPI.
+9. **`unavailable-seats`:** Backend returns only IDs currently held or booked, does not say which; no full seat statuses/pricing. Runtime staging OpenAPI marks the endpoint with `bearerAuth` and an anonymous call returns `401`, so the live seat map requires an authenticated session to show availability; unavailable IDs are displayed as `SOLD` without inventing a held/sold split.
 10. **Roles and endpoint availability:** Backend role table mentions STAFF view permissions but supplied endpoints do not provide staff-wide booking/ticket listing. UI exposes admin pages to scanner; backend remains authoritative. Some admin route statuses should be 403 for STAFF; if a route does not exist, that's not authorization proof.
 
 ## 7. Known Issues and Risk Register
 
 | ID | Severity | Risk | Evidence / impact | Planned task |
 | --- | --- | --- | --- | --- |
-| R-01 | Critical | Access JWT persisted in Web Storage | `authStorage.persistSession` writes JWT to localStorage or sessionStorage; XSS token theft exposure; contradicts backend contract | API-008, API-010 |
-| R-02 | Critical | Mock seat map silently used in REST mode | `getSeatMap` has no `USE_MOCK_API` branch; fake layout/prices mixed with real hold/payment | API-020 (blocked by API-018) |
-| R-03 | Critical | Live catalog IDs do not match backend numeric IDs | `SeatSelectionPage` passes `sess_*`/`A1`; `toLong` passes non-numeric strings; documented hold endpoint requires Longs | API-018, API-021 |
+| R-01 | Critical | Access JWT persisted in Web Storage | Mitigated in API-008 (REVIEW): live access token/user are module-memory only; legacy `cinelux_token`/`refresh`/`user` keys are purged; mock sessions isolated under `cinelux_mock_session`. Awaiting user review/acceptance | API-008, API-010 |
+| R-02 | Critical | Mock seat map silently used in REST mode | Mitigated in API-020 (REVIEW): live `getSeatMap` builds from runtime showtime + auditorium + seat-layout + unavailable-seats (no `/showtimes/{id}/seats`); staging empty so visual verification pending | API-020 |
+| R-03 | Critical | Live catalog IDs do not match backend numeric IDs | Mitigated in API-018/019/020/021 (REVIEW): showtime/auditorium/seat IDs come from runtime numeric records; label selections resolve through `GET /auditoriums/{id}/seat-layout` to numeric IDs before `POST /seat-holds`; legacy showtime hold/release now throw unsupported | API-018, API-021 |
 | R-04 | High | Payment attempt/idempotency key not durable | `handleStartPayment` generates new key per call; booking persisted only after payment returns; network uncertainty can lead to another attempt when retried | API-026 |
 | R-05 | High | Automatic verification may retry state-changing POST uncontrollably | REST polling calls verify every 5s indefinitely while PENDING/local not expired; no backoff, bounds, visibility/abort or shared in-flight guard with manual click | API-028 |
 | R-06 | High | Unpaid/pending booking can look paid and display local QR pass | MyTickets upcoming includes PENDING_PAYMENT; renders boarding pass; fallback `QRCodeSVG` with locally built payload; total labeled Paid | API-031, API-033 |
 | R-07 | High | Protected QR failure has client-generated fallback when ticketCode present | BoardingPassCard renders QRCodeSVG(qrPayload) if qrImageUrl null; errors swallowed; loading fallback can remain indefinite | API-033 |
-| R-08 | High | Legacy REST branches remain reachable with incompatible/undocumented requests | `createPosBooking` sends legacy payload to documented `POST /bookings`; refund/release/verify-qr/admin CRUD/auditorium/dashboard target undocumented paths; fake client PENDING/REFUNDED statuses could leak into live ledger | API-018, API-024, API-026, API-034, API-038 |
+| R-08 | High | Legacy REST branches remain reachable with incompatible/undocumented requests | `createPosBooking` sends legacy payload to documented `POST /bookings`; refund/release/verify-qr/admin CRUD/auditorium/dashboard target undocumented paths; fake client PENDING/REFUNDED statuses could leak into live ledger. Showtime planner/seat-map/payments branches were moved to runtime routes in API-018–026; remaining legacy branches stay tracked | API-018, API-024, API-026, API-034, API-038 |
 | R-09 | High | RBAC UI exposes admin controls to STAFF scanner role | App guard allows both roles for all management routes; backend permissions narrower | API-015 |
 | R-10 | High | Logout revocation failure is silent and may leave valid refresh cookie | AuthContext clears before request; service catches failure; backend unreachable leaves HttpOnly cookie; reload behavior uncertain | API-012 |
 | R-11 | Medium | CSRF cache/header lifecycle unreliable | Module-scope cache never rotates/invalidates; custom and Axios built-in XSRF handling coexist; error swallowed on CSRF GET in request interceptor; may fail refresh/logout after token rotation | API-009 |
-| R-12 | Medium | Refresh/reload cannot work without stored JWT under required design | `canRefresh` requires stored access token; restored session uses storage token then `/users/me`; no cookie-only bootstrap or in-memory state synchronization after refresh | API-008, API-010 |
+| R-12 | Medium | Refresh/reload cannot work without stored JWT under required design | API-008 (REVIEW) now refreshes from an in-memory access token and syncs rotated tokens to AuthContext; live reload still starts anonymous because cookie-only session restore and clean no-cookie handling remain API-010 | API-008, API-010 |
 | R-13 | Medium | Session/account changes leave stale query/UI state | Query provider cache never cleared on logout/account change; pages duplicate fetches with useEffect; no useQuery dedupe | API-010, API-015 |
 | R-14 | Medium | Live booking/ticket metadata incomplete | `/bookings/me` response unspecified; live numeric showtime IDs cannot join mock movies; items/tickets errors swallowed; admin live `getBookings` raw data incompatible | API-024, API-025, API-031 |
 | R-15 | Medium | Payment expiry/failure UX only partially authoritative | Local countdown may show expired while backend state pending/paid; no backend cancel for pending booking; QR display lacks qrString fallback; late success/ticket issuance timing unverified | API-027–API-030 |
 | R-16 | Medium | Error handling loses status/context or suppresses failures | Service rewraps errors; admin `updateShowtime` ignores errors; item/ticket hydration catches to []; polling errors silent; protected QR errors silent | API-007, API-028, API-033 |
-| R-17 | Medium | Documentation/runtime not verified; no automated tests/type system | OpenAPI probe timeout; 16 missing response schemas; two anomalies; no test runner or TypeScript; regressions likely across mock/REST branches | API-002, API-003, API-035–API-038 |
+| R-17 | Medium | Documentation/runtime not verified; no automated tests/type system | Staging runtime OpenAPI captured in API-002 (58 paths/66 schemas) but some response bodies remain unspecified; anomalies remain with backend (API-003); no test runner or TypeScript; endpoint mapping verified by ad-hoc mocked harness only | API-002, API-003, API-035–API-038 |
 | R-18 | Low | Unused duplicate QueryClient and stale legacy dates | `src/lib/queryClient.js` unused/counter-style retry config; fixtures dated 2026-12-05..11 versus current 2026-12-16; okay for demo but must not be perceived as live data | API-006, API-018, Phase 8 cleanup only if approved |
 
 ## 8. Planning Constraints Preserved
@@ -252,25 +253,25 @@ Current inspection confirms:
 The original task IDs are preserved. Adjustments from inspection:
 
 - **API-004** mapping/roadmap deliverables were requested as part of this API-001 assignment and are absorbed here, marked COMPLETED to avoid duplicate planning work.
-- **API-002/API-003** remain unstarted pending approval and runtime contract access; existing prior comparison is input, not a replacement for confirming OpenAPI anomalies/schemas.
+- **API-002** confirmed staging runtime OpenAPI (58 paths / 66 schemas) and is REVIEW; **API-003** stays BLOCKED for backend-owned gaps (missing documented routes, staging fixture data, `/auditoriums/{missing}` 500).
 - **API-005–007** already have partial code baseline and are REVIEW, not redone from scratch. Hardening defects are tracked in later tasks (especially API-008/009).
-- **API-008 is recommended first**, before more feature cutovers, because auth transport currently violates a critical rule.
-- Catalog-dependent tasks are isolated/blocked; documented-contract payment/ticket tasks can proceed only when they can be verified with approved backend fixtures and without inventing missing catalog APIs. If backend numeric showtime/seat test data is unavailable, those live integration steps must also be marked blocked rather than simulated.
+- **API-008 and API-018–021 endpoint adapters are implemented and in REVIEW**; staging currently has 0 showtimes/auditoriums so data-dependent UI verification awaits seeded fixtures.
+- Catalog-dependent tasks are isolated/blocked where contracts remain unavailable; documented-contract payment/ticket tasks can proceed only when they can be verified with approved backend fixtures and without inventing missing APIs. If backend numeric showtime/seat test data is unavailable, those live integration steps must also be marked blocked rather than simulated.
 
 | Phase | Tasks | Current status summary |
 | --- | --- | --- |
-| 1 Audit/planning | API-001–004 | 001/004 COMPLETED; 002/003 BLOCKED on runtime/backend confirmations |
-| 2 API infrastructure | API-005–008 | 005–007 REVIEW baseline; 008 PENDING (first recommended) |
+| 1 Audit/planning | API-001–004 | 001/004 COMPLETED; 002 REVIEW; 003 BLOCKED on backend answers |
+| 2 API infrastructure | API-005–008 | 005–007 REVIEW baseline; 008 REVIEW (implemented) |
 | 3 Auth/user | API-009–015 | 011 REVIEW; others PENDING |
-| 4 General data | API-016–018 | 016 PENDING; 017/018 BLOCKED on auth/contract gaps |
-| 5 Seat/booking | API-019–025 | 019/022/025 PENDING; 020/021 BLOCKED; 023/024 REVIEW baseline |
-| 6 Payment | API-026–030 | All PENDING; 026/028 highest priority payment-safety corrections |
+| 4 General data | API-016–018 | 016 PENDING; 017 BLOCKED; 018 REVIEW (contracts confirmed, adapters implemented) |
+| 5 Seat/booking | API-019–025 | 019/020/021 REVIEW (implemented, live fixture pending); 022/025 PENDING; 023/024 REVIEW baseline |
+| 6 Payment | API-026–030 | 026 IN PROGRESS (runtime payment method + path fixed; idempotency lifecycle pending); 027–030 PENDING |
 | 7 Tickets/check-in | API-031–034 | 031/033 REVIEW baseline; 032/034 PENDING |
 | 8 Final verification | API-035–039 | All PENDING (depend on prior phases/backend availability) |
 
 ## 10. Detailed Task Plan
 
-Each task includes objective, scope, dependencies, likely files, implementation steps, acceptance criteria and testing instructions. Files are estimates pending inspection at task start. No task below has been executed except API-001/absorbed API-004.
+Each task includes objective, scope, dependencies, likely files, implementation steps, acceptance criteria and testing instructions. Files are estimates pending inspection at task start. Executed/updated tasks: API-001/absorbed API-004 (COMPLETED), API-008 (REVIEW), API-002/018/019/020/021 (REVIEW), API-026 (IN PROGRESS); remaining tasks are pending/blocked as marked.
 
 ### API-001 — Inspect frontend architecture and existing API integration
 
@@ -285,7 +286,8 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-002 — Confirm frontend/backend contract against runtime OpenAPI
 
-- **Status:** BLOCKED — backend OpenAPI timed out during API-001.
+- **Status:** REVIEW — staging runtime OpenAPI fetched and compared 2026-12-17; see implementation notes.
+- **Implementation notes (2026-12-17):** Staging `/v3/api-docs` (reached through the configured dev proxy target without printing it) returned 58 paths / 66 schemas; local runtime earlier returned 57 paths / 64 schemas and staging only adds `/api/v1/images` (+ `ImagePageResponse`, `ImageUploadResponse`). Runtime confirms `GET/POST /showtimes`, `GET/PUT/DELETE /showtimes/{id}`, `PATCH /showtimes/{id}/status`, `GET /schedule` (`from` required, `to` optional), `GET /auditoriums`, `GET /auditoriums/{id}`, `GET /auditoriums/{auditoriumId}/seat-layout`, `GET /seat-holds/showtimes/{showtimeId}/unavailable-seats`, `GET /seat-holds/me|group/{id}`, `POST/DELETE /seat-holds`, `POST /payments`, `GET /payments/me/{id}`, `POST /payments/me/{id}/verify`, `GET /payments/me/booking/{bookingId}`, `POST /bookings`, `GET /bookings/me`, `GET /bookings/me/{bookingId}`, `GET /booking-items/booking/{bookingId}`, `GET /movies/{movieId}/showtimes`. Runtime does **not** expose documented `/admin/showtimes*`, `/showtimes/{showtimeId}/seats`, `/showtimes/{showtimeId}/hold` or `/release`. Request schemas confirmed: `ShowtimeRequest {movieId, auditoriumId, startsAt, endsAt?, basePrice}`, `ShowtimeStatusRequest {status}`, `CreatePaymentRequest {bookingId, paymentMethod, idempotencyKey}`, `HoldSeatsRequest {showtimeId, seatIds:Long[]}`. Staging public `GET /showtimes` and `/auditoriums` return `200 []`; `/schedule` returns a valid empty day; protected routes return 401 without Bearer. `/bookings/me` behaviour with a valid staging token remains unverified.
 - **Objective:** Replace documentation-only assumptions with verified runtime route/schema facts.
 - **Scope:** Read/save `/v3/api-docs` (or Swagger/controller evidence), compare all 36 documented routes and prior 23 legacy REST calls; no code changes.
 - **Dependencies:** API-001; backend running/reachable; authorization to inspect schema.
@@ -297,6 +299,7 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 ### API-003 — Resolve backend gaps/anomalies with backend developer
 
 - **Status:** BLOCKED — requires OpenAPI/backend owner decisions.
+- **Runtime observations to report (2026-12-17):** staging `GET /auditoriums/{missing}` returns `500` instead of `404`; staging has 0 showtimes and 0 auditoriums (no fixtures for live verification); documented `/admin/showtimes*`, `/showtimes/{id}/seats`, `/showtimes/{id}/hold|release` are absent from the staging runtime OpenAPI; local runtime `GET /bookings/me` returned `500` while `GET /bookings/me/{bookingId}` worked; local `POST /payments` with `KHQR` returned `503 Bakong Account ID is invalid` (backend config) while `BAKONG_KHQR` returned `400`.
 - **Objective:** Obtain authoritative answers for missing catalog/showtime/layout routes, suspicious payment path, optional genre auth, missing staff-wide reads, undefined response bodies, refund scope.
 - **Scope:** Backend coordination/documentation; no frontend feature implementation.
 - **Dependencies:** API-002; backend developer/product decisions.
@@ -349,9 +352,9 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 - **Acceptance criteria:** UI can display backend message safely; status available for retry/UX decisions; mutations never auto-retried on 5xx/429; 401 refresh notifications still work.
 - **Testing instructions:** Approved backend/curl or mock Axios adapter probes for 400/401/403/404/409/429/500/network/timeout; manual check login invalid, expired session, hold conflict, protected QR error; `npm run lint`.
 
-### API-008 — Live auth transport and token lifecycle hardening (recommended first)
+### API-008 — Live auth transport and token lifecycle hardening
 
-- **Status:** PENDING — highest-priority security correction.
+- **Status:** REVIEW (implemented 2026-12-17; awaiting user review/test; Sheet + local mirror updated).
 - **Objective:** Align live session transport with backend: access JWT in memory only, refresh token only in HttpOnly cookie, credentialed refresh/replay and session-event synchronization.
 - **Scope:** Live-mode token store, request/reply interceptors and AuthContext token synchronization. Replace Web Storage JWT use for real sessions. Do not add feature endpoints. Mock demo behavior can remain isolated only if it cannot write real-looking tokens into shared live transport; no real refresh token ever in JS.
 - **Dependencies:** API-005–007 baseline; coordinate CSRF helper with API-009; session bootstrap UI acceptance completed with API-010.
@@ -359,10 +362,12 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 - **Implementation steps:** (1) Introduce module-scoped access token get/set/clear, not persisted; keep only non-sensitive UI preference `rememberMe` if desired. (2) Request interceptor reads memory; `loginWithBackend` stores returned token in memory through auth flow; never write `cinelux_token`/refresh token to storage. (3) Refresh only via cookie+CSRF; single-flight; update memory and notify state with new token or expose getter used by context; replay original non-auth request once. (4) On refresh failure clear memory, cancel/deny replay, emit expired once; do not notify expired on successful refresh; remove legacy persisted keys during migration. (5) Confirm `withCredentials` on all cookie-bearing calls including refresh/logout; no Authorization required on login/register/CSRF if token absent.
 - **Acceptance criteria:** After live login/refresh, localStorage/sessionStorage contain no access token, no real refresh token, no auth header persisted; Authorization Bearer comes from memory; parallel 401s cause exactly one refresh POST and each original request replays at most once; failed refresh clears memory and triggers sign-in state; auth endpoints never enter refresh loop; mock mode still functions.
 - **Testing instructions:** Unit-style test or manual with approved backend: login, inspect DevTools Application storage and network headers/cookies; tamper/expire access token and fire parallel protected GETs; confirm one refresh and replay; invalidate refresh cookie and confirm clean logout; reload behavior handed to API-010; `npm run lint` and approved build. Do not use real payment or store tokens in test artifacts/logs.
+- **Implementation notes (2026-12-17):** `authStorage.js` now keeps the live access token and user only in module memory, purges legacy `cinelux_token`/`cinelux_refresh_token`/`cinelux_user` keys, and isolates mock demo sessions under `cinelux_mock_session` (with legacy mock migration). `apiClient.js` reads memory for Bearer (skipping auth endpoints that do not need it), fetches CSRF + refresh with `withCredentials`, rotates memory on success and emits one `refreshed` event, and on failure clears memory and emits one `expired` event from the shared single-flight promise. `authApi.loginWithBackend` places the access token in memory and never reads a refresh token from the body; `AuthContext` syncs refreshed/expired events and memory user. Verified with Node/Vite harnesses (memory-only storage, one refresh for parallel 401s, one replay max, failed refresh clears + emits expired once, auth endpoint 401 does not refresh, mock login/logout/migration still work) and live local backend (login, Bearer `/users/me`, tampered-token parallel refresh through `/auth/csrf` + `/auth/refresh`, logout 204 with cookie cleared). `npm run lint` (0 errors, 1 pre-existing warning) and `npm run build:http` pass.
+- **Residual / handoff:** Page reload with a valid refresh cookie intentionally remains anonymous until API-010 implements cookie-only restore. `apiClient` still uses the existing cached CSRF helper; single-flight CSRF bootstrap and cache invalidation after rotation/logout/session boundaries belong to API-009. `rememberMe` persists only the non-sensitive UI preference (`cinelux_remember`) in live mode; HttpOnly cookie lifetime is backend-controlled, clarified in API-010.
 
 ### API-009 — CSRF bootstrap and cookie lifecycle
 
-- **Status:** PENDING.
+- **Status:** PENDING — next recommended task after API-008.
 - **Objective:** Reliable CSRF token acquisition/attachment for documented protected auth mutations and refresh/logout.
 - **Scope:** CSRF helper/interceptor only; no role/feature changes.
 - **Dependencies:** API-008 shared transport (coordinate/sequence to avoid conflicting changes); API-006/007.
@@ -461,7 +466,8 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-018 — Resolve missing movie/cinema/theater/showtime/seat-layout APIs
 
-- **Status:** BLOCKED — no endpoints documented in supplied backend reference.
+- **Status:** REVIEW — runtime contracts confirmed; frontend adapters implemented; staging fixtures pending.
+- **Implementation notes (2026-12-17):** `showtimesApi.js` now derives admin day/week planner responses from public `GET /showtimes` + `GET /auditoriums` + `GET /schedule` instead of runtime-missing `/admin/showtimes*`; session ids/hall ids are normalized to strings for UI lookups, metrics are `availabilityUnknown: true` / `null` rather than fake zeros. `createShowtime` posts runtime `ShowtimeRequest` (`startsAt` built as cinema-local `YYYY-MM-DDTHH:mm:00+07:00`); `updateShowtime` reads `GET /showtimes/{id}`, merges patch over the server record for full `PUT /showtimes/{id}`, and sends `PATCH /showtimes/{id}/status` only when status changes with runtime enum values; `deleteShowtime` calls `DELETE /showtimes/{id}`. `getShowtimes`/`getMovieShowtimes` use public `/showtimes` + `/auditoriums` + `/schedule`, mapping times in `Asia/Phnom_Penh`. `getSeatMap` builds a live `SeatMapView` from showtime + auditorium + seat-layout + unavailable-seat IDs (see API-020). Verified with a 25-case mocked Node harness through Vite `ssrLoadModule` (all pass) and staging OpenAPI path comparison. Live UI verification awaits seeded staging data.
 - **Objective:** Obtain authoritative contracts and backend numeric IDs needed for all catalog-dependent customer/admin features.
 - **Scope:** Contract resolution/design with backend; no frontend invention. Potential adapter specification once endpoints exist.
 - **Dependencies:** API-002/003; backend developer must publish routes/schemas or explicitly defer features.
@@ -472,7 +478,8 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-019 — Retrieve unavailable seats for showtime
 
-- **Status:** PENDING — documented contract exists; service method unwired; UI mapping needs API-018.
+- **Status:** REVIEW — wired as authoritative overlay in live `getSeatMap`; staging fixture verification pending.
+- **Implementation notes (2026-12-17):** `seatsApi.getUnavailableSeats(showtimeId)` calls `GET /seat-holds/showtimes/{showtimeId}/unavailable-seats` and normalizes the `Long[]` response to numeric IDs. `getSeatMap` loads it in parallel with the layout/auditorium and marks only matching layout seat IDs as `SOLD` (the runtime response does not distinguish active holds from booked seats). 401/403 is converted to a clear sign-in message instead of showing fake availability; other errors propagate. Staging OpenAPI and anon probe confirm the endpoint requires Bearer. Empty staging data means a held seat has not yet been observed live.
 - **Objective:** Fetch numeric seat IDs currently held/booked for a showtime through documented endpoint.
 - **Scope:** Service/hook normalization and use as authoritative unavailability overlay; no invented sold/held distinction beyond backend data.
 - **Dependencies:** API-006/007; API-002 runtime check of auth/path; real numeric showtime/seat IDs from API-018 before UI use.
@@ -483,7 +490,8 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-020 — Integrate seat selection with backend availability
 
-- **Status:** BLOCKED — full seat layout/pricing API absent; `getSeatMap` mock-only.
+- **Status:** REVIEW — live seat map rebuilt from runtime routes; staging UI verification pending seeded fixtures.
+- **Implementation notes (2026-12-17):** `seatsApi.getSeatMap` no longer calls the runtime-missing `GET /showtimes/{id}/seats`. It loads `GET /showtimes/{id}`, `GET /auditoriums/{auditoriumId}` (optional fallback if unavailable), `GET /auditoriums/{auditoriumId}/seat-layout`, and unavailable seat IDs; maps layout rows into `matrix`/`seats` with `id` label, row, column, tier, price, accessible and availability status (`SOLD` for unavailable, otherwise `AVAILABLE`). Tier keys come from `auditorium.pricingTiers`; because the runtime has no per-showtime per-seat pricing, every seat is priced at the showtime `basePrice` and tier prices are not invented. `holdDurationSeconds` is 300 per documented contract. `SeatSelectionPage` already calls `cinemaService.getSeatMap` in live mode; mock mode remains via `cinemaService`. Mock harness verified seat mapping, ADA override, unavailable overlay, and 401 message; staging has no auditoriums/showtimes to test visually.
 - **Objective:** Render real live seat matrix with authoritative layout, price and availability; keep mocks isolated for mock mode.
 - **Scope:** SeatSelectionPage/data orchestration, seat status mapping, conflict refresh; design preserved. No holds/payment beyond existing hold call.
 - **Dependencies:** API-018 real layout/price API; API-019; API-007.
@@ -494,7 +502,8 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-021 — Create seat holds
 
-- **Status:** BLOCKED for live end-to-end — service branch exists, upstream real IDs absent.
+- **Status:** REVIEW — numeric seat-ID resolution and `POST /seat-holds` wired; live fixture verification pending.
+- **Implementation notes (2026-12-17):** `holdSeats` resolves label seats case-insensitively through `GET /auditoriums/{auditoriumId}/seat-layout` (map label → numeric seat ID) and posts `{showtimeId:Long, seatIds:Long[]}` to `POST /seat-holds`; numeric inputs pass through. `resolveNumericSeatIds` no longer calls the runtime-missing `/showtimes/{id}/seats` map. Legacy `holdShowtimeSeats`/`releaseShowtimeSeats` (runtime-missing `/showtimes/{id}/hold|release`) now throw `unsupportedLiveApi` instead of issuing dead requests; live callers use `holdSeats` and `releaseHoldGroup`. Mock harness verified label resolution (`A1 → 101`), numeric passthrough and request body. Staging empty so concurrent hold/conflict has not been exercised live.
 - **Objective:** Create backend hold group for selected real numeric seats and carry its UUID/expiry to checkout.
 - **Scope:** Existing `POST /seat-holds` flow, response validation, conflict handling; no payment yet.
 - **Dependencies:** API-018, API-019, API-020; API-007/008.
@@ -516,7 +525,7 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-023 — Create bookings (baseline review/hardening)
 
-- **Status:** REVIEW — documented `{holdGroupId}` call exists; end-to-end blocked by catalog/hold IDs.
+- **Status:** REVIEW — `{holdGroupId}` contract confirmed in staging OpenAPI; end-to-end still awaits seeded staging fixtures.
 - **Objective:** Create `PENDING_PAYMENT` booking from active hold and use server deadline/amount/currency.
 - **Scope:** Booking creation and returned DTO validation; no ticket issuance assumption.
 - **Dependencies:** API-021/022; API-026 attempt persistence coordination; API-007.
@@ -528,6 +537,7 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 ### API-024 — Booking history and booking details
 
 - **Status:** REVIEW — own list hydration exists; response schema/detail endpoint unverified.
+- **Runtime notes (2026-12-17):** staging OpenAPI confirms `GET /bookings/me` and `GET /bookings/me/{bookingId}` (anon `401`); local runtime returned `500` for `/bookings/me` while `/bookings/me/{bookingId}` worked, so list payload mapping still needs a real staging booking to verify.
 - **Objective:** Show only backend-owned bookings with accurate statuses and available metadata, without mock joins in live.
 - **Scope:** `GET /bookings/me`, optional `GET /bookings/me/{bookingId}` detail wrapper/service, list view mapping/empty/error; no admin ledger.
 - **Dependencies:** API-002/003 response confirmation; API-008/010 auth; API-018 for real movie/showtime metadata; API-025/031 for hydration.
@@ -538,7 +548,7 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-025 — Booking items
 
-- **Status:** PENDING — basic hydration exists; error/mapping behavior incomplete.
+- **Status:** PENDING — basic hydration exists; error/mapping behavior incomplete. Staging OpenAPI confirms `GET /booking-items/booking/{bookingId}`.
 - **Objective:** Reliably hydrate seat line items/prices from documented booking-items endpoint.
 - **Scope:** Item retrieval/mapping, price display, relation to seats and tickets; no invented seat coordinates.
 - **Dependencies:** API-024; API-018 seat layout for labels/tier; API-007.
@@ -549,7 +559,8 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-026 — Create KHQR payments (highest priority payment-safety task)
 
-- **Status:** PENDING — request shape exists; idempotency/retry lifecycle incomplete.
+- **Status:** IN PROGRESS — runtime payment method/path mapping fixed; idempotency/attempt persistence lifecycle incomplete. Staging payment configuration unverified.
+- **Implementation notes (2026-12-17):** `paymentsApi.createPayment` now defaults to runtime method key `KHQR` and translates legacy/documented `BAKONG_KHQR` → `KHQR` before `POST /payments {bookingId:Long, paymentMethod, idempotencyKey}`. Local runtime probe earlier showed `BAKONG_KHQR` → `400` and `KHQR` passing validation but returning `503 Bakong Account ID is invalid` (backend config). `getPaymentsForBooking` path corrected from `/payments/me/booking/{bookingId}-seats` to runtime-confirmed `/payments/me/booking/{bookingId}`. Mock harness verified translation/default/body/path. Idempotency key persistence, single-attempt retry semantics, QR display and verification polling remain open under API-026–API-028.
 - **Objective:** Create each payment attempt with a stable unique `idempotencyKey`, never duplicate or simulate success.
 - **Scope:** Payment attempt state/persistence, `POST /payments` invocation, recovery after uncertain response. No automatic new attempt on failure. Coordinate with API-023 booking persistence/API-027 display.
 - **Dependencies:** API-023, API-008/007; API-003 confirmation of multiple-attempt rules; API-027 for display (can be same UX review but separate acceptance).
@@ -707,15 +718,15 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 2. **API-007/API-015/API-012** error/auth lifecycle/RBAC so failures and roles behave correctly.
 3. **API-026–API-030** payment safety on documented contract; requires API-023 booking and persisted attempt state. API-026 and API-028 before any live payment demo.
 4. **API-031–API-034** ticket issuance/QR/check-in accuracy after auth/payment; API-031/033 also urgent UI safety corrections because current code can show paid/pass UI for unpaid pending bookings.
-5. **API-018 → API-019 → API-020 → API-021 → API-022** catalog/seat-hold unlock; API-018 is external blocker owned by backend contract publication.
-6. **API-002/API-003** confirm OpenAPI, missing responses, anomalies before trusting any route without schema; can run as soon as backend accessible. Do not block isolated auth/ticket safety work on catalog APIs unless runtime backend testing is required; in that case mark those tasks BLOCKED rather than guessing.
+5. **API-018 → API-019 → API-020 → API-021 → API-022** catalog/seat-hold unlock; API-018–021 endpoint adapters are implemented (REVIEW) and need seeded staging auditorium/showtime/hold fixtures to verify live; API-022 release/expiry handling remains PENDING.
+6. **API-002/API-003** runtime OpenAPI confirmed on staging (API-002 REVIEW); backend-owned gaps remain tracked in API-003 BLOCKED. Do not block isolated auth/ticket safety work on catalog APIs unless runtime backend testing is required; mark those tasks BLOCKED rather than guessing.
 7. **API-005/006/011/023/024/031/033** baseline review items and API-016 genres can be scheduled when they support the above without widening scope.
 8. **API-035–039** only after implemented scope and backend fixtures exist.
 
 ## 12. Next Recommended Task
 
-**API-008 — Live auth transport and token lifecycle hardening.**
+**API-009 — CSRF bootstrap and cookie lifecycle.**
 
-Why first: it addresses the most direct backend-security rule violation (persisted access JWT), is small enough to isolate in the auth/HTTP layer, and every protected booking/payment/ticket call depends on trustworthy Bearer/refresh behavior. It should be implemented together with review follow-up API-009 (CSRF lifecycle) and API-010 (cookie-only reload/session restoration) as separate approved steps; until API-010, cookie-only reload restoration is not complete.
+Why next: API-008 removed persisted live JWTs and hardened the refresh path, but the CSRF helper still caches one token without single-flight bootstrap or invalidation at rotation/logout/session boundaries. API-009 should finish that lifecycle before API-010 adds cookie-only reload restoration. API-008 and the showtime/schedule/seat/payment endpoint mappings are in REVIEW awaiting user review; do not mark them Done until the user approves. To finish live verification of API-018–021, seed staging with an auditorium/seat layout, a future showtime, and a test user.
 
-**STOP — API-001 is complete. No API-002 or implementation task has been started. Await approval.**
+**Status:** API-008 + API-002/018/019/020/021 implemented and in REVIEW; API-026 IN PROGRESS. API-009/API-010 and later tasks remain pending unless a new assignment starts them.

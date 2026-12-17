@@ -21,11 +21,13 @@ export function mapAuthUser(user = {}) {
   };
 }
 
-/** Backend `AuthResponse`/mock session -> the `{ user, token, refreshToken }` shape the app persists. */
+/**
+ * Backend `AuthResponse` -> `{ user, token }`. The refresh token stays in the
+ * HttpOnly cookie, so live responses never read or expose one to JavaScript.
+ */
 export function toAuthResult(data = {}) {
   return {
     token: data.accessToken || data.token || null,
-    refreshToken: data.refreshToken || null,
     user: mapAuthUser(data.user || {}),
   };
 }

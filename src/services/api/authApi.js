@@ -1,4 +1,5 @@
 import apiClient from "../apiClient";
+import { setAccessToken } from "../authStorage";
 import { PASSWORD_RESET_TTL_SECONDS } from "../authConstants";
 import { mapAuthUser, toAuthResult } from "../authMappers";
 
@@ -22,15 +23,22 @@ function toPasswordResetResult(data, fallbackMessage) {
 async function loginWithBackend({ email, password }) {
   const { data } = await apiClient.post("/auth/login", { email, password });
   const token = data?.accessToken || data?.token || null;
-  // Backend docs: POST /auth/login returns only { accessToken } and sets the
-  // HttpOnly refresh cookie. Hydrate the user with the documented /users/me.
+  if (!token) {
+    throw new Error("Login response did not include an access token.");
+  }
+  // POST /auth/login sets the HttpOnly refresh cookie and may return only
+  // { accessToken } (docs) or also { user } (live backend). Hydrate via
+  // GET /users/me whenever the body omits the user profile.
   let user = data?.user || null;
-  if (!user && token) {
+  if (!user) {
     const { data: me } = await apiClient.get("/users/me", {
       headers: { Authorization: `Bearer ${token}` },
     });
     user = me;
   }
+  // Keep the access token in memory only; the refresh token never leaves the
+  // browser-managed HttpOnly cookie.
+  setAccessToken(token);
   return {
     ...toAuthResult(data),
     token,

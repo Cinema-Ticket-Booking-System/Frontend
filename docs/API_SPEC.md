@@ -1,6 +1,6 @@
 # CineLux REST API Contract
 
-> **Backend alignment status (2026-12-17):** the frontend REST layer (`src/services/api/*` + `src/services/cinemaService.js`) is aligned to the 79-endpoint backend documentation. Auth/profile, genres/classifications CRUD, auditoriums (`GET/POST/PUT/DELETE /auditoriums`, `/auditoriums/{id}/seat-layout`, `/catalog/auditoriums*`, `PUT /admin/auditoriums/{id}/layout`), public movie catalog (`GET /catalog/movies`, `GET /catalog/movies/{id}`), admin movie writes (`POST/PUT/DELETE /admin/movies*`, `POST /admin/movies/import`), showtime seat maps/holds (`GET /showtimes/{id}/seats`, `POST /showtimes/{id}/hold`, `POST /showtimes/{id}/release`), public showtimes/schedule, admin showtime planner (`GET/POST /admin/showtimes*`, `GET /admin/showtimes/week`, `PUT/DELETE /admin/showtimes/{id}`), seats CRUD, plus the documented seat-holds/bookings/payments/tickets flows are wired live. `movieMappers.js` targets the documented `MovieRequest`/`MovieUpdateRequest`/`MovieCatalogResponse` (`ARCHIVED`, `movieScore` 0–10, `rottenTomatoesScore` 0–100, `dcpStatus` string, `classificationId`, `genreIds[]`, partial-safe omits). Dashboard metrics are derived from the documented admin showtime planner views. **The legacy sections below still describe frontend-only/mock shapes for the remaining undocumented modules (admin bookings ledger, POS/manual booking, refunds, booking-level gate check-in, user directory) which are mock-only and rejected with `501 UNSUPPORTED_LIVE_ENDPOINT` in live mode.** The canonical backend route reference is [docs/api/README.md](./api/README.md); see [API_SPEC_COMPARISON.md](./api/API_SPEC_COMPARISON.md) for the gap analysis. Registered in `docs/ai/repo-map.md` / `docs/ai/contracts.md`.
+> **Backend alignment status (2026-12-17, staging runtime verified):** the staging runtime `GET /v3/api-docs` exposes **58 paths / 66 schemas**; the 79-endpoint backend documentation includes routes that are **not** in the runtime (notably `/admin/showtimes*`, `/showtimes/{id}/seats`, `/showtimes/{id}/hold`, `/release`, and admin movie/catalog write routes). The frontend REST layer (`src/services/api/*` + `src/services/cinemaService.js`) was aligned 2026-12-17 for the runtime-confirmed showtime/schedule/seat-hold/booking/payment scope (all in REVIEW/IN PROGRESS; staging currently has 0 showtimes and 0 auditoriums so live data flows await fixtures): auth transport is memory-token + HttpOnly cookie/CSRF (API-008); auth/profile, public showtimes/schedule, auditoriums reads (`GET /auditoriums`, `/auditoriums/{id}`, `/auditoriums/{id}/seat-layout`), seat-holds, bookings, payments and tickets calls exist. **Runtime-derived adapters:** admin planner day/week comes from public `GET /showtimes` + `GET /auditoriums` + `GET /schedule` (metrics unknown/null, no fake zeros); live seat map comes from `GET /showtimes/{id}` + `GET /auditoriums/{id}` + `GET /auditoriums/{id}/seat-layout` + `GET /seat-holds/showtimes/{id}/unavailable-seats` (all seats priced at showtime `basePrice`, unavailable → `SOLD`); legacy `/showtimes/{id}/hold|release` service methods throw `501 UNSUPPORTED_LIVE_ENDPOINT` because the runtime lacks them. Payments use runtime method `KHQR` (documented `BAKONG_KHQR` is translated) and payment list path `/payments/me/booking/{bookingId}`. **The legacy sections below still describe frontend-only/mock shapes for the remaining undocumented or runtime-absent modules (admin bookings ledger, POS/manual booking, refunds, booking-level gate check-in, user directory, and the documented-only seat map/hold/admin planner shapes) which are mock-only or rejected with `501 UNSUPPORTED_LIVE_ENDPOINT` in live mode.** The canonical backend route reference is [docs/api/README.md](./api/README.md); see [API_SPEC_COMPARISON.md](./api/API_SPEC_COMPARISON.md) for the gap analysis. Registered in `docs/ai/repo-map.md` / `docs/ai/contracts.md`.
 
 ### 0. Documented backend flows (implemented)
 
@@ -13,21 +13,21 @@ This is the authoritative quick map for the aligned flows. DTOs use numeric `Lon
 | Session restore | `GET /users/me`, `POST /auth/refresh`, `POST /auth/logout` | `ADMIN | STAFF | CUSTOMER` mapped to `admin | scanner | customer` in the UI |
 | Password recovery | `GET /auth/csrf` → `POST /auth/forgot-password { email }`; `GET /auth/csrf` → `POST /auth/reset-password { token, newPassword }` (no `confirmPassword` on the wire) | `200` on forgot-password to prevent enumeration; confirm-password is local validation only |
 | Profile extras | `POST /auth/logout-all`, `POST /auth/verify-email { token }`, `POST /auth/resend-verification { email }`, `PATCH /users/me { name? }`, `PATCH /users/me/password { currentPassword, newPassword }` | Service methods exist; no dedicated UI screens yet |
-| Seat map | `GET /showtimes/{showtimeId}/seats` → `SeatMapView` (public) | Live seat labels (`A1`), tier/price, `AVAILABLE|BLOCKED|HELD|SOLD`; drives Seat Selection |
-| Showtime holds | `POST /showtimes/{showtimeId}/hold { seatIds: ["A1"] }` → `HoldView`; `POST /showtimes/{showtimeId}/release { seatIds }` → `ReleaseView` | 300s label-based holds exposed as `holdShowtimeSeats` / `releaseShowtimeSeats` |
-| Hold seats | `POST /seat-holds { showtimeId, seatIds }` → `201 SeatHoldResponse[]`; UI stores `holdGroupId` from the first row | Numeric showtime/seat IDs; live mode resolves seat labels via `GET /auditoriums/{auditoriumId}/seat-layout` so checkout keeps the UUID `holdGroupId` required by `POST /bookings` |
+| Seat map | **Runtime-derived (REVIEW):** `GET /showtimes/{id}` + `GET /auditoriums/{id}` + `GET /auditoriums/{id}/seat-layout` + `GET /seat-holds/showtimes/{id}/unavailable-seats` → `SeatMapView` | Runtime has no `GET /showtimes/{id}/seats`. Layout rows/seats provide label/row/col/tier/accessibility; unavailable numeric IDs → `SOLD`, others `AVAILABLE`. Every seat uses showtime `basePrice` (runtime has no per-seat showtime price). Unavailable endpoint requires Bearer; 401/403 shows a sign-in message instead of fake availability. Mock harness 25/25 pass; staging fixture verification pending. |
+| Showtime holds (legacy) | `POST /showtimes/{showtimeId}/hold`, `POST /showtimes/{showtimeId}/release` | **Not in runtime OpenAPI.** `holdShowtimeSeats`/`releaseShowtimeSeats` throw `501 UNSUPPORTED_LIVE_ENDPOINT`; live flow uses the numeric seat-holds API below and `SeatSelectionPage` calls `holdSeats`. |
+| Hold seats | `POST /seat-holds { showtimeId:Long, seatIds:Long[] }` → `201 SeatHoldResponse[]`; UI stores `holdGroupId` from the first row | Numeric showtime/seat IDs; live mode resolves seat labels via `GET /auditoriums/{auditoriumId}/seat-layout` so checkout keeps the UUID `holdGroupId` required by `POST /bookings` (REVIEW; staging fixture pending) |
 | Release hold | `DELETE /seat-holds/group/{holdGroupId}` → `204` | Releasing is by `holdGroupId`, not by showtime/seat list |
-| Seat availability | `GET /seat-holds/showtimes/{showtimeId}/unavailable-seats` → `Long[]` | Numeric unavailable seat IDs (held/booked) |
-| Create booking | `POST /bookings { holdGroupId }` → `201 BookingResponse` | Returns `bookingCode`, `totalAmount`, `currency`, `status: PENDING_PAYMENT`, `paymentDeadline` |
-| Ownership/list | `GET /bookings/me`, `GET /bookings/me/{bookingId}`, `GET /booking-items/booking/{bookingId}` | My Tickets hydrates bookings from items + tickets; the admin ledger (`GET /bookings`) is undocumented and mock-only |
-| KHQR payment | `POST /payments { bookingId, paymentMethod: "BAKONG_KHQR", idempotencyKey }` → `201 PaymentQrResponse`; `GET /payments/me/{id}`; `GET /payments/me/booking/{bookingId}-seats` | Checkout renders `qrImageBase64`, `qrString`, `md5`, `expiresAt`; same idempotency key returns the same payment |
+| Seat availability | `GET /seat-holds/showtimes/{showtimeId}/unavailable-seats` → `Long[]` | Numeric unavailable seat IDs (held/booked); **requires Bearer** in staging runtime. Applied as overlay in `getSeatMap`; response does not distinguish held vs booked. |
+| Create booking | `POST /bookings { holdGroupId }` → `201 BookingResponse` | Returns `bookingCode`, `totalAmount`, `currency`, `status: PENDING_PAYMENT`, `paymentDeadline` (REVIEW; upstream adapters ready, staging fixture pending) |
+| Ownership/list | `GET /bookings/me`, `GET /bookings/me/{bookingId}`, `GET /booking-items/booking/{bookingId}` | Runtime paths confirmed; local runtime `GET /bookings/me` returned 500 while detail worked, so list response verification pending. My Tickets hydrates bookings from items + tickets; the admin ledger (`GET /bookings`) is undocumented and mock-only |
+| KHQR payment | `POST /payments { bookingId:Long, paymentMethod: "KHQR", idempotencyKey }` → `201 PaymentQrResponse`; `GET /payments/me/{id}`; `GET /payments/me/booking/{bookingId}` | Runtime accepts method key `KHQR`; `paymentsApi.createPayment` defaults to it and translates documented `BAKONG_KHQR` → `KHQR`. List path is `/payments/me/booking/{bookingId}` (runtime OpenAPI; documented `-seats` was a typo). Checkout renders `qrImageBase64`, `qrString`, `md5`, `expiresAt`; same idempotency key returns the same payment. Idempotency persistence/retry lifecycle remains API-026 IN PROGRESS. |
 | Verify payment | `POST /payments/me/{id}/verify` → `PaymentStatusResponse` | Live checkout polls every 5s; mock settles only when the user clicks Verify. `SUCCESS`/`SUCCESS_LATE` confirms booking and enables ticket issuance |
 | Tickets | `GET /tickets/me`, `GET /tickets/{id}`, `GET /bookings/{id}/tickets`, `GET /tickets/{id}/qr` | Ticket list is `{ id, bookingItemId, checkedIn, checkedInAt }`; QR is a protected binary PNG with `Cache-Control: no-store` |
 | Gate check-in | `POST /tickets/check-in { ticketCode }` (`STAFF`/`ADMIN`) | Ticket code is `TKT-` + 43 URL-safe Base64 chars; valid inside the documented check-in window (30 min before to 15 min after start). One ticket per seat, single use |
 
 Booking statuses: `PENDING_PAYMENT | CONFIRMED | CANCELLED | EXPIRED`. Seat-hold statuses: `ACTIVE | RELEASED | EXPIRED | BOOKED`. Payment statuses: `PENDING | SUCCESS | SUCCESS_LATE | FAILED | EXPIRED | REFUNDED`.
 
-Admin bookings ledger, refunds/cancellations, booking-level gate check-in, admin hold release, POS/manual-sale, and the user directory remain mock/placeholder behavior because no such routes are in the backend documentation; live mode rejects them with `501 UNSUPPORTED_LIVE_ENDPOINT`. Documented bookings hide refund actions (`canRefund: false`). Dashboard metrics are live-derived from `GET /admin/showtimes` + `GET /admin/showtimes/week`. Genres/classifications CRUD exists at the API/service layer (no dedicated genre/classification admin screen yet).
+Admin bookings ledger, refunds/cancellations, booking-level gate check-in, admin hold release, POS/manual-sale, and the user directory remain mock/placeholder behavior because no such routes are in the runtime API; live mode rejects them with `501 UNSUPPORTED_LIVE_ENDPOINT`. Documented bookings hide refund actions (`canRefund: false`). Admin planner day/week views are derived from public `GET /showtimes` + `GET /auditoriums` + `GET /schedule` because `/admin/showtimes*` is not in the staging runtime OpenAPI; live occupancy/revenue metrics are `null`/unknown. Genres/classifications CRUD exists at the API/service layer (no dedicated genre/classification admin screen yet).
 
 Every endpoint below is **actually called by the frontend** through
 [`src/services/apiClient.js`](../src/services/apiClient.js) and
@@ -60,9 +60,12 @@ X-XSRF-TOKEN: <csrf token>        # only /auth/logout and /auth/refresh
 ```
 
 - Axios runs with `withCredentials: true`; the refresh token and `XSRF-TOKEN` live in
-  HttpOnly/cookie storage (never in the JS body).
-- `Authorization` is attached to every request **except**
-  `/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/csrf`, `/auth/logout`.
+  HttpOnly/cookie storage (never in the JS body). Live access JWTs are held only in
+  module memory (`authStorage.js`) and are never written to localStorage/sessionStorage.
+- `Authorization` is attached from memory to every request **except** the auth calls that
+  do not need it: `/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/csrf`,
+  `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/verify-email`,
+  `/auth/resend-verification`. `/auth/logout-all` still receives the Bearer token.
 
 ### Error envelope
 
@@ -110,7 +113,9 @@ type Tier = "STANDARD" | "SWEET_SPOT" | "VIP_RECLINER" | "ADA_ACCESSIBLE";
 type DcpStatus = "Ingested" | "Media Loaded" | "KDM Pending" | "Awaiting DCP";
 ```
 
-### Endpoint index
+### Endpoint index (legacy/mock reference)
+
+> The index, booking-flow diagram and sections 2–11 below preserve the original frontend/mock contract shapes. For runtime-verified live routes and DTOs use section 0 and [docs/api/README.md](./api/README.md). In particular, live mode does not call `/showtimes/:id/seats`, `/showtimes/:id/hold`, `/showtimes/:id/release` or `/admin/showtimes*` (absent from staging runtime OpenAPI).
 
 | # | Method | Path | Auth | Screen |
 | --- | --- | --- | --- | --- |
@@ -186,7 +191,6 @@ No auth header. Email is trimmed before sending.
   "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
   "tokenType": "Bearer",
   "expiresIn": 900,
-  "refreshToken": "rt_9f2c...",
   "user": {
     "id": "1",
     "name": "Alex Rivera",
@@ -199,13 +203,14 @@ No auth header. Email is trimmed before sending.
 ```
 
 - Accepted variants: `accessToken` **or** `token`; payload at top level **or** under `data`.
-- **`user` is required** — `AuthContext` treats a session as authenticated only when both
-  `token` and `user` are present, and the login flow does not back-fill it with a separate
-  `GET /users/me` call.
+- **`user`** is preferred in the login response; if absent, `loginWithBackend` hydrates it
+  from `GET /users/me` using the new Bearer token. `AuthContext` treats a session as
+  authenticated only when both `token` and `user` are present.
 - `role` must be one of `ADMIN | STAFF | CUSTOMER` (or UI values `admin | scanner | customer`).
-- `refreshToken` in the body is treated as optional; the durable refresh token is expected as an HttpOnly cookie.
+- Any `refreshToken` in the body is ignored; the durable refresh token is expected only as
+  an HttpOnly cookie. Live client normalizes to `{ user, token }` (no refresh token in JS).
 - `401` → `"Invalid email or password"`.
-- Client normalizes to `{ user, token, refreshToken }`.
+- Live `loginWithBackend` stores the returned access token in module memory only.
 
 ### 2.2 `POST /auth/register`
 
@@ -258,14 +263,20 @@ No body (`null`), `withCredentials: true`, CSRF header supplied by the intercept
 }
 ```
 
-- Single-flight: concurrent `401`s share one refresh.
-- Only `accessToken` is read (top level or `data.accessToken`).
-- Failure → local session cleared and `cinelux:session-expired` emitted; the original call rejects.
+- Single-flight: concurrent `401`s share one refresh POST.
+- Only `accessToken` is read (top level or `data.accessToken`); it replaces the
+  module-scoped memory token and emits `cinelux:auth-session` with
+  `{ type: "refreshed", token }`; `AuthContext` updates its session token.
+- Each original non-auth request replays at most once with the rotated Bearer token.
+- Failure → memory token/user cleared and one `cinelux:auth-session` event with
+  `{ type: "expired" }` emitted for all waiters; the original call rejects. Auth endpoints
+  (`/auth/*`) never enter the refresh loop.
 
 ### 2.5 `POST /auth/logout`
 
-No body. Bearer + CSRF header. Expected `204` / `200`. Failures are swallowed — local
-storage is always cleared.
+No body. CSRF header (current-session logout does not require Bearer per the backend
+reference). Expected `204` / `200`. Failures are swallowed — memory session and any
+legacy/mock auth keys are always cleared.
 
 ### 2.6 `GET /users/me`
 

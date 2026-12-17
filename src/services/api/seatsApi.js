@@ -1,5 +1,20 @@
 import apiClient from "../apiClient";
-import { toListPayload, toLong } from "./helpers";
+import { toListPayload, toLong, unsupportedLiveApi } from "./helpers";
+import { mapShowtimeResponse } from "./showtimesApi";
+
+const SEAT_TIER_KEYS = new Set([
+  "STANDARD",
+  "SWEET_SPOT",
+  "VIP_RECLINER",
+  "ADA_ACCESSIBLE",
+]);
+
+const TIER_FALLBACK_LABELS = {
+  STANDARD: "Standard",
+  SWEET_SPOT: "Sweet Spot",
+  VIP_RECLINER: "VIP Recliner",
+  ADA_ACCESSIBLE: "ADA Accessible",
+};
 
 function isNumericId(value) {
   return /^\d+$/.test(String(value ?? "").trim());
@@ -10,30 +25,166 @@ function isNumericId(value) {
 // Seat identifiers here are labels such as "A1".
 // ---------------------------------------------------------------------------
 
-/** GET /showtimes/{showtimeId}/seats — public SeatMapView. */
+/**
+ * Live SeatMapView built from the runtime backend contract:
+ * GET /showtimes/{id} + GET /auditoriums/{auditoriumId}/seat-layout +
+ * GET /seat-holds/showtimes/{id}/unavailable-seats.
+ *
+ * The runtime has no per-showtime /seats endpoint and no per-seat pricing on
+ * the showtime, so every seat is priced at the showtime base price (what the
+ * backend charges per booking item) and unavailable seats are marked as
+ * "SOLD" ("Sold / Reserved") because the API does not distinguish active holds
+ * from booked seats.
+ */
 export async function getSeatMap(showtimeId) {
-  const { data } = await apiClient.get(
-    `/showtimes/${toLong(showtimeId)}/seats`,
+  const id = toLong(showtimeId);
+  const { data: rawShowtime } = await apiClient.get(`/showtimes/${id}`);
+  const showtime = mapShowtimeResponse(rawShowtime);
+  const auditoriumId = rawShowtime?.auditoriumId ?? rawShowtime?.hallId;
+  if (auditoriumId === undefined || auditoriumId === null || auditoriumId === "") {
+    throw new Error("This showtime is not linked to an auditorium.");
+  }
+
+  let auditorium;
+  let seatLayout;
+  let unavailableIds;
+  try {
+    [{ data: auditorium }, seatLayout, unavailableIds] = await Promise.all([
+      apiClient
+        .get(`/auditoriums/${toLong(auditoriumId)}`)
+        .catch(() => ({ data: null })),
+      getAuditoriumSeatLayout(auditoriumId),
+      getUnavailableSeats(id),
+    ]);
+  } catch (error) {
+    if (error?.status === 401 || error?.status === 403) {
+      const authError = new Error(
+        "Sign in to view live seat availability for this showtime.",
+      );
+      authError.status = error.status;
+      authError.isApiError = true;
+      throw authError;
+    }
+    throw error;
+  }
+
+  const rows = Array.isArray(seatLayout?.rows) ? seatLayout.rows : [];
+  const unavailable = new Set(
+    toListPayload(unavailableIds)
+      .map((seatId) => Number(seatId))
+      .filter((seatId) => Number.isFinite(seatId)),
   );
-  return data;
+  const basePrice = Number(showtime.basePrice ?? showtime.price ?? 0);
+  const auditoriumTiers =
+    auditorium?.pricingTiers && typeof auditorium.pricingTiers === "object"
+      ? auditorium.pricingTiers
+      : {};
+  const tierKeys = Object.keys(auditoriumTiers).filter((key) =>
+    SEAT_TIER_KEYS.has(key),
+  );
+  const fallbackTier = tierKeys.includes("STANDARD")
+    ? "STANDARD"
+    : tierKeys[0] || "STANDARD";
+
+  const usedTiers = new Set();
+  const seats = [];
+  let maxSeatNumber = 0;
+
+  for (const row of rows) {
+    const rowLabel = String(row?.row || "");
+    const rowSeats = Array.isArray(row?.seats) ? row.seats : [];
+    rowSeats.forEach((seat, index) => {
+      const seatNumber = Number(seat?.number);
+      const column =
+        Number.isFinite(seatNumber) && seatNumber > 0 ? seatNumber : index + 1;
+      maxSeatNumber = Math.max(maxSeatNumber, column);
+
+      const rawType = String(seat?.seatType || "").toUpperCase();
+      let tier = SEAT_TIER_KEYS.has(rawType) ? rawType : fallbackTier;
+      if (seat?.accessible && auditoriumTiers.ADA_ACCESSIBLE) {
+        tier = "ADA_ACCESSIBLE";
+      }
+      if (!SEAT_TIER_KEYS.has(tier)) tier = "STANDARD";
+      usedTiers.add(tier);
+
+      const numericSeatId = Number(seat?.id);
+      seats.push({
+        id: String(seat?.label || `${rowLabel}${column}`),
+        row: rowLabel,
+        col: column,
+        tier,
+        price: basePrice,
+        status: unavailable.has(numericSeatId) ? "SOLD" : "AVAILABLE",
+        accessible: Boolean(seat?.accessible),
+      });
+    });
+  }
+
+  const columns =
+    Number(auditorium?.columnCount) ||
+    maxSeatNumber ||
+    Math.max(
+      1,
+      ...rows.map((row) => (Array.isArray(row?.seats) ? row.seats.length : 0)),
+    );
+  const pricingTiers = {};
+  for (const tier of usedTiers) {
+    const meta = auditoriumTiers[tier];
+    pricingTiers[tier] = {
+      label: meta?.label || TIER_FALLBACK_LABELS[tier] || tier,
+      price: basePrice,
+    };
+  }
+  if (Object.keys(pricingTiers).length === 0) {
+    pricingTiers[fallbackTier] = {
+      label:
+        auditoriumTiers[fallbackTier]?.label ||
+        TIER_FALLBACK_LABELS[fallbackTier] ||
+        fallbackTier,
+      price: basePrice,
+    };
+  }
+
+  const hallName =
+    auditorium?.name ||
+    rawShowtime?.auditoriumName ||
+    showtime.hallName ||
+    `Hall ${auditoriumId}`;
+  const showtimeLabel = [showtime.movieTitle, showtime.date, showtime.startTime]
+    .filter(Boolean)
+    .join(" • ");
+
+  return {
+    showtimeId: String(showtime.id ?? id),
+    movieId: showtime.movieId,
+    movieTitle: showtime.movieTitle,
+    hallId: String(auditoriumId),
+    hallName,
+    curvedScreenLabel: auditorium?.curvedScreenLabel || "",
+    showtimeLabel,
+    holdDurationSeconds: 300,
+    status: showtime.status,
+    matrix: {
+      rows: rows.map((row) => String(row?.row || "")),
+      columns,
+      aisleAfterColumn:
+        Number(auditorium?.aisleAfterColumn) || Math.floor(columns / 2),
+    },
+    pricingTiers,
+    seats,
+  };
 }
 
-/** POST /showtimes/{showtimeId}/hold — Bearer, body { seatIds: string[] } -> HoldView. */
-export async function holdShowtimeSeats(showtimeId, seatIds = []) {
-  const { data } = await apiClient.post(
-    `/showtimes/${toLong(showtimeId)}/hold`,
-    { seatIds: seatIds.map((seat) => String(seat)) },
-  );
-  return data;
+// The documented Showtime hold/release routes (/showtimes/{id}/hold|release)
+// are not exposed by the runtime backend, so live callers must use the
+// numeric-id Seat Holds API below. These names are kept only so an accidental
+// call fails clearly instead of hitting a missing route.
+export async function holdShowtimeSeats() {
+  throw unsupportedLiveApi("Showtime seat hold (use holdSeats)");
 }
 
-/** POST /showtimes/{showtimeId}/release — Bearer, body { seatIds: string[] } -> ReleaseView. */
-export async function releaseShowtimeSeats(showtimeId, seatIds = []) {
-  const { data } = await apiClient.post(
-    `/showtimes/${toLong(showtimeId)}/release`,
-    { seatIds: seatIds.map((seat) => String(seat)) },
-  );
-  return data;
+export async function releaseShowtimeSeats() {
+  throw unsupportedLiveApi("Showtime seat release (use releaseHoldGroup)");
 }
 
 // ---------------------------------------------------------------------------
@@ -47,12 +198,11 @@ async function resolveNumericSeatIds(showtimeId, seatIds = []) {
   }
 
   const showtimeKey = toLong(showtimeId);
-  const [{ data: showtime }, seatMap] = await Promise.all([
-    apiClient.get(`/showtimes/${showtimeKey}`),
-    getSeatMap(showtimeKey),
-  ]);
-  const auditoriumId =
-    showtime?.auditoriumId ?? showtime?.hallId ?? seatMap?.hallId;
+  const { data: showtime } = await apiClient.get(`/showtimes/${showtimeKey}`);
+  const auditoriumId = showtime?.auditoriumId ?? showtime?.hallId;
+  if (auditoriumId === undefined || auditoriumId === null || auditoriumId === "") {
+    throw new Error("This showtime is not linked to an auditorium.");
+  }
   const layout = await getAuditoriumSeatLayout(auditoriumId);
 
   const idByLabel = new Map();
