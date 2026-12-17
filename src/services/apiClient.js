@@ -38,6 +38,20 @@ const AUTH_ENDPOINTS_WITHOUT_REFRESH = [
   "/auth/refresh",
   "/auth/csrf",
   "/auth/logout",
+  "/auth/logout-all",
+  "/auth/verify-email",
+  "/auth/resend-verification",
+];
+
+// Documented CSRF-protected auth mutations: login/register are exempt.
+const CSRF_PROTECTED_AUTH_ENDPOINTS = [
+  "/auth/refresh",
+  "/auth/logout",
+  "/auth/logout-all",
+  "/auth/verify-email",
+  "/auth/resend-verification",
+  "/auth/forgot-password",
+  "/auth/reset-password",
 ];
 
 const apiClient = axios.create({
@@ -130,6 +144,10 @@ function isAuthEndpoint(url = "") {
   return AUTH_ENDPOINTS_WITHOUT_REFRESH.some((path) => url.includes(path));
 }
 
+function isCsrfProtectedAuthEndpoint(url = "") {
+  return CSRF_PROTECTED_AUTH_ENDPOINTS.some((path) => url.includes(path));
+}
+
 // ---------------------------------------------------------------------------
 // Interceptors
 // ---------------------------------------------------------------------------
@@ -143,7 +161,7 @@ apiClient.interceptors.request.use(async (config) => {
   const method = (config.method || "get").toLowerCase();
   if (
     ["post", "put", "patch", "delete"].includes(method) &&
-    isAuthEndpoint(config.url)
+    isCsrfProtectedAuthEndpoint(config.url)
   ) {
     try {
       const { headerName, token: csrf } = await fetchCsrfToken();

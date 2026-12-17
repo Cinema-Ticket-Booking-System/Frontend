@@ -8,47 +8,47 @@ import {
   toApiMovieStatus,
 } from "./movieMappers";
 
-function buildListParams(params = {}) {
-  const query = {
-    page: params.page ?? 0,
-    size: params.size ?? 100,
-  };
-  if (params.sort !== undefined) query.sort = params.sort;
+function buildCatalogParams(params = {}) {
+  const query = {};
   if (params.status && params.status !== "ALL") {
     query.status = toApiMovieStatus(params.status);
   }
   const keyword = params.keyword ?? params.search;
-  if (keyword) query.keyword = String(keyword).trim();
-  if (params.classificationId !== undefined && params.classificationId !== null) {
-    query.classificationId = toLong(params.classificationId);
-  }
-  if (params.genreId !== undefined && params.genreId !== null) {
-    query.genreId = toLong(params.genreId);
-  }
+  if (keyword) query.search = String(keyword).trim();
   return query;
 }
 
+// GET /catalog/movies (public) only accepts status + search; the other UI
+// filters are applied client-side below so they stay functional.
 export async function getMovies(params = {}) {
-  const query = buildListParams(params);
-  const { data } = await apiClient.get("/movies", { params: query });
+  const { data } = await apiClient.get("/catalog/movies", {
+    params: buildCatalogParams(params),
+  });
+  let movies = (Array.isArray(data) ? data : []).map(mapApiMovie);
 
-  if (Array.isArray(data)) return data.map(mapApiMovie);
+  if (params.classificationId !== undefined && params.classificationId !== null) {
+    const target = String(params.classificationId);
+    movies = movies.filter(
+      (movie) =>
+        movie.classificationId !== null &&
+        String(movie.classificationId) === target,
+    );
+  }
 
-  const content = Array.isArray(data?.content) ? data.content : [];
-  const movies = content.map(mapApiMovie);
-  const totalPages = Number(data?.totalPages || 0);
-  const canFetchMorePages =
-    params.page === undefined && params.size === undefined && totalPages > 1;
-
-  if (canFetchMorePages) {
-    for (let page = 1; page < totalPages; page += 1) {
-      const response = await apiClient.get("/movies", {
-        params: { ...query, page },
-      });
-      const nextContent = Array.isArray(response.data?.content)
-        ? response.data.content
-        : [];
-      movies.push(...nextContent.map(mapApiMovie));
+  if (params.genreId !== undefined && params.genreId !== null) {
+    try {
+      const genres = await genresApi.getGenres();
+      const genre = genres.find(
+        (item) => String(item.id) === String(params.genreId),
+      );
+      if (genre) {
+        const target = genre.name.toLowerCase();
+        movies = movies.filter((movie) =>
+          movie.genres.some((name) => name.toLowerCase() === target),
+        );
+      }
+    } catch {
+      // Genre lookup is a best-effort enhancement for this client-side filter.
     }
   }
 
@@ -57,7 +57,7 @@ export async function getMovies(params = {}) {
 
 export async function getMovieById(id) {
   try {
-    const { data } = await apiClient.get(`/movies/${toLong(id)}`);
+    const { data } = await apiClient.get(`/catalog/movies/${toLong(id)}`);
     return mapApiMovie(data);
   } catch (error) {
     if (error?.status === 404) return null;
@@ -67,14 +67,14 @@ export async function getMovieById(id) {
 
 export async function createMovie(payload = {}) {
   const { data } = await apiClient.post(
-    "/movies",
+    "/admin/movies",
     toApiMovieRequest(payload),
   );
   return mapApiMovie(data);
 }
 
 export async function updateMovieStatus(id, status) {
-  const { data } = await apiClient.patch(`/movies/${toLong(id)}/status`, {
+  const { data } = await apiClient.put(`/admin/movies/${toLong(id)}`, {
     status: toApiMovieStatus(status),
   });
   return mapApiMovie(data);
@@ -88,23 +88,34 @@ export async function updateMovie(id, payload = {}) {
     return updateMovieStatus(id, payload.status);
   }
   const { data } = await apiClient.put(
-    `/movies/${toLong(id)}`,
+    `/admin/movies/${toLong(id)}`,
     toApiMovieRequest(payload),
   );
   return mapApiMovie(data);
 }
 
 export async function deleteMovie(id) {
-  await apiClient.delete(`/movies/${toLong(id)}`);
-  return null;
+  const { data } = await apiClient.delete(`/admin/movies/${toLong(id)}`);
+  return data ? mapApiMovie(data) : null;
 }
 
+/**
+ * POST /admin/movies/import — single bulk upsert `{ movies: [...] }`.
+ * The documented endpoint matches existing rows by numeric id or slug.
+ */
 export async function importMovies(list = []) {
   if (!Array.isArray(list) || list.length === 0) return [];
-  const [genres, classifications] = await Promise.all([
-    genresApi.getGenres(),
-    classificationsApi.getClassifications(),
-  ]);
+
+  let genres = [];
+  let classifications = [];
+  try {
+    [genres, classifications] = await Promise.all([
+      genresApi.getGenres(),
+      classificationsApi.getClassifications(),
+    ]);
+  } catch {
+    // Lookups are best-effort; the import items still carry genres/rating.
+  }
 
   const genreIdsByName = new Map(
     genres.map((genre) => [String(genre.name).toLowerCase(), genre.id]),
@@ -125,9 +136,7 @@ export async function importMovies(list = []) {
     }
   }
 
-  const created = [];
-  for (const [index, item] of list.entries()) {
-    const title = item?.title || `item ${index + 1}`;
+  const movies = list.map((item) => {
     const genreIds =
       Array.isArray(item?.genreIds) && item.genreIds.length > 0
         ? item.genreIds
@@ -136,32 +145,28 @@ export async function importMovies(list = []) {
               genreIdsByName.get(String(name).trim().toLowerCase()),
             )
             .filter((id) => id !== undefined);
-
-    if (genreIds.length === 0) {
-      throw new Error(
-        `Bulk import "${title}" needs at least one existing genre.`,
-      );
-    }
-
-    const classificationId =
+    const matchedClassificationId =
       item?.classificationId ??
       classificationIdsByLabel.get(
         String(item?.rating || "").trim().toLowerCase(),
       );
-    if (classificationId === undefined || classificationId === null) {
-      throw new Error(
-        `Bulk import "${title}" needs an existing classification.`,
-      );
+
+    const mapped = toApiMovieRequest({
+      ...item,
+      ...(genreIds.length > 0 ? { genreIds } : {}),
+      ...(matchedClassificationId !== undefined &&
+      matchedClassificationId !== null
+        ? { classificationId: matchedClassificationId }
+        : {}),
+    });
+
+    if (item?.id !== undefined && /^\d+$/.test(String(item.id).trim())) {
+      mapped.id = Number(String(item.id).trim());
     }
+    if (item?.slug) mapped.slug = String(item.slug).trim();
+    return mapped;
+  });
 
-    created.push(
-      await createMovie({
-        ...item,
-        genreIds,
-        classificationId,
-      }),
-    );
-  }
-
-  return created;
+  const { data } = await apiClient.post("/admin/movies/import", { movies });
+  return (Array.isArray(data) ? data : []).map(mapApiMovie);
 }

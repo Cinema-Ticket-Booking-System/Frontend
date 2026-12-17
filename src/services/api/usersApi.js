@@ -1,9 +1,10 @@
 import apiClient from "../apiClient";
 import { mapAuthUser } from "../authMappers";
+import { unsupportedLiveApi } from "./helpers";
 
+// No user-directory endpoint is documented (only /users/me).
 export async function getUsers() {
-  const { data } = await apiClient.get("/users");
-  return data;
+  throw unsupportedLiveApi("User directory (GET /users)");
 }
 
 export async function updateProfile(payload = {}) {

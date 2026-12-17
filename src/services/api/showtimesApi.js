@@ -1,8 +1,8 @@
 import apiClient from "../apiClient";
 import * as hallsApi from "./hallsApi";
+import { toLong } from "./helpers";
 
 const CINEMA_TIME_ZONE = "Asia/Phnom_Penh";
-const CINEMA_UTC_OFFSET = "+07:00";
 
 const dateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: CINEMA_TIME_ZONE,
@@ -22,12 +22,6 @@ export function toDateKey(date = new Date()) {
   return dateFormatter.format(date);
 }
 
-function addDays(dateKey, amount) {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day + amount, 12));
-  return dateFormatter.format(date);
-}
-
 function dateKeyInCinema(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -44,9 +38,14 @@ function clockTimeInCinema(value) {
   return timeFormatter.format(date);
 }
 
+// Catalog movie ids are strings ("1"), so keep schedule/session ids as strings
+// to make Map lookups by movie.id reliable in live mode.
 function toMovieId(value) {
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : value;
+  return value === undefined || value === null ? value : String(value);
+}
+
+function toAdminId(value) {
+  return value === undefined || value === null ? value : String(value);
 }
 
 function toUiStatus(status) {
@@ -111,6 +110,59 @@ function indexShowtimes(showtimes = []) {
       mapShowtimeResponse(showtime),
     ]),
   );
+}
+
+// ADMIN planner DTOs (GET/POST/PUT/DELETE /admin/showtimes*) use string ids and
+// clock strings instead of the public ShowtimeResponse OffsetDateTime shape.
+function mapAdminSessionResponse(session = {}) {
+  const startTime =
+    session.startTime ||
+    (session.startsAt ? clockTimeInCinema(session.startsAt) : "");
+  const endTime =
+    session.endTime || (session.endsAt ? clockTimeInCinema(session.endsAt) : "");
+  const basePrice = Number(session.basePrice ?? session.price ?? 0);
+  return {
+    ...session,
+    id: toAdminId(session.id),
+    date: session.date || (session.startsAt ? dateKeyInCinema(session.startsAt) : ""),
+    movieId: toAdminId(session.movieId),
+    movieTitle: session.movieTitle || "",
+    hallId: toAdminId(session.hallId ?? session.auditoriumId ?? ""),
+    hallName: session.hallName || session.auditoriumName || "",
+    startTime,
+    endTime,
+    basePrice,
+    price: basePrice,
+    status: toUiStatus(session.status),
+    occupancyPercent: session.occupancyPercent ?? null,
+    bookedSeats: session.bookedSeats ?? null,
+    availableSeats: session.availableSeats ?? null,
+    grossRevenue: session.grossRevenue ?? null,
+    cleaningBufferMinutes: session.cleaningBufferMinutes ?? null,
+    vipPodReserve: session.vipPodReserve ?? null,
+    capacity: session.capacity ?? null,
+    tag: session.tag || "",
+    moviePosterUrl: session.moviePosterUrl || "",
+  };
+}
+
+function mapAdminDayResponse(day = {}) {
+  return {
+    ...day,
+    date: day.date || "",
+    timelineWindow: day.timelineWindow || {},
+    kpis: day.kpis || {},
+    halls: (Array.isArray(day.halls) ? day.halls : []).map((hall) => ({
+      ...hall,
+      hallId: toAdminId(hall.hallId ?? hall.id ?? ""),
+      hallName: hall.hallName || "",
+      tag: hall.tag || "",
+      capacity: Number(hall.capacity ?? 0),
+      sessions: (Array.isArray(hall.sessions) ? hall.sessions : []).map(
+        mapAdminSessionResponse,
+      ),
+    })),
+  };
 }
 
 /** Raw backend call: GET /api/v1/schedule?from=...&to=... */
@@ -199,71 +251,133 @@ export async function getShowtimes(params = {}) {
   return mapScheduleDay(schedule, { date, auditoriums, showtimes });
 }
 
-/** Seven-day data for the Weekly Grid. */
-export async function getShowtimeWeek(params = {}) {
-  const from = params.from || params.date || toDateKey();
-  const to = params.to || addDays(from, 6);
-  const { schedule, auditoriums, showtimes } = await getScheduleContext(
-    from,
-    to,
-  );
+/** ADMIN day planner view: GET /admin/showtimes?date=yyyy-MM-dd. */
+export async function getAdminShowtimes(params = {}) {
+  const date = params.date || params.from || toDateKey();
+  const { data } = await apiClient.get("/admin/showtimes", {
+    params: { date },
+  });
+  return mapAdminDayResponse(data || { date, halls: [] });
+}
 
+/** ADMIN 7-day planner view: GET /admin/showtimes/week?date=yyyy-MM-dd. */
+export async function getAdminShowtimeWeek(params = {}) {
+  const date = params.date || params.from || toDateKey();
+  const { data } = await apiClient.get("/admin/showtimes/week", {
+    params: { date },
+  });
   return {
-    weekStart: from,
-    timelineWindow: schedule.timelineWindow,
-    days: (schedule.days || []).map((day) =>
-      mapScheduleDay(schedule, { date: day.date, auditoriums, showtimes }),
-    ),
+    weekStart: data?.weekStart || date,
+    timelineWindow: data?.timelineWindow || {},
+    days: (Array.isArray(data?.days) ? data.days : []).map(mapAdminDayResponse),
   };
 }
 
-export function toApiShowtimeRequest(payload = {}) {
-  const movieId = Number(payload.movieId);
-  if (!Number.isInteger(movieId) || movieId <= 0) {
+/** Legacy alias kept for existing callers; now uses the ADMIN week endpoint. */
+export async function getShowtimeWeek(params = {}) {
+  return getAdminShowtimeWeek(params);
+}
+
+/**
+ * Maps the UI schedule payload to the documented ShowtimeUpsertRequest used by
+ * POST /admin/showtimes (and partially by PUT /admin/showtimes/{id}).
+ * Ignored/computed UI fields (movieTitle, occupancyPercent, grossRevenue) are
+ * not sent.
+ */
+export function toApiAdminShowtimeRequest(payload = {}, { partial = false } = {}) {
+  const request = {};
+
+  if (payload.movieId !== undefined) {
+    const movieId = toLong(payload.movieId);
+    if (typeof movieId !== "number" || !Number.isInteger(movieId) || movieId <= 0) {
+      throw new Error("Select a valid live movie.");
+    }
+    request.movieId = movieId;
+  } else if (!partial) {
     throw new Error("Select a valid live movie.");
   }
 
-  const auditoriumId = Number(payload.auditoriumId ?? payload.hallId);
-  if (!Number.isInteger(auditoriumId) || auditoriumId <= 0) {
+  const hallValue = payload.hallId ?? payload.auditoriumId;
+  if (hallValue !== undefined) {
+    const hallId = toLong(hallValue);
+    if (typeof hallId !== "number" || !Number.isInteger(hallId) || hallId <= 0) {
+      throw new Error("Select a valid auditorium.");
+    }
+    request.hallId = hallId;
+  } else if (!partial) {
     throw new Error("Select a valid auditorium.");
   }
 
-  const date = payload.date || (payload.startsAt && dateKeyInCinema(payload.startsAt));
-  const startTime =
-    payload.startTime || (payload.startsAt && clockTimeInCinema(payload.startsAt));
-  if (!payload.startsAt && (!date || !startTime)) {
+  const startsAtDate = payload.startsAt
+    ? dateKeyInCinema(payload.startsAt)
+    : undefined;
+  const startsAtTime = payload.startsAt
+    ? clockTimeInCinema(payload.startsAt)
+    : undefined;
+
+  if (payload.date !== undefined || startsAtDate !== undefined) {
+    request.date = payload.date || startsAtDate;
+  } else if (!partial) {
+    request.date = toDateKey();
+  }
+
+  if (payload.startTime !== undefined || startsAtTime !== undefined) {
+    request.startTime = String(payload.startTime || startsAtTime).trim().slice(0, 5);
+  } else if (!partial) {
     throw new Error("Schedule date and start time are required.");
   }
 
-  const startsAt =
-    payload.startsAt ||
-    `${date}T${String(startTime).trim()}${String(startTime).trim().length === 5 ? ":00" : ""}${CINEMA_UTC_OFFSET}`;
-  const basePrice = Number(payload.basePrice ?? payload.price);
-  if (!Number.isFinite(basePrice) || basePrice < 0) {
+  if (payload.endTime !== undefined) {
+    request.endTime = String(payload.endTime).trim().slice(0, 5);
+  } else if (payload.endsAt !== undefined) {
+    request.endTime = clockTimeInCinema(payload.endsAt);
+  }
+
+  if (payload.basePrice !== undefined || payload.price !== undefined) {
+    const basePrice = Number(payload.basePrice ?? payload.price);
+    if (!Number.isFinite(basePrice) || basePrice < 0) {
+      throw new Error("Enter a valid base price.");
+    }
+    request.basePrice = Number(basePrice.toFixed(2));
+  } else if (!partial) {
     throw new Error("Enter a valid base price.");
   }
 
-  const request = {
-    movieId,
-    auditoriumId,
-    startsAt,
-    basePrice: Number(basePrice.toFixed(2)),
-  };
-  if (payload.endsAt) request.endsAt = payload.endsAt;
+  if (payload.cleaningBufferMinutes !== undefined) {
+    const buffer = Number(payload.cleaningBufferMinutes);
+    if (Number.isFinite(buffer) && buffer >= 0) {
+      request.cleaningBufferMinutes = Math.round(buffer);
+    }
+  }
+  if (payload.vipPodReserve !== undefined) {
+    const pods = Number(payload.vipPodReserve);
+    if (Number.isFinite(pods) && pods >= 0) {
+      request.vipPodReserve = Math.round(pods);
+    }
+  }
+  // status/statusOverride is documented as an update-only override label;
+  // create always stores SCHEDULED and clears overrides.
+  if (partial) {
+    if (payload.statusOverride !== undefined) {
+      request.statusOverride = String(payload.statusOverride);
+    } else if (payload.status !== undefined) {
+      request.status = toApiStatus(payload.status);
+    }
+  }
+
   return request;
+}
+
+export function toApiShowtimeRequest(payload = {}) {
+  return toApiAdminShowtimeRequest(payload);
 }
 
 export async function createShowtime(payload = {}) {
   const { data } = await apiClient.post(
-    "/showtimes",
-    toApiShowtimeRequest(payload),
+    "/admin/showtimes",
+    toApiAdminShowtimeRequest(payload),
   );
-  return mapShowtimeResponse(data);
-}
-
-async function getRawShowtime(showtimeId) {
-  const { data } = await apiClient.get(`/showtimes/${showtimeId}`);
-  return data;
+  return mapAdminSessionResponse(data);
 }
 
 export async function updateShowtime(showtimeId, patch = {}) {
@@ -279,9 +393,12 @@ export async function updateShowtime(showtimeId, patch = {}) {
     "basePrice",
     "price",
     "status",
+    "statusOverride",
+    "cleaningBufferMinutes",
+    "vipPodReserve",
   ]);
   const unsupported = Object.keys(patch).filter(
-    (field) => !supportedFields.has(field),
+    (field) => !supportedFields.has(field) && patch[field] !== undefined,
   );
   if (unsupported.length > 0) {
     throw new Error(
@@ -289,47 +406,39 @@ export async function updateShowtime(showtimeId, patch = {}) {
     );
   }
 
-  if (patch.status !== undefined) {
-    if (Object.keys(patch).some((field) => field !== "status")) {
-      throw new Error("Update showtime status separately from other fields.");
-    }
-    const { data } = await apiClient.patch(`/showtimes/${showtimeId}/status`, {
-      status: toApiStatus(patch.status),
-    });
-    return mapShowtimeResponse(data);
-  }
-
-  const current = await getRawShowtime(showtimeId);
-  const currentMapped = mapShowtimeResponse(current);
-  const request = toApiShowtimeRequest({
-    movieId: patch.movieId ?? current.movieId,
-    auditoriumId:
-      patch.auditoriumId ?? patch.hallId ?? current.auditoriumId,
-    date: patch.date ?? currentMapped.date,
-    startTime: patch.startTime ?? currentMapped.startTime,
-    startsAt: patch.startsAt,
-    endsAt: patch.endsAt,
-    basePrice: patch.basePrice ?? patch.price ?? current.basePrice,
-  });
-  const { data } = await apiClient.put(`/showtimes/${showtimeId}`, request);
-  return mapShowtimeResponse(data);
+  // PUT /admin/showtimes/{id} is a documented partial update; omitted fields
+  // keep their current values, so no read-modify-write GET is needed.
+  const request = toApiAdminShowtimeRequest(patch, { partial: true });
+  const { data } = await apiClient.put(
+    `/admin/showtimes/${toLong(showtimeId)}`,
+    request,
+  );
+  return mapAdminSessionResponse(data);
 }
 
 export async function deleteShowtime(showtimeId) {
-  const { data } = await apiClient.delete(`/showtimes/${showtimeId}`);
-  return data;
+  const { data } = await apiClient.delete(
+    `/admin/showtimes/${toLong(showtimeId)}`,
+  );
+  return mapAdminSessionResponse(data);
 }
 
+/**
+ * Customer movie schedule. There is no /movies/{id}/showtimes endpoint in the
+ * documented API, so this reads the public GET /showtimes list and groups the
+ * sessions for the movie by date/auditorium.
+ */
 export async function getMovieShowtimes(movieId, params = {}) {
   const [response, auditoriums] = await Promise.all([
-    apiClient.get(`/movies/${movieId}/showtimes`),
+    apiClient.get("/showtimes"),
     hallsApi.getHalls(),
   ]);
   if (!Array.isArray(response.data)) {
-    throw new Error("The movie showtimes API returned an invalid list.");
+    throw new Error("The showtime API returned an invalid list.");
   }
   const showtimes = response.data
     .map(mapShowtimeResponse)
+    .filter((showtime) => String(showtime.movieId) === String(movieId))
     .filter(
       (showtime) =>
         showtime.status !== "Cancelled" && showtime.status !== "Completed",
@@ -340,9 +449,7 @@ export async function getMovieShowtimes(movieId, params = {}) {
     .sort()
     .map((date) => ({
       date,
-      showCount: showtimes.filter(
-        (showtime) => showtime.date === date && showtime.status === "Available",
-      ).length,
+      showCount: showtimes.filter((showtime) => showtime.date === date).length,
     }));
   const requestedDate = params.date || dates[0]?.date || today;
   const auditoriumById = new Map(

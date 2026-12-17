@@ -8,25 +8,28 @@
 
 Comparison rule: endpoints match only when both the HTTP method and the path are the same. "Not in backend docs" means absent from the supplied document; it does not prove the backend has no such route. The local backend (`/v3/api-docs`) was not running during this review, so schemas could not be cross-checked against OpenAPI.
 
-## 0. Resolution status (2026-12-16 — documented flows aligned)
+## 0. Resolution status (2026-12-17 — 79-endpoint backend docs aligned)
 
-The frontend and mock were aligned to the **documented backend flows only**; the backend is still incomplete and will be updated later.
+The frontend REST layer (`src/services/api/*` + `src/services/cinemaService.js`) is aligned to the updated backend documentation. Mock mode remains the default and keeps its backend-shaped mocks for the documented purchase flow.
 
 | Area | Status | Implementation |
 | --- | --- | --- |
 | Auth login hydration | ✅ Aligned | `loginWithBackend()` calls `POST /auth/login`, then `GET /users/me` with the returned token; auth response remains `{ accessToken }` |
 | Reset password payload | ✅ Aligned | Wire payload is `{ token, newPassword }`; confirm-password is local UI validation only |
-| Logout-all, verify-email, resend-verification, profile update/password change | ✅ Service methods added | No dedicated UI screens yet |
-| Seat holds | ✅ Aligned | `POST /seat-holds` → `SeatHoldResponse[]` with `holdGroupId`; release via `DELETE /seat-holds/group/{holdGroupId}`; `getMySeatHolds`, `getSeatHoldGroup`, `getUnavailableSeats` added |
-| Booking creation | ✅ Aligned | `POST /bookings { holdGroupId }` → `PENDING_PAYMENT` `BookingResponse`; no client-invented confirmed booking |
-| Booking list/detail/items | ✅ Aligned for customer | `GET /bookings/me` hydrated with `/booking-items/booking/{bookingId}` and `/bookings/{bookingId}/tickets` |
-| Bakong KHQR | ✅ Aligned | `POST /payments` with `BAKONG_KHQR` + idempotency key; checkout renders `qrImageBase64`/`qrString`/`md5`/`expiresAt`; verify via `POST /payments/me/{id}/verify`; live polling every 5s; mock settles on explicit verify |
-| Tickets / protected QR | ✅ Aligned | `GET /tickets/me`, `/tickets/{id}`, `/bookings/{id}/tickets`, `/tickets/{id}/qr` (PNG blob → data URL); ticket code shown/used from mock credential or scanned QR |
-| Gate check-in | ✅ Aligned | `POST /tickets/check-in { ticketCode }` via scanner; `TKT-` + 43 URL-safe Base64 validation; `STAFF`/`ADMIN` only; one ticket per seat; booking row flips CHECKED_IN when all tickets checked |
+| Logout-all, verify-email, resend-verification, profile update/password change | ✅ Aligned | Service methods added; CSRF header attached to all documented CSRF-protected auth mutations; no dedicated UI screens yet |
+| Genres & classifications | ✅ Aligned | Full documented CRUD: `GET /genres`, `GET/POST/PUT/DELETE /genres/{id}`, `GET /classifications`, `GET/POST/PUT/DELETE /classifications/{id}` (mock + live) |
+| Auditoriums / layout | ✅ Aligned | `GET/POST/PUT/DELETE /auditoriums`, `GET /auditoriums/{id}/seat-layout`, `GET /catalog/auditoriums*`, `PUT /admin/auditoriums/{id}/layout` mapped to `LayoutRequest` |
+| Movie catalog | ✅ Aligned | `GET /catalog/movies` (`status` + `search`, client-side extra filters) and `GET /catalog/movies/{id}` replace the undocumented `/movies` calls |
+| Admin movies | ✅ Aligned | `POST /admin/movies`, partial `PUT /admin/movies/{id}` (status/archive included), `DELETE /admin/movies/{id}`, bulk `POST /admin/movies/import { movies }`; mapper emits documented `ARCHIVED`/scores/arrays |
+| Showtime seat map & holds | ✅ Aligned | `GET /showtimes/{id}/seats` drives live seat map; `POST /showtimes/{id}/hold` / `/release` exposed; checkout keeps `POST /seat-holds` after resolving labels → numeric seat IDs via `GET /auditoriums/{id}/seat-layout` because bookings require the UUID `holdGroupId` |
+| Showtimes / schedule | ✅ Aligned | Public `GET /showtimes`, `/showtimes/{id}`, `/schedule`; admin planner uses `GET/POST /admin/showtimes`, `GET /admin/showtimes/week`, partial `PUT /admin/showtimes/{id}`, `DELETE /admin/showtimes/{id}`; customer movie showtimes derived from public `GET /showtimes` |
+| Seats CRUD | ✅ Aligned | `GET /seats`, `/seats/auditorium/{id}`, `/seats/{id}`, `POST /seats`, `POST /seats/bulk`, `PUT/DELETE /seats/{id}`, `DELETE /seats/auditorium/{id}` |
+| Seat holds / bookings / payments / tickets | ✅ Aligned | Documented `seat-holds`, `bookings` (including `GET /bookings/me/{bookingId}`), `booking-items`, Bakong KHQR payments, tickets/QR and `POST /tickets/check-in` flows |
+| Dashboard metrics | ✅ Derived live | `getDashboardMetrics()` builds its shape from documented `GET /admin/showtimes` + `GET /admin/showtimes/week`; no `/admin/dashboard/metrics` request |
 | Documented mock backend | ✅ Added | `src/services/documentedMockBackend.js` mirrors Spring DTOs, numeric IDs, UUID `holdGroupId`, lifecycle, idempotency, protected QR, ticket check-in, persistence in localStorage |
-| Catalog/showtimes/auditoriums/admin dashboard/admin ledger/refunds/genres UI | ⏸ Remains mock/legacy | Undocumented by supplied backend docs; legacy mocks and admin screens retained until backend publishes contracts. Documented bookings hide refund actions because no refund endpoint is documented. |
+| Admin ledger, POS, refunds, booking-level check-in, admin hold release, user directory | ⏸ Mock-only | Still undocumented; live calls reject with `501 UNSUPPORTED_LIVE_ENDPOINT` instead of hitting non-existent routes. Documented bookings hide refund actions (`canRefund: false`). |
 
-**Known caveat:** the full seat-map endpoint is not in the backend docs yet; in mock mode catalog seat labels (`A1`, `B9`) map to numeric backend-shaped seat/hall IDs. Catalog/showtimes are still legacy mock data with string showtime IDs (`sess_101`); when the backend documents catalog/showtime endpoints, replace those legacy mocks with the real numeric IDs. The `GET /payments/me/booking/{bookingId}-seats` suffix still needs verification against backend OpenAPI.
+**Known caveats:** backend runtime was not reachable during this alignment (`/v3/api-docs` probe returned no response), so contracts were aligned to the Markdown documentation only. The `GET /payments/me/booking/{bookingId}-seats` suffix is kept verbatim pending OpenAPI confirmation. Backend `/catalog/auditoriums*` returned 403 for ADMIN in the documented live test run; those service methods are wired but await a backend security fix. Mock IDs (`sess_101`, `mov_*`) remain legacy in mock mode; live responses use documented numeric/string IDs and the UI adapters normalize them.
 
 ## 1. Executive summary
 

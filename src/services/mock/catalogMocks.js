@@ -174,17 +174,120 @@ function updateMockHallLayout(hallId, layoutPayload) {
   return delay(enrichHall(merged));
 }
 
+function getMockGenre(genreId) {
+  const found = mockGenres.find(
+    (genre) => String(genre.id) === String(genreId),
+  );
+  if (!found) return Promise.reject(new Error(`Genre ${genreId} not found.`));
+  return delay({ ...found });
+}
+
+function updateMockGenre(genreId, payload = {}) {
+  const found = mockGenres.find(
+    (genre) => String(genre.id) === String(genreId),
+  );
+  if (!found) return Promise.reject(new Error(`Genre ${genreId} not found.`));
+  const name = String(payload.name ?? found.name).trim();
+  if (!name) return Promise.reject(new Error("Genre name is required."));
+  const duplicate = mockGenres.find(
+    (genre) =>
+      genre.id !== found.id &&
+      genre.name.toLowerCase() === name.toLowerCase(),
+  );
+  if (duplicate) {
+    return Promise.reject(new Error("A genre with that name already exists."));
+  }
+  found.name = name;
+  found.description = String(payload.description ?? "").trim();
+  return delay({ ...found });
+}
+
+function deleteMockGenre(genreId) {
+  const index = mockGenres.findIndex(
+    (genre) => String(genre.id) === String(genreId),
+  );
+  if (index === -1) {
+    return Promise.reject(new Error(`Genre ${genreId} not found.`));
+  }
+  mockGenres.splice(index, 1);
+  return delay(null);
+}
+
+function getMockClassification(classificationId) {
+  const found = mockClassifications.find(
+    (item) => String(item.id) === String(classificationId),
+  );
+  if (!found) {
+    return Promise.reject(
+      new Error(`Classification ${classificationId} not found.`),
+    );
+  }
+  return delay({ ...found });
+}
+
+function updateMockClassification(classificationId, payload = {}) {
+  const found = mockClassifications.find(
+    (item) => String(item.id) === String(classificationId),
+  );
+  if (!found) {
+    return Promise.reject(
+      new Error(`Classification ${classificationId} not found.`),
+    );
+  }
+  const code = String(payload.code ?? found.code).trim();
+  const name = String(payload.name ?? found.name).trim();
+  if (!code || !name) {
+    return Promise.reject(
+      new Error("Classification code and name are required."),
+    );
+  }
+  const duplicate = mockClassifications.find(
+    (item) =>
+      item.id !== found.id &&
+      (item.code.toLowerCase() === code.toLowerCase() ||
+        item.name.toLowerCase() === name.toLowerCase()),
+  );
+  if (duplicate) {
+    return Promise.reject(
+      new Error("A classification with that code or name already exists."),
+    );
+  }
+  found.code = code;
+  found.name = name;
+  found.description = String(payload.description ?? "").trim();
+  return delay({ ...found });
+}
+
+function deleteMockClassification(classificationId) {
+  const index = mockClassifications.findIndex(
+    (item) => String(item.id) === String(classificationId),
+  );
+  if (index === -1) {
+    return Promise.reject(
+      new Error(`Classification ${classificationId} not found.`),
+    );
+  }
+  mockClassifications.splice(index, 1);
+  return delay(null);
+}
+
 export {
   createMockClassification,
   createMockGenre,
   createMockMovie,
+  deleteMockClassification,
+  deleteMockGenre,
   deleteMockMovie,
   getMockClassifications,
+  getMockGenre,
   getMockGenres,
   getMockHalls,
   getMockMovieById,
   getMockMovies,
+  getMockClassification,
   importMockMovies,
+  updateMockClassification,
+  updateMockGenre,
   updateMockHallLayout,
   updateMockMovie,
 };

@@ -20,13 +20,19 @@ import {
   createMockClassification,
   createMockGenre,
   createMockMovie,
+  deleteMockClassification,
+  deleteMockGenre,
   deleteMockMovie,
+  getMockClassification,
   getMockClassifications,
+  getMockGenre,
   getMockGenres,
   getMockHalls,
   getMockMovieById,
   getMockMovies,
   importMockMovies,
+  updateMockClassification,
+  updateMockGenre,
   updateMockHallLayout,
   updateMockMovie,
 } from "./mock/catalogMocks";
@@ -377,11 +383,32 @@ export const cinemaService = {
     return genresApi.getGenres();
   },
 
+  async getGenre(genreId) {
+    if (USE_MOCK_API) {
+      return getMockGenre(genreId);
+    }
+    return genresApi.getGenre(genreId);
+  },
+
   async createGenre(payload = {}) {
     if (USE_MOCK_API) {
       return createMockGenre(payload);
     }
     return genresApi.createGenre(payload);
+  },
+
+  async updateGenre(genreId, payload = {}) {
+    if (USE_MOCK_API) {
+      return updateMockGenre(genreId, payload);
+    }
+    return genresApi.updateGenre(genreId, payload);
+  },
+
+  async deleteGenre(genreId) {
+    if (USE_MOCK_API) {
+      return deleteMockGenre(genreId);
+    }
+    return genresApi.deleteGenre(genreId);
   },
 
   async getClassifications() {
@@ -391,11 +418,32 @@ export const cinemaService = {
     return classificationsApi.getClassifications();
   },
 
+  async getClassification(classificationId) {
+    if (USE_MOCK_API) {
+      return getMockClassification(classificationId);
+    }
+    return classificationsApi.getClassification(classificationId);
+  },
+
   async createClassification(payload = {}) {
     if (USE_MOCK_API) {
       return createMockClassification(payload);
     }
     return classificationsApi.createClassification(payload);
+  },
+
+  async updateClassification(classificationId, payload = {}) {
+    if (USE_MOCK_API) {
+      return updateMockClassification(classificationId, payload);
+    }
+    return classificationsApi.updateClassification(classificationId, payload);
+  },
+
+  async deleteClassification(classificationId) {
+    if (USE_MOCK_API) {
+      return deleteMockClassification(classificationId);
+    }
+    return classificationsApi.deleteClassification(classificationId);
   },
 
   // --- Admin Dashboard ---
@@ -421,6 +469,7 @@ export const cinemaService = {
     return hallsApi.updateHallLayout(hallId, layoutPayload);
   },
 
+  /** Public customer day view (GET /schedule + /showtimes + /auditoriums). */
   async getShowtimes(params = {}) {
     if (USE_MOCK_API) {
       return delay(buildDayResponse(params.date || publishedDate));
@@ -428,11 +477,20 @@ export const cinemaService = {
     return showtimesApi.getShowtimes(params);
   },
 
+  /** ADMIN planner day view: GET /admin/showtimes?date=. */
+  async getAdminShowtimes(params = {}) {
+    if (USE_MOCK_API) {
+      return delay(buildDayResponse(params.date || publishedDate));
+    }
+    return showtimesApi.getAdminShowtimes(params);
+  },
+
+  /** ADMIN planner week view: GET /admin/showtimes/week?date=. */
   async getShowtimeWeek(params = {}) {
     if (USE_MOCK_API) {
       return getMockShowtimeWeek(params);
     }
-    return showtimesApi.getShowtimeWeek(params);
+    return showtimesApi.getAdminShowtimeWeek(params);
   },
 
   async createShowtime(payload = {}) {
@@ -465,13 +523,48 @@ export const cinemaService = {
   },
 
   // --- Seats & Holds ---
-  // NOTE: the backend API doc has no full seat-map endpoint yet. The rich seat
-  // map stays on mock data until that backend contract exists.
+  /** Backend: GET /showtimes/{showtimeId}/seats -> SeatMapView (public). */
   async getSeatMap(showtimeId) {
-    return delay(buildSeatMapForShowtime(showtimeId));
+    if (USE_MOCK_API) {
+      return delay(buildSeatMapForShowtime(showtimeId));
+    }
+    return seatsApi.getSeatMap(showtimeId);
   },
 
-  /** Backend: POST /seat-holds -> SeatHoldResponse[]. */
+  /**
+   * Backend: POST /showtimes/{showtimeId}/hold { seatIds: ["A1"] } -> HoldView.
+   * Short-lived (300s) showtime hold for seat labels.
+   */
+  async holdShowtimeSeats(showtimeId, seatIds = []) {
+    if (USE_MOCK_API) {
+      return delay({
+        holdCode: `#HLD-${Date.now().toString(36).toUpperCase().slice(-8)}`,
+        showtimeId: String(showtimeId),
+        seatIds: seatIds.map(String),
+        expiresInSeconds: 300,
+      });
+    }
+    return seatsApi.holdShowtimeSeats(showtimeId, seatIds);
+  },
+
+  /** Backend: POST /showtimes/{showtimeId}/release { seatIds } -> ReleaseView. */
+  async releaseShowtimeSeats(showtimeId, seatIds = []) {
+    if (USE_MOCK_API) {
+      return delay({
+        showtimeId: String(showtimeId),
+        seatIds: seatIds.map(String),
+        released: true,
+      });
+    }
+    return seatsApi.releaseShowtimeSeats(showtimeId, seatIds);
+  },
+
+  /**
+   * Backend: POST /seat-holds -> SeatHoldResponse[] with holdGroupId.
+   * In live mode label seats are resolved to numeric seat IDs through the
+   * documented seat map + auditorium seat layout so the booking/payment flow
+   * can continue with POST /bookings { holdGroupId }.
+   */
   async holdSeats(showtimeId, seatIds = []) {
     if (USE_MOCK_API) {
       return holdMockSeats(showtimeId, seatIds);
@@ -521,8 +614,16 @@ export const cinemaService = {
     return bookingsApi.getMyBookings();
   },
 
-  // Legacy mock/admin ledger shape (undocumented admin endpoint kept for the
-  // existing dashboard screens until the backend publishes those routes).
+  /** Backend: GET /bookings/me/{bookingId} — own booking detail. */
+  async getMyBooking(bookingId) {
+    if (USE_MOCK_API) {
+      return documentedMockBackend.getMyBooking(getMockActor(), bookingId);
+    }
+    return bookingsApi.getMyBooking(bookingId);
+  },
+
+  // Legacy mock/admin ledger shape. No admin ledger route is documented, so
+  // live mode rejects with an explicit unsupported-endpoint error.
   async getBookings(params = {}) {
     if (USE_MOCK_API) {
       return getMockBookings(params);

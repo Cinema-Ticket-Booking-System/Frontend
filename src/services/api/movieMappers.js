@@ -3,27 +3,22 @@ import { assetUrl } from "../../utils/assets";
 const STATUS_TO_API = {
   COMING_SOON: "COMING_SOON",
   NOW_SHOWING: "NOW_SHOWING",
-  ARCHIVED: "ENDED",
-  ENDED: "ENDED",
+  ARCHIVED: "ARCHIVED",
+  ENDED: "ARCHIVED",
 };
 
 const STATUS_FROM_API = {
   COMING_SOON: "COMING_SOON",
   NOW_SHOWING: "NOW_SHOWING",
+  ARCHIVED: "ARCHIVED",
   ENDED: "ARCHIVED",
 };
 
-const DCP_STATUS_TO_API = {
-  "Awaiting DCP": "AWAITING_DCP",
-  "Media Loaded": "MEDIA_LOADED",
-  "KDM Pending": "MEDIA_LOADED",
-  Ingested: "INGESTED",
-  AWAITING_DCP: "AWAITING_DCP",
-  MEDIA_LOADED: "MEDIA_LOADED",
-  INGESTED: "INGESTED",
-};
-
-const DCP_STATUS_FROM_API = {
+const DCP_STATUS_TO_LABEL = {
+  "Awaiting DCP": "Awaiting DCP",
+  "Media Loaded": "Media Loaded",
+  "KDM Pending": "Media Loaded",
+  Ingested: "Ingested",
   AWAITING_DCP: "Awaiting DCP",
   MEDIA_LOADED: "Media Loaded",
   INGESTED: "Ingested",
@@ -43,11 +38,12 @@ export function toApiMovieStatus(status) {
 }
 
 export function toApiDcpStatus(status) {
-  const raw = String(status || "").trim();
+  const raw = String(status ?? "").trim();
+  if (!raw) return "Awaiting DCP";
   return (
-    DCP_STATUS_TO_API[raw] ||
-    DCP_STATUS_TO_API[raw.toUpperCase()] ||
-    "AWAITING_DCP"
+    DCP_STATUS_TO_LABEL[raw] ||
+    DCP_STATUS_TO_LABEL[raw.toUpperCase()] ||
+    raw
   );
 }
 
@@ -58,7 +54,6 @@ function toFiniteNumber(value) {
 }
 
 export function mapApiMovie(raw = {}) {
-  const score = toFiniteNumber(raw.movieScore);
   const genreEntries = Array.isArray(raw.genres) ? raw.genres : [];
   const genres = genreEntries
     .map((entry) => (typeof entry === "string" ? entry : entry?.name))
@@ -68,24 +63,32 @@ export function mapApiMovie(raw = {}) {
       typeof entry === "object" && entry !== null ? toFiniteNumber(entry.id) : null,
     )
     .filter((id) => id !== null);
-  const status = STATUS_FROM_API[raw.status] || raw.status || "COMING_SOON";
-  const dcpStatus =
-    DCP_STATUS_FROM_API[raw.dcpStatus] || raw.dcpStatus || "Awaiting DCP";
+  const rawRt = toFiniteNumber(raw.rottenTomatoesScore);
+  const rawScore = toFiniteNumber(raw.movieScore);
+  const movieScore =
+    rawScore ?? (rawRt === null ? null : Number((rawRt / 10).toFixed(1)));
+  const rottenTomatoesScore =
+    rawRt ?? (movieScore === null ? null : Number((movieScore * 10).toFixed(1)));
+  const status =
+    STATUS_FROM_API[String(raw.status || "").toUpperCase()] ||
+    raw.status ||
+    "COMING_SOON";
+  const dcpStatus = toApiDcpStatus(raw.dcpStatus);
   const title = raw.title || "";
 
   return {
     ...raw,
-    id: raw.id,
+    id: raw.id !== undefined && raw.id !== null ? String(raw.id) : raw.id,
     title,
     slug: raw.slug || slugify(title),
     posterUrl: raw.posterUrl ? assetUrl(raw.posterUrl) : "",
     durationMinutes: raw.durationMinutes ?? null,
     director: raw.director || "",
     cast: Array.isArray(raw.cast) ? raw.cast : [],
-    rating: raw.classificationCode || raw.classificationName || raw.rating || "",
-    rottenTomatoesScore:
-      score === null ? null : Number((score * 10).toFixed(1)),
-    movieScore: score,
+    rating:
+      raw.rating || raw.classificationCode || raw.classificationName || "",
+    rottenTomatoesScore,
+    movieScore,
     genres,
     genreIds,
     formats: Array.isArray(raw.formats) ? raw.formats : [],
@@ -101,35 +104,47 @@ export function mapApiMovie(raw = {}) {
     classificationId: raw.classificationId ?? null,
     classificationCode: raw.classificationCode || "",
     classificationName: raw.classificationName || "",
-    runWeeks: Number(raw.runWeeks) || 0,
-    hallCount: 0,
-    hallNames: [],
-    screeningsPerWeek: 0,
-    avgOccupancyRate: 0,
-    grossVelocity: 0,
-    nextScreening: null,
+    runWeeks: Number(raw.runWeeks ?? 0) || 0,
+    hallCount: Number(raw.hallCount ?? 0) || 0,
+    hallNames: Array.isArray(raw.hallNames) ? raw.hallNames : [],
+    screeningsPerWeek: Number(raw.screeningsPerWeek ?? 0) || 0,
+    avgOccupancyRate: Number(raw.avgOccupancyRate ?? 0) || 0,
+    grossVelocity: Number(raw.grossVelocity ?? 0) || 0,
+    nextScreening: raw.nextScreening ?? null,
   };
 }
 
+/**
+ * Maps the UI movie shape to the documented admin MovieRequest /
+ * MovieUpdateRequest body. Omitted UI fields stay omitted so PUT
+ * /admin/movies/{id} remains a partial update.
+ */
 export function toApiMovieRequest(payload = {}) {
-  const request = {
-    title: String(payload.title || "").trim(),
-    description: String(payload.description ?? payload.synopsis ?? "").trim(),
-    status: toApiMovieStatus(payload.status),
-    director: String(payload.director || "").trim(),
-    dcpStatus: toApiDcpStatus(payload.dcpStatus),
-  };
+  const request = {};
 
-  const duration = toFiniteNumber(payload.durationMinutes);
-  if (duration !== null && duration > 0) {
-    request.durationMinutes = Math.round(duration);
+  if (payload.title !== undefined) {
+    request.title = String(payload.title || "").trim();
   }
-
-  const posterUrl = String(payload.posterUrl || "").trim();
-  if (posterUrl) request.posterUrl = posterUrl;
-
-  const trailerUrl = String(payload.trailerUrl || "").trim();
-  if (trailerUrl) request.trailerUrl = trailerUrl;
+  if (payload.director !== undefined) {
+    request.director = String(payload.director || "").trim();
+  }
+  const description = payload.description ?? payload.synopsis;
+  if (description !== undefined) {
+    request.description = String(description || "").trim();
+  }
+  if (payload.durationMinutes !== undefined) {
+    const duration = toFiniteNumber(payload.durationMinutes);
+    if (duration !== null) request.durationMinutes = Math.round(duration);
+  }
+  if (payload.posterUrl !== undefined) {
+    request.posterUrl = String(payload.posterUrl || "").trim();
+  }
+  if (payload.trailerUrl !== undefined) {
+    request.trailerUrl = String(payload.trailerUrl || "").trim();
+  }
+  if (payload.status !== undefined) {
+    request.status = toApiMovieStatus(payload.status);
+  }
 
   let movieScore = toFiniteNumber(payload.movieScore);
   if (movieScore === null) {
@@ -138,12 +153,51 @@ export function toApiMovieRequest(payload = {}) {
   }
   if (movieScore !== null) {
     request.movieScore = Number(
-      Math.min(10, Math.max(0, movieScore)).toFixed(2),
+      Math.min(10, Math.max(0, movieScore)).toFixed(1),
     );
   }
 
-  const releaseDate = String(payload.releaseDate || "").trim();
-  if (releaseDate) request.releaseDate = releaseDate;
+  const rtScore = toFiniteNumber(payload.rottenTomatoesScore);
+  if (rtScore !== null) {
+    request.rottenTomatoesScore = Math.round(
+      Math.min(100, Math.max(0, rtScore)),
+    );
+  }
+
+  if (payload.releaseDate !== undefined) {
+    request.releaseDate = String(payload.releaseDate || "").trim();
+  }
+  if (payload.dcpStatus !== undefined) {
+    request.dcpStatus = toApiDcpStatus(payload.dcpStatus);
+  }
+  if (payload.distributor !== undefined) {
+    request.distributor = String(payload.distributor || "").trim();
+  }
+  if (payload.rating !== undefined) {
+    request.rating = String(payload.rating || "").trim();
+  }
+  if (Array.isArray(payload.cast)) {
+    request.cast = payload.cast.map(String).filter(Boolean);
+  }
+  if (Array.isArray(payload.formats)) {
+    request.formats = payload.formats.map(String).filter(Boolean);
+  }
+  if (Array.isArray(payload.genres)) {
+    request.genres = payload.genres.map(String).filter(Boolean);
+  }
+
+  const revenueSplitPercent = toFiniteNumber(payload.revenueSplitPercent);
+  if (revenueSplitPercent !== null) {
+    request.revenueSplitPercent = Math.min(
+      100,
+      Math.max(0, revenueSplitPercent),
+    );
+  }
+
+  const runWeeks = toFiniteNumber(payload.runWeeks);
+  if (runWeeks !== null) {
+    request.runWeeks = Math.max(0, Math.round(runWeeks));
+  }
 
   const classificationId = toFiniteNumber(payload.classificationId);
   if (classificationId !== null) request.classificationId = classificationId;
@@ -152,7 +206,7 @@ export function toApiMovieRequest(payload = {}) {
     const ids = payload.genreIds
       .map((id) => toFiniteNumber(id))
       .filter((id) => id !== null);
-    if (ids.length > 0) request.genreIds = Array.from(new Set(ids));
+    request.genreIds = Array.from(new Set(ids));
   }
 
   return request;

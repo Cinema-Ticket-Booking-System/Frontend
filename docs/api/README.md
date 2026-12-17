@@ -2,15 +2,18 @@
 
 Base URL: `http://localhost:8080/api/v1`
 
-**Implementation status (2026-12-16):** the documented backend flows are now implemented in `src/services/cinemaService.js` with a backend-shaped mock in `src/services/documentedMockBackend.js`:
-- Auth/profile (documented routes including login → `/users/me` hydration, logout-all, verify/resend, profile update, password change; reset-password sends only `{ token, newPassword }`).
-- Seat holds (`POST /seat-holds`, group get/release, unavailable seats).
-- Bookings (`POST /bookings { holdGroupId }`, `/bookings/me`, `/booking-items/booking/{id}`).
-- Bakong KHQR payments (`POST /payments`, get, verify, list for booking).
-- Tickets (`/tickets/me`, `/tickets/{id}`, `/bookings/{id}/tickets`, protected PNG `/tickets/{id}/qr`, `POST /tickets/check-in`).
-- Movie catalog/admin CRUD from the running OpenAPI doc (`GET /movies` paged, `GET /movies/{id}`, `POST /movies`, `PUT /movies/{id}`, `PATCH /movies/{id}/status`, `DELETE /movies/{id}`), plus lookups `GET/POST /genres` and `GET/POST /classifications`; `movieMappers.js` maps `MovieRequest`/`MovieResponse` (`description`, `movieScore` 0–10, `dcpStatus`, `classificationId`, `genreIds[]`) to the UI `Movie` shape.
+**Implementation status (2026-12-17):** the frontend REST layer is aligned to the 79 endpoints in the updated backend documentation (`src/services/api/*`, `src/services/cinemaService.js`). Mock mode stays the default and keeps its legacy-shaped mocks.
 
-Undocumented/remaining legacy modules (showtimes, auditoriums, admin dashboard/ledger/refunds) stay on the existing mock/legacy implementations. See [`docs/API_SPEC.md`](../API_SPEC.md) §0 for the aligned quick map.
+- **Auth/profile (13):** `/auth/csrf`, register/login/refresh/logout/logout-all, verify-email, resend-verification, forgot/reset-password, `/users/me` GET/PATCH, `/users/me/password`. CSRF is attached to every documented CSRF-protected auth mutation (logout-all, verify-email, resend-verification included); login/register stay exempt.
+- **Genres & classifications (10):** full CRUD on `/genres` and `/classifications` (`GET` list/by-id, `POST`, `PUT`, `DELETE`).
+- **Auditoriums, catalog & seats (17):** `GET/POST/PUT/DELETE /auditoriums`, `/auditoriums/{id}/seat-layout`, `/catalog/auditoriums*`, `/seats*` (list by auditorium, single, create, bulk create, update, delete single/all), and `PUT /admin/auditoriums/{id}/layout` mapped to `LayoutRequest`.
+- **Movies (6):** public catalog at `GET /catalog/movies` (`status` + `search`) and `GET /catalog/movies/{id}`; admin writes at `POST /admin/movies`, partial `PUT /admin/movies/{id}` (also used for status/archive), `DELETE /admin/movies/{id}` and bulk `POST /admin/movies/import { movies }`. `movieMappers.js` targets the documented `MovieRequest`/`MovieUpdateRequest`/`MovieCatalogResponse` shapes (`ARCHIVED` status enum, `movieScore` 0–10, `rottenTomatoesScore` 0–100, `dcpStatus`, `classificationId`, `genreIds[]`/`genres[]`, partial-safe omits).
+- **Showtimes & schedule (11):** public `GET /showtimes`, `GET /showtimes/{id}`, `GET /schedule`; admin planner `GET /admin/showtimes?date=`, `GET /admin/showtimes/week?date=`, `POST /admin/showtimes`, partial `PUT /admin/showtimes/{id}`, `DELETE /admin/showtimes/{id}` (cancel). Customer movie showtimes are derived from public `GET /showtimes` (there is no `/movies/{id}/showtimes`).
+- **Showtime seat map & holds (3):** `GET /showtimes/{id}/seats` drives the live seat map; `POST /showtimes/{id}/hold` and `POST /showtimes/{id}/release` are exposed via `holdShowtimeSeats`/`releaseShowtimeSeats`. The checkout path keeps `POST /seat-holds` + `DELETE /seat-holds/group/{holdGroupId}` because `POST /bookings` requires the UUID `holdGroupId`; label seats from the seat map are resolved to numeric seat IDs via `GET /auditoriums/{id}/seat-layout`.
+- **Bookings, holds, payments, tickets (22):** unchanged documented purchase flow (`/seat-holds*`, `POST/GET /bookings`, `/bookings/me/{id}`, `/booking-items/booking/{id}`, `/payments*`, `/tickets*`). The documented `-seats` suffix on `GET /payments/me/booking/{bookingId}-seats` is kept verbatim pending OpenAPI confirmation.
+- **Dashboard metrics:** derived client-side from documented `GET /admin/showtimes` + `/admin/showtimes/week` (the undocumented `/admin/dashboard/metrics` call is gone).
+
+Remaining undocumented and therefore mock-only (live mode returns an explicit `501 UNSUPPORTED_LIVE_ENDPOINT` error instead of calling a non-existent route): admin bookings ledger (`GET /bookings`), POS/manual booking, refunds/cancellations, booking-level gate check-in (use `POST /tickets/check-in`), admin hold release, user directory (`GET /users`). See [`docs/API_SPEC.md`](../API_SPEC.md) §0 for the aligned quick map.
 
 **Read order**
 
@@ -20,7 +23,7 @@ Undocumented/remaining legacy modules (showtimes, auditoriums, admin dashboard/l
 
 | File | Purpose |
 | --- | --- |
-| [Cinema_Ticket_Booking_API_Documentation.md](./Cinema_Ticket_Booking_API_Documentation.md) | Clean Markdown extraction of the backend document (36 endpoints, fields, examples, enums, status codes). |
+| [Cinema_Ticket_Booking_API_Documentation.md](./Cinema_Ticket_Booking_API_Documentation.md) | Clean Markdown reference for the backend API (79 endpoints across auth/user, genres, classifications, auditoriums, catalog, seats, showtimes/schedule, CineLux admin, seat map/holds, bookings, payments, tickets; fields, examples, enums, status codes). |
 | [Cinema_Ticket_Booking_API_Documentation.txt](./Cinema_Ticket_Booking_API_Documentation.txt) / [PDF](./Cinema_Ticket_Booking_API_Documentation.pdf) | Original supplied source files (unchanged). |
 | [API_SPEC_COMPARISON.md](./API_SPEC_COMPARISON.md) | Backend vs frontend-spec gaps, conflicts, and defects. |
 
@@ -78,4 +81,4 @@ Auth: **Bearer** = `Authorization: Bearer {{access_token}}`; **CSRF** = `X-XSRF-
 - **PaymentStatus:** `PENDING | SUCCESS | SUCCESS_LATE | FAILED | EXPIRED | REFUNDED`.
 - **Roles:** `CUSTOMER | STAFF | ADMIN` (HS256 JWT).
 - **Ticket check-in:** ticket code starts `TKT-` + 43 URL-safe Base64 chars; allowed from 30 minutes before showtime to 15 minutes after start; `STAFF`/`ADMIN`.
-- **Not in supplied backend docs:** movie catalog, showtimes, auditoriums, dashboard metrics, admin bookings/refunds, user directory. Confirm those with `/v3/api-docs` or backend controllers before live integration.
+- **Still not in backend docs (mock-only, blocked in live mode):** admin bookings ledger, POS/manual booking, refunds, booking-level gate check-in, admin hold release, user directory. Dashboard metrics are derived from the documented admin showtime planner views. Confirm any future routes with `/v3/api-docs` before wiring them.

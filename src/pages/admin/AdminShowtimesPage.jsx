@@ -116,7 +116,7 @@ export default function AdminShowtimesPage() {
     let active = true;
     const params = selectedDate ? { date: selectedDate } : {};
     Promise.all([
-      cinemaService.getShowtimes(params),
+      cinemaService.getAdminShowtimes(params),
       cinemaService.getMovies(),
       cinemaService.getShowtimeWeek(params),
     ])
@@ -481,6 +481,8 @@ export default function AdminShowtimesPage() {
               endTime: updated.endTime,
               basePrice: updated.basePrice,
               status: updated.status,
+              cleaningBufferMinutes: updated.cleaningBufferMinutes,
+              vipPodReserve: updated.vipPodReserve,
             };
         const key = `${day.date}:${sessionId}`;
         setSessionOverrides((previous) => ({
