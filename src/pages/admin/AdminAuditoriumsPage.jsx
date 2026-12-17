@@ -6,6 +6,7 @@ import {
   Grid3X3,
   Layers,
   Minus,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -19,6 +20,7 @@ import {
   TIER_CHIP_STYLES,
 } from "../../components/seats/seatStates";
 import { StatusBadge } from "../../components/admin";
+import AuditoriumFormModal from "../../components/admin/auditoriums/AuditoriumFormModal";
 import { cinemaService } from "../../services/cinemaService";
 import {
   buildSeats as buildHallSeats,
@@ -98,6 +100,55 @@ function serializeDraft(draft) {
 
 const buildSeats = (draft) => buildHallSeats(draft);
 
+function summarizeSeats(seats) {
+  let bookable = 0;
+  let maxGross = 0;
+  seats.forEach((seat) => {
+    if (seat.status === SEAT_STATUS.BLOCKED) return;
+    bookable += 1;
+    maxGross += Number(seat.price) || 0;
+  });
+  return { bookable, total: seats.length, maxGross };
+}
+
+function buildLayoutPayload(draft, seats, totals) {
+  return {
+    matrix: draft.matrix,
+    pricingTiers: draft.tiers,
+    seats,
+    totalSeats: totals.total,
+    bookableSeats: totals.bookable,
+    calculatedMaxGross: Number(totals.maxGross.toFixed(2)),
+  };
+}
+
+/**
+ * Merges an updateHallLayout response over the persisted hall. Live endpoints
+ * normally return the stored seats, but if a response omits them, keep the
+ * layout just saved so the editor and derived totals stay authoritative.
+ */
+function mergeLayoutResult(hall, updated, draft, seats, totals) {
+  const hasSeats = Array.isArray(updated?.seats) && updated.seats.length > 0;
+  const merged = {
+    ...hall,
+    ...updated,
+    id: String(updated?.id ?? hall.id),
+  };
+  if (!Object.keys(updated?.specs || {}).length) {
+    merged.specs = hall.specs;
+  }
+  if (hasSeats) return merged;
+  return {
+    ...merged,
+    matrix: draft.matrix,
+    pricingTiers: draft.tiers,
+    seats,
+    totalSeats: totals.total,
+    bookableSeats: totals.bookable,
+    calculatedMaxGross: Number(totals.maxGross.toFixed(2)),
+  };
+}
+
 function getDefaultNodeId(matrix) {
   const rows = matrix?.rows || [];
   if (!rows.length || !matrix?.columns) return null;
@@ -155,6 +206,9 @@ export default function AdminAuditoriumsPage() {
   const [gridSnapped, setGridSnapped] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [hallModal, setHallModal] = useState(null);
+  const [pendingLayoutIds, setPendingLayoutIds] = useState({});
+  const [layoutError, setLayoutError] = useState("");
 
   const canvasRef = useRef(null);
   const dragRef = useRef({ active: false, anchorId: null });
@@ -258,16 +312,11 @@ export default function AdminAuditoriumsPage() {
     return [...grouped.entries()].map(([tier, rows]) => ({ tier, rows }));
   }, [draft]);
 
-  const totals = useMemo(() => {
-    let bookable = 0;
-    let maxGross = 0;
-    editorSeats.forEach((seat) => {
-      if (seat.status === SEAT_STATUS.BLOCKED) return;
-      bookable += 1;
-      maxGross += Number(seat.price) || 0;
-    });
-    return { bookable, total: editorSeats.length, maxGross };
-  }, [editorSeats]);
+  const totals = useMemo(() => summarizeSeats(editorSeats), [editorSeats]);
+
+  const layoutPending = Boolean(
+    selectedHall && pendingLayoutIds[selectedHall.id],
+  );
 
   const nodeId = activeNodeId || getDefaultNodeId(draft?.matrix);
   const nodeSeat = nodeId ? seatMap.get(nodeId) : null;
@@ -315,6 +364,7 @@ export default function AdminAuditoriumsPage() {
     setAnchorId(null);
     setActiveNodeId(getDefaultNodeId(hall.matrix));
     setZoom(100);
+    setLayoutError("");
   }, []);
 
   const handleZoom = useCallback((delta) => {
@@ -501,35 +551,144 @@ export default function AdminAuditoriumsPage() {
   const handleSave = useCallback(async () => {
     if (!selectedHall || !draft) return;
     setSaving(true);
+    setLayoutError("");
     try {
-      const updated = await cinemaService.updateHallLayout(selectedHall.id, {
-        matrix: draft.matrix,
-        pricingTiers: draft.tiers,
-        seats: editorSeats,
-        totalSeats: totals.total,
-        bookableSeats: totals.bookable,
-        calculatedMaxGross: Number(totals.maxGross.toFixed(2)),
-      });
-      const savedHall = { ...selectedHall, ...updated };
+      const updated = await cinemaService.updateHallLayout(
+        selectedHall.id,
+        buildLayoutPayload(draft, editorSeats, totals),
+      );
+      const savedHall = mergeLayoutResult(
+        selectedHall,
+        updated,
+        draft,
+        editorSeats,
+        totals,
+      );
       setHalls((prev) =>
         prev.map((hall) =>
-          hall.id === updated.id ? { ...hall, ...updated } : hall,
+          hall.id === savedHall.id ? savedHall : hall,
         ),
       );
       // Re-seed the draft from the persisted hall so stale overrides (e.g. seats
       // removed by a matrix resize) cannot keep the editor flagged as dirty.
       setDrafts((prev) => ({
         ...prev,
-        [updated.id]: createDraft(savedHall),
+        [savedHall.id]: createDraft(savedHall),
       }));
+      setPendingLayoutIds((prev) => {
+        if (!prev[savedHall.id]) return prev;
+        const next = { ...prev };
+        delete next[savedHall.id];
+        return next;
+      });
       setActiveNodeId(null);
       setFeedback("Seating layout saved.");
     } catch (err) {
-      setFeedback(err?.message || "Unable to save seating layout.");
+      setLayoutError(err?.message || "Unable to save seating layout.");
     } finally {
       setSaving(false);
     }
   }, [selectedHall, draft, editorSeats, totals]);
+
+  const handleHallSaved = useCallback(
+    async (savedHall, { isEditing }) => {
+      if (!savedHall) return;
+      setLayoutError("");
+      setError("");
+
+      if (isEditing) {
+        const existing = halls.find(
+          (hall) => String(hall.id) === String(savedHall.id),
+        );
+        // Metadata/spec edits never resize the grid; keep the stored layout and
+        // any in-progress draft for this hall.
+        const merged = existing
+          ? {
+              ...existing,
+              ...savedHall,
+              id: existing.id,
+              matrix: existing.matrix,
+              pricingTiers: existing.pricingTiers,
+              seats: existing.seats,
+              totalSeats: existing.totalSeats,
+              bookableSeats: existing.bookableSeats,
+              calculatedMaxGross: existing.calculatedMaxGross,
+              utilization: existing.utilization,
+              specs: savedHall.specs?.spacing ? savedHall.specs : existing.specs,
+            }
+          : savedHall;
+        setHalls((prev) =>
+          prev.map((hall) =>
+            String(hall.id) === String(merged.id) ? merged : hall,
+          ),
+        );
+        setSelectedHallId(merged.id);
+        setDrafts((prev) =>
+          prev[merged.id] ? prev : { ...prev, [merged.id]: createDraft(merged) },
+        );
+        setFeedback("Auditorium details updated.");
+        return;
+      }
+
+      const created = { ...savedHall, id: String(savedHall.id) };
+      const initialDraft = createDraft(created);
+      const initialSeats = buildSeats(initialDraft);
+      const initialTotals = summarizeSeats(initialSeats);
+
+      setHalls((prev) => [
+        ...prev.filter((hall) => String(hall.id) !== created.id),
+        created,
+      ]);
+      setSelectedHallId(created.id);
+      setDrafts((prev) => ({ ...prev, [created.id]: initialDraft }));
+      setSelection([]);
+      setAnchorId(null);
+      setActiveNodeId(getDefaultNodeId(initialDraft.matrix));
+      setZoom(100);
+
+      // POST /auditoriums does not store seats, so persist the initial layout
+      // right away; the hall is then editable with a clean draft.
+      try {
+        const updated = await cinemaService.updateHallLayout(
+          created.id,
+          buildLayoutPayload(initialDraft, initialSeats, initialTotals),
+        );
+        const savedLayoutHall = mergeLayoutResult(
+          created,
+          updated,
+          initialDraft,
+          initialSeats,
+          initialTotals,
+        );
+        setHalls((prev) =>
+          prev.map((hall) =>
+            hall.id === savedLayoutHall.id ? savedLayoutHall : hall,
+          ),
+        );
+        setDrafts((prev) => ({
+          ...prev,
+          [savedLayoutHall.id]: createDraft(savedLayoutHall),
+        }));
+        setPendingLayoutIds((prev) => {
+          if (!prev[created.id]) return prev;
+          const next = { ...prev };
+          delete next[created.id];
+          return next;
+        });
+        setFeedback(
+          `"${savedLayoutHall.name}" created with ${initialTotals.total} seats. Configure tiers or maintenance flags, then save.`,
+        );
+      } catch (err) {
+        setPendingLayoutIds((prev) => ({ ...prev, [created.id]: true }));
+        setLayoutError(
+          `"${created.name}" was created, but its initial seating layout could not be saved: ${
+            err?.message || "unknown error"
+          }. Click Save Seating Layout to retry.`,
+        );
+      }
+    },
+    [halls],
+  );
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -570,6 +729,14 @@ export default function AdminAuditoriumsPage() {
               }`}
             />
             <span>Refresh Halls</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setHallModal({ mode: "create", hall: null })}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#F59E0B] px-3.5 py-2 text-xs font-semibold text-[#0B0E14] shadow-[0_0_20px_-5px_rgba(245,158,11,0.35)] transition hover:bg-[#D97706] whitespace-nowrap sm:text-[13px]"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>Add Auditorium</span>
           </button>
         </div>
       </header>
@@ -719,6 +886,17 @@ export default function AdminAuditoriumsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setHallModal({ mode: "edit", hall: selectedHall })
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#232A38] bg-[#0B0E14] px-2.5 py-1.5 text-[11px] font-medium text-[#94A3B8] transition hover:text-[#F8FAFC]"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Edit Specs
+              </button>
+
               {nodeSeat && (
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#232A38] bg-[#151A23] px-2.5 py-1.5 font-mono text-[10px] text-[#94A3B8]">
                   Node:
@@ -953,6 +1131,16 @@ export default function AdminAuditoriumsPage() {
             </div>
           </div>
 
+          {layoutError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 border-t border-rose-500/25 bg-rose-500/10 px-4 py-2.5 text-[11px] text-rose-300 sm:px-5"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{layoutError}</span>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1E2638] px-4 py-3 sm:px-5">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#94A3B8]">
               Bookable{" "}
@@ -977,7 +1165,7 @@ export default function AdminAuditoriumsPage() {
               <button
                 type="button"
                 onClick={handleSave}
-                disabled={!dirty || saving}
+                disabled={(!dirty && !layoutPending) || saving}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#F59E0B] px-3.5 py-1.5 text-[11px] font-semibold text-[#0B0E14] shadow-[0_0_20px_-5px_rgba(245,158,11,0.35)] transition hover:bg-[#D97706] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Save className="h-3.5 w-3.5" />
@@ -986,6 +1174,14 @@ export default function AdminAuditoriumsPage() {
             </div>
           </div>
         </section>
+      )}
+
+      {hallModal && (
+        <AuditoriumFormModal
+          hall={hallModal.mode === "edit" ? hallModal.hall : null}
+          onClose={() => setHallModal(null)}
+          onSaved={handleHallSaved}
+        />
       )}
     </div>
   );

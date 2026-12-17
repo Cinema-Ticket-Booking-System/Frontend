@@ -139,6 +139,18 @@ interface Hall {
 Capacity is always `matrix.rows.length × matrix.columns` (Hall 1 = 128, Hall 2 = 48,
 Hall 3 = 96; facility total = 272).
 
+Live halls are normalized by `hallsApi.mapAuditoriumToHall()`: `AuditoriumView`
+(`matrix`, `seats`, `pricingTiers`, title-cased `status`, `specs` labels) maps 1:1;
+`AuditoriumResponse` (POST/PUT `/auditoriums`, which omits `matrix`/`seats`) synthesizes
+`matrix` from `rowCount`/`columnCount`/`aisleAfterColumn`, derives `specs` strings from
+`seatSpacingMm`/`aisleWidthMm`/`inclineDegrees`, and computes totals with
+`computeHallTotals()`. Creating an auditorium does not create seats in the backend, so
+`AdminAuditoriumsPage` immediately calls `updateHallLayout()` with the initial draft and
+keeps the save button enabled to retry if that second call fails. Editing specs
+(`PUT /auditoriums/:id`) sends the stored matrix dimensions + tiers unchanged so the
+backend never rejects a shrink below stored seats; resizing/tier edits go through
+`PUT /admin/auditoriums/:id/layout`.
+
 ## src/data/showtimes.json — ShowtimeSchedule
 
 A rolling 7-day window (`2026-12-05` … `2026-12-11`). Only schedule facts are stored.
@@ -360,8 +372,10 @@ HttpOnly cookie and is never read into JS.
 | `createClassification({ code, name, description? })` | `Promise<Classification>` | appends to mock classification registry | `POST /classifications` |
 | `getMovieShowtimes(movieId, { date } = {})` | `Promise<{ movieId, date, dates[], halls[] }>` | future sessions and auditorium metadata; seat availability is explicitly unknown | `GET /showtimes` + `GET /auditoriums` (runtime also has `GET /movies/{id}/showtimes`) |
 | `getDashboardMetrics({ date } = {})` | `Promise<Dashboard>` | derives day KPIs/rows/turnover alert | `GET /admin/dashboard/metrics` |
-| `getHalls()` | `Promise<Hall[]>` | auditorium list; live scheduler joins by numeric auditorium ID | `GET /auditoriums` |
-| `updateHallLayout(hallId, layoutPayload)` | `Promise<Hall>` | merges matrix/tiers/seats and returns enriched hall | `PUT /admin/auditoriums/:id/layout` |
+| `getHalls()` | `Promise<Hall[]>` | auditorium list; mock enriches `halls.json`, live maps each `AuditoriumView` via `mapAuditoriumToHall`; live scheduler joins by numeric auditorium ID | `GET /auditoriums` |
+| `createHall(payload)` | `Promise<Hall>` | ADMIN; mock appends a `halls.json`-shaped hall (unique name/code), live sends `AuditoriumRequest` (`name`, `code`, `tag`, `status` enum, features, `seatSpacingMm`, `aisleWidthMm`, `inclineDegrees`, `rowCount`, `columnCount`, `aisleAfterColumn`, `pricingTiers`) and maps the `AuditoriumResponse`; does not create seats | `POST /auditoriums` |
+| `updateHall(hallId, payload)` | `Promise<Hall>` | ADMIN; mock merges metadata/specs while keeping the stored layout & valid seats, live sends `AuditoriumRequest` with unchanged matrix dimensions + tiers and maps `AuditoriumResponse` | `PUT /auditoriums/:id` |
+| `updateHallLayout(hallId, layoutPayload)` | `Promise<Hall>` | merges matrix/tiers/seats and returns enriched hall; live normalizes `LayoutRequest` (uppercased matrix rows/seat ids, only documented seat fields, rounded 2-dp money) and maps the returned `AuditoriumView`; the page falls back to the just-saved layout if a response omits seats | `PUT /admin/auditoriums/:id/layout` |
 | `getShowtimes({ date } = {})` | `Promise<ShowtimeDay>` | joins schedule facts to showtime titles/status and auditorium metadata; live occupancy/revenue remain unknown | `GET /schedule?from=YYYY-MM-DD&to=YYYY-MM-DD` + `GET /showtimes` + `GET /auditoriums` |
 | `getShowtimeWeek({ date } = {})` | `Promise<{ weekStart, timelineWindow, days }>` | seven-day range starting at `date`, using the same live joins as the day view | `GET /schedule?from=YYYY-MM-DD&to=YYYY-MM-DD` + `GET /showtimes` + `GET /auditoriums` |
 | `createShowtime(payload)` | `Promise<Session>` | sends numeric movie/auditorium IDs, local cinema date/time (`Asia/Phnom_Penh`) and base price | `POST /showtimes` (`ShowtimeRequest`) |

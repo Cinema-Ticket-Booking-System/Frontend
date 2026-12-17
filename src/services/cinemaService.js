@@ -19,6 +19,7 @@ import { buildDashboardMetrics } from "./mock/dashboard";
 import {
   createMockClassification,
   createMockGenre,
+  createMockHall,
   createMockMovie,
   deleteMockClassification,
   deleteMockGenre,
@@ -33,6 +34,7 @@ import {
   importMockMovies,
   updateMockClassification,
   updateMockGenre,
+  updateMockHall,
   updateMockHallLayout,
   updateMockMovie,
 } from "./mock/catalogMocks";
@@ -460,6 +462,22 @@ export const cinemaService = {
       return getMockHalls();
     }
     return hallsApi.getHalls();
+  },
+
+  /** ADMIN POST /auditoriums (AuditoriumRequest -> UI hall). */
+  async createHall(payload = {}) {
+    if (USE_MOCK_API) {
+      return createMockHall(payload);
+    }
+    return hallsApi.createHall(payload);
+  },
+
+  /** ADMIN PUT /auditoriums/{id} (AuditoriumRequest -> UI hall). */
+  async updateHall(hallId, payload = {}) {
+    if (USE_MOCK_API) {
+      return updateMockHall(hallId, payload);
+    }
+    return hallsApi.updateHall(hallId, payload);
   },
 
   async updateHallLayout(hallId, layoutPayload) {
