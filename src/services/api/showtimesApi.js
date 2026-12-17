@@ -383,11 +383,17 @@ export async function getShowtimeWeek(params = {}) {
   return getAdminShowtimeWeek(params);
 }
 
+function toCinemaOffsetIso(value, label = "date") {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`The showtime ${label} is invalid.`);
+  }
+  return `${dateFormatter.format(date)}T${timeFormatter.format(date)}:00+07:00`;
+}
+
 /**
  * Maps the UI planner payload to the runtime ShowtimeRequest:
- * { movieId, auditoriumId, startsAt (OffsetDateTime), basePrice }.
- * Duration/endsAt is computed by the backend from the movie runtime, so UI
- * endTime/cleaning-buffer hints are intentionally not sent.
+ * { movieId, auditoriumId, startsAt (OffsetDateTime), endsAt (OffsetDateTime), basePrice }.
  */
 export function toApiAdminShowtimeRequest(payload = {}, { current = null } = {}) {
   const movieValue = payload.movieId ?? current?.movieId;
@@ -443,6 +449,46 @@ export function toApiAdminShowtimeRequest(payload = {}, { current = null } = {})
     throw new Error("Schedule date and start time are required.");
   }
 
+  let endsAt;
+  const durationMinutes = Number(payload.durationMinutes);
+  if (payload.endsAt !== undefined && payload.endsAt !== null) {
+    endsAt =
+      payload.endsAt instanceof Date
+        ? toCinemaOffsetIso(payload.endsAt, "end date")
+        : (() => {
+            const text = String(payload.endsAt).trim();
+            const parsed = new Date(text);
+            if (!text || Number.isNaN(parsed.getTime())) {
+              throw new Error("The showtime end date is invalid.");
+            }
+            return text;
+          })();
+  } else if (Number.isFinite(durationMinutes) && durationMinutes > 0) {
+    const startMs = new Date(startsAt).getTime();
+    endsAt = toCinemaOffsetIso(startMs + durationMinutes * 60_000, "end date");
+  } else if (payload.endTime !== undefined) {
+    const endClock = String(payload.endTime).trim().slice(0, 5);
+    if (!CLOCK_PATTERN.test(endClock)) {
+      throw new Error("Schedule end time must use HH:mm.");
+    }
+    const startDate = dateKeyInCinema(startsAt);
+    const startClock = clockTimeInCinema(startsAt);
+    const endDate =
+      endClock <= startClock ? addDaysToDateKey(startDate, 1) : startDate;
+    endsAt = `${endDate}T${endClock}:00+07:00`;
+  } else if (current?.startsAt && current?.endsAt) {
+    const prevDurationMs =
+      new Date(current.endsAt).getTime() - new Date(current.startsAt).getTime();
+    if (Number.isFinite(prevDurationMs) && prevDurationMs > 0) {
+      const startMs = new Date(startsAt).getTime();
+      endsAt = toCinemaOffsetIso(startMs + prevDurationMs, "end date");
+    } else {
+      endsAt = current.endsAt;
+    }
+  } else if (current?.endsAt) {
+    endsAt = current.endsAt;
+  }
+
   const priceValue = payload.basePrice ?? payload.price ?? current?.basePrice;
   const basePrice = Number(priceValue);
   if (!Number.isFinite(basePrice) || basePrice < 0) {
@@ -453,6 +499,7 @@ export function toApiAdminShowtimeRequest(payload = {}, { current = null } = {})
     movieId,
     auditoriumId,
     startsAt,
+    ...(endsAt ? { endsAt } : {}),
     basePrice: Number(basePrice.toFixed(2)),
   };
 }
@@ -477,7 +524,9 @@ export async function updateShowtime(showtimeId, patch = {}) {
     "auditoriumId",
     "startTime",
     "endTime",
+    "durationMinutes",
     "startsAt",
+    "endsAt",
     "basePrice",
     "price",
     "status",
@@ -502,7 +551,10 @@ export async function updateShowtime(showtimeId, patch = {}) {
     "hallId",
     "auditoriumId",
     "startTime",
+    "endTime",
+    "durationMinutes",
     "startsAt",
+    "endsAt",
     "basePrice",
     "price",
   ].some((field) => patch[field] !== undefined);

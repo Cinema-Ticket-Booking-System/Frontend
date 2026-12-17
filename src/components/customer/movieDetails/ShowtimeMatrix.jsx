@@ -51,8 +51,9 @@ function DateChip({ dateKey, showCount, active, isToday, onSelect, className = "
 function ShowtimeSlot({ session, hall, selected, onSelect }) {
   const availability = availabilityInfo(session.availableSeats);
   const soldOut = availability.key === "sold-out";
+  const statusUpper = String(session.status || "").toUpperCase();
   const unavailable =
-    availability.key === "unknown" || session.status === "Scheduled";
+    statusUpper === "CANCELLED" || statusUpper === "COMPLETED";
 
   return (
     <button

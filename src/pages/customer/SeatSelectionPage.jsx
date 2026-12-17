@@ -124,6 +124,22 @@ export default function SeatSelectionPage() {
       });
     } catch (err) {
       setHoldError(err?.message || "Unable to hold the selected seats.");
+      try {
+        const refreshed = await cinemaService.getSeatMap(id);
+        if (refreshed) {
+          setSeatMap(refreshed);
+          const availableSet = new Set(
+            (refreshed.seats || [])
+              .filter((seat) => seat.status === "AVAILABLE")
+              .map((seat) => seat.id),
+          );
+          setSelectedSeatIds((prev) =>
+            prev.filter((seatId) => availableSet.has(seatId)),
+          );
+        }
+      } catch {
+        // Keep the original hold error if seat-map refresh also fails.
+      }
       setHolding(false);
     }
   };

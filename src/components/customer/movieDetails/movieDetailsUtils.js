@@ -46,7 +46,7 @@ export function availabilityInfo(availableSeats) {
   ) {
     return {
       key: "unknown",
-      label: "Seat availability unavailable",
+      label: "Select seats",
       text: "text-[#94A3B8]",
       dot: "bg-[#64748B]",
     };

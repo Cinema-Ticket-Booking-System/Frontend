@@ -88,9 +88,20 @@ export function normalizeApiError(error) {
   const status = error?.response?.status ?? null;
   const payload = error?.response?.data;
   const retryAfter = error?.response?.headers?.["retry-after"] ?? null;
+  const fieldErrors = Array.isArray(payload?.errors)
+    ? payload.errors
+        .map((item) => item?.defaultMessage || item?.message || String(item))
+        .filter(Boolean)
+        .join("; ")
+    : payload?.errors && typeof payload.errors === "object"
+      ? Object.entries(payload.errors)
+          .map(([field, msg]) => `${field}: ${msg}`)
+          .join("; ")
+      : "";
   const message =
-    payload?.message ||
-    payload?.error ||
+    [payload?.message || payload?.detail || payload?.error, fieldErrors]
+      .filter(Boolean)
+      .join(" — ") ||
     (error?.code === "ERR_NETWORK"
       ? "Cannot reach the CineLux API. Is the backend running?"
       : error?.message) ||
@@ -125,10 +136,29 @@ async function fetchCsrfToken() {
 }
 
 // ---------------------------------------------------------------------------
-// Refresh — single-flight so parallel 401s only rotate the cookie once
+// Refresh — isRefreshing + failedQueue so concurrent 401s share one refresh
 // ---------------------------------------------------------------------------
 
-let refreshPromise = null;
+let isRefreshing = false;
+let failedQueue = [];
+
+function processQueue(error, token = null) {
+  for (const pending of failedQueue) {
+    if (error) {
+      pending.reject(error);
+    } else {
+      pending.resolve(token);
+    }
+  }
+  failedQueue = [];
+}
+
+function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  if (window.location.pathname !== "/login") {
+    window.location.assign("/login");
+  }
+}
 
 async function requestNewAccessToken() {
   const { headerName, token } = await fetchCsrfToken();
@@ -147,20 +177,28 @@ async function requestNewAccessToken() {
   return accessToken;
 }
 
-export function refreshAccessToken() {
-  if (!refreshPromise) {
-    refreshPromise = requestNewAccessToken()
-      .catch((error) => {
-        // Shared failure path: every waiter sees one expired notification.
-        clearSession();
-        notifyAuthSession({ type: "expired", reason: "expired" });
-        throw error;
-      })
-      .finally(() => {
-        refreshPromise = null;
-      });
+export async function refreshAccessToken() {
+  if (isRefreshing) {
+    return new Promise((resolve, reject) => {
+      failedQueue.push({ resolve, reject });
+    });
   }
-  return refreshPromise;
+
+  isRefreshing = true;
+  try {
+    const accessToken = await requestNewAccessToken();
+    processQueue(null, accessToken);
+    return accessToken;
+  } catch (error) {
+    const normalized = error?.isApiError ? error : normalizeApiError(error);
+    processQueue(normalized, null);
+    clearSession();
+    notifyAuthSession({ type: "expired", reason: "expired" });
+    redirectToLogin();
+    throw normalized;
+  } finally {
+    isRefreshing = false;
+  }
 }
 
 function endpointPath(url = "") {
@@ -222,30 +260,48 @@ apiClient.interceptors.request.use(async (config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
-    const { response, config } = error;
+    const { response, config: originalRequest } = error;
 
     const canRefresh =
       response?.status === 401 &&
-      config &&
-      !config.__cineluxRetried &&
-      !isAuthEndpoint(config.url) &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !isAuthEndpoint(originalRequest.url) &&
       Boolean(readAccessToken());
 
     if (!canRefresh) {
       return Promise.reject(normalizeApiError(error));
     }
 
-    config.__cineluxRetried = true;
+    if (isRefreshing) {
+      return new Promise((resolve, reject) => {
+        failedQueue.push({
+          resolve: (newToken) => {
+            originalRequest._retry = true;
+            originalRequest.headers = {
+              ...originalRequest.headers,
+              Authorization: `Bearer ${newToken}`,
+            };
+            resolve(apiClient(originalRequest));
+          },
+          reject,
+        });
+      });
+    }
+
+    originalRequest._retry = true;
 
     try {
       const accessToken = await refreshAccessToken();
-      config.headers = {
-        ...config.headers,
+      originalRequest.headers = {
+        ...originalRequest.headers,
         Authorization: `Bearer ${accessToken}`,
       };
-      return apiClient(config);
-    } catch {
-      return Promise.reject(normalizeApiError(error));
+      return apiClient(originalRequest);
+    } catch (refreshError) {
+      return Promise.reject(
+        refreshError?.isApiError ? refreshError : normalizeApiError(refreshError),
+      );
     }
   },
 );

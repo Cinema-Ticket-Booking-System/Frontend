@@ -28,7 +28,6 @@ export default function MovieCard({
   hallLabel = "",
   showtimes = [],
   seatsLeft = null,
-  availabilityUnknown = false,
   href,
   onBook,
   ctaLabel = "Book Tickets",
@@ -50,7 +49,7 @@ export default function MovieCard({
   const formatLabel = movie.formats?.[0] || "";
   const availability = availabilityTone(seatsLeft);
   const soldOut = seatsLeft !== null && seatsLeft !== undefined && seatsLeft <= 0;
-  const bookingUnavailable = soldOut || availabilityUnknown;
+  const bookingUnavailable = soldOut;
 
   const times = (Array.isArray(showtimes) ? showtimes : [])
     .map((entry) => (typeof entry === "string" ? { time: entry } : entry))
@@ -190,11 +189,7 @@ export default function MovieCard({
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#F59E0B] px-3 py-2 text-[12px] font-semibold text-[#0B0E14] transition hover:bg-[#D97706] disabled:cursor-not-allowed disabled:bg-[#1E2436] disabled:text-[#64748B]"
             >
               <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
-              {availabilityUnknown
-                ? "Seat Map Unavailable"
-                : soldOut
-                  ? "Sold Out"
-                  : ctaLabel}
+              {soldOut ? "Sold Out" : ctaLabel}
             </button>
           ) : (
             <Link

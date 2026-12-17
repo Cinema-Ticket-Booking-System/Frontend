@@ -81,6 +81,7 @@ export default function ScheduleShowtimeModal({
   );
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [openedAtMs] = useState(() => Date.now());
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -131,10 +132,14 @@ export default function ScheduleShowtimeModal({
 
   const outsideWindow =
     startMinutes < startMinute || clearMinutes > endMinute;
+  const startsAtMs =
+    date && startTime ? new Date(`${date}T${startTime}:00+07:00`).getTime() : NaN;
+  const isPastStart = Number.isFinite(startsAtMs) && startsAtMs <= openedAtMs;
   const priceValid = Number(basePrice) > 0;
   const canSubmit =
     Boolean(movieId && hallId && date && startTime) &&
     !outsideWindow &&
+    !isPastStart &&
     priceValid &&
     conflicts.length === 0 &&
     !submitting;
@@ -163,6 +168,7 @@ export default function ScheduleShowtimeModal({
         movieTitle: activeMovie?.title || "Untitled Feature",
         startTime,
         endTime,
+        durationMinutes: runtimeMinutes,
         basePrice: Number(Number(basePrice).toFixed(2)),
         occupancyPercent: 0,
         status: "Scheduled",
@@ -388,6 +394,19 @@ export default function ScheduleShowtimeModal({
           </div>
 
           {/* Validation */}
+          {isPastStart && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 flex items-start gap-2 text-[11px] text-rose-300"
+            >
+              <CalendarDays className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Start time must be in the future (UTC+07:00). Pick a later time
+                or a future date.
+              </span>
+            </div>
+          )}
+
           {outsideWindow && (
             <div
               role="alert"

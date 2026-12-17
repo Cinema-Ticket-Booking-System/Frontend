@@ -617,6 +617,7 @@ export default function AdminShowtimesPage() {
       date: payload.date || day.date,
       startTime: payload.startTime,
       endTime: payload.endTime,
+      durationMinutes: payload.durationMinutes,
       basePrice: payload.basePrice,
     });
     const key = `${payload.date || day.date}:${rescheduleSessionId}`;

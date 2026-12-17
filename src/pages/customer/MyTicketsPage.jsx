@@ -224,6 +224,9 @@ function BoardingPassCard({
   const qrWrapRef = useRef(null);
   const [copied, setCopied] = useState(false);
   const [qrImageUrl, setQrImageUrl] = useState(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrError, setQrError] = useState(null);
+  const [qrRetryKey, setQrRetryKey] = useState(0);
   const ticketEntry =
     booking.ticketEntries?.find((entry) => entry.seatId === seatId) || null;
 
@@ -231,21 +234,37 @@ function BoardingPassCard({
     let active = true;
     async function loadProtectedQr() {
       if (!ticketEntry?.id || ticketEntry.checkedIn) {
-        if (active) setQrImageUrl(null);
+        if (active) {
+          setQrImageUrl(null);
+          setQrLoading(false);
+          setQrError(null);
+        }
         return;
+      }
+      if (active) {
+        setQrLoading(true);
+        setQrError(null);
       }
       try {
         const image = await cinemaService.getTicketQrImage(ticketEntry.id);
-        if (active) setQrImageUrl(image || null);
-      } catch {
-        if (active) setQrImageUrl(null);
+        if (active) {
+          setQrImageUrl(image || null);
+          if (!image) setQrError("Protected QR unavailable.");
+        }
+      } catch (err) {
+        if (active) {
+          setQrImageUrl(null);
+          setQrError(err?.message || "Protected QR unavailable.");
+        }
+      } finally {
+        if (active) setQrLoading(false);
       }
     }
     loadProtectedQr();
     return () => {
       active = false;
     };
-  }, [ticketEntry?.id, ticketEntry?.checkedIn]);
+  }, [ticketEntry?.id, ticketEntry?.checkedIn, qrRetryKey]);
 
   const status = normalizeStatus(booking.status);
   const admission = getAdmissionSummary(booking);
@@ -490,11 +509,26 @@ function BoardingPassCard({
                   alt={`Protected QR pass for seat ${seatId}`}
                   className="w-[136px] h-[136px] object-contain"
                 />
-              ) : ticketEntry && !ticketEntry.ticketCode ? (
-                <div className="w-[136px] h-[136px] flex items-center justify-center text-center text-[10px] font-mono text-slate-500 px-2">
-                  {ticketEntry.checkedIn
-                    ? "Pass already used"
-                    : "Loading protected QR…"}
+              ) : booking.documentedBackend ? (
+                <div className="w-[136px] h-[136px] flex flex-col items-center justify-center gap-1.5 text-center text-[10px] font-mono text-slate-600 px-2">
+                  {ticketEntry?.checkedIn ? (
+                    <span>Pass already used</span>
+                  ) : !ticketEntry ? (
+                    <span>Ticket not issued</span>
+                  ) : qrLoading ? (
+                    <span>Loading protected QR…</span>
+                  ) : (
+                    <>
+                      <span>{qrError || "Protected QR unavailable"}</span>
+                      <button
+                        type="button"
+                        onClick={() => setQrRetryKey((k) => k + 1)}
+                        className="rounded border border-slate-300 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        Retry
+                      </button>
+                    </>
+                  )}
                 </div>
               ) : (
                 <QRCodeSVG
@@ -1280,12 +1314,22 @@ export default function MyTicketsPage() {
                               {activeBooking.orderId}
                             </span>
                           </p>
-                          <p className="text-sm font-mono font-bold text-[#56E5A9] mt-0.5">
-                            Total:{" "}
+                          <p
+                            className={`text-sm font-mono font-bold mt-0.5 ${
+                              normalizeStatus(activeBooking.status) === "PENDING_PAYMENT"
+                                ? "text-amber-300"
+                                : "text-[#56E5A9]"
+                            }`}
+                          >
+                            {normalizeStatus(activeBooking.status) === "PENDING_PAYMENT"
+                              ? "Amount Due: "
+                              : "Total: "}
                             {formatCurrency(
                               activeBooking.pricingBreakdown?.total,
                             )}{" "}
-                            (Paid)
+                            {normalizeStatus(activeBooking.status) === "PENDING_PAYMENT"
+                              ? "(Payment Pending)"
+                              : "(Paid)"}
                           </p>
                           {activeSeatRefunds?.count > 0 && (
                             <p className="text-[11px] font-mono text-rose-300 mt-0.5">
@@ -1300,28 +1344,82 @@ export default function MyTicketsPage() {
                 )}
 
                 {/* 3. Perforated Horizontal Cinema Boarding Pass Tickets */}
-                {activeBooking && (
-                  <section className="space-y-5">
-                    {(activeBooking.seats || []).map((seatId, idx) => (
-                      <BoardingPassCard
-                        key={`${activeBooking.orderId}-${seatId}`}
-                        booking={activeBooking}
-                        seatId={seatId}
-                        seatIndex={idx}
-                        totalPasses={activeBooking.seats.length}
-                        movieMeta={activeMovieMeta}
-                        seatDetails={
-                          activeBooking.orderId === initialNewBooking?.orderId &&
-                          initialSeatDetails.length > 0
-                            ? initialSeatDetails
-                            : activeBooking.seatDetails || []
-                        }
-                        cancelingOrderId={cancelingOrderId}
-                        onDownloadWalletPass={handleDownloadWalletPass}
-                        onCancelSeat={requestCancelSeat}
-                      />
-                    ))}
+                {activeBooking &&
+                  (activeBooking.itemsLoadFailed ||
+                    activeBooking.ticketsLoadFailed) && (
+                    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200">
+                      <span>
+                        Some booking details (
+                        {[
+                          activeBooking.itemsLoadFailed && "seat items",
+                          activeBooking.ticketsLoadFailed && "issued tickets",
+                        ]
+                          .filter(Boolean)
+                          .join(" and ")}
+                        ) could not be loaded from the server.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRetry}
+                        className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 transition"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+
+                {activeBooking &&
+                normalizeStatus(activeBooking.status) === "PENDING_PAYMENT" ? (
+                  <section className="rounded-2xl border border-amber-500/30 bg-[#151A23] p-6 space-y-3">
+                    <div className="flex items-center gap-2.5 text-amber-300">
+                      <Clock className="w-5 h-5" />
+                      <h3 className="text-base font-bold text-[#F8FAFC]">
+                        Awaiting Payment Confirmation
+                      </h3>
+                    </div>
+                    <p className="text-xs text-[#94A3B8] leading-relaxed">
+                      Booking{" "}
+                      <span className="font-mono font-semibold text-amber-300">
+                        {activeBooking.orderId}
+                      </span>{" "}
+                      is currently <span className="font-mono">PENDING_PAYMENT</span>
+                      {(activeBooking.seats || []).length > 0
+                        ? ` for seat${activeBooking.seats.length === 1 ? "" : "s"} ${activeBooking.seats.join(", ")}`
+                        : ""}
+                      . Digital QR boarding passes are issued only after payment
+                      is confirmed by the backend.
+                    </p>
+                    {activeBooking.paymentDeadline && (
+                      <p className="text-[11px] font-mono text-slate-400">
+                        Payment deadline:{" "}
+                        {new Date(activeBooking.paymentDeadline).toLocaleString()}
+                      </p>
+                    )}
                   </section>
+                ) : (
+                  activeBooking && (
+                    <section className="space-y-5">
+                      {(activeBooking.seats || []).map((seatId, idx) => (
+                        <BoardingPassCard
+                          key={`${activeBooking.orderId}-${seatId}`}
+                          booking={activeBooking}
+                          seatId={seatId}
+                          seatIndex={idx}
+                          totalPasses={activeBooking.seats.length}
+                          movieMeta={activeMovieMeta}
+                          seatDetails={
+                            activeBooking.orderId === initialNewBooking?.orderId &&
+                            initialSeatDetails.length > 0
+                              ? initialSeatDetails
+                              : activeBooking.seatDetails || []
+                          }
+                          cancelingOrderId={cancelingOrderId}
+                          onDownloadWalletPass={handleDownloadWalletPass}
+                          onCancelSeat={requestCancelSeat}
+                        />
+                      ))}
+                    </section>
+                  )
                 )}
               </>
             )}

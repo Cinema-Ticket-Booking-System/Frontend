@@ -20,7 +20,15 @@ export function buildDocumentedBookingView(
   rawBooking = {},
   rawItems = [],
   rawTickets = [],
-  { mock = false, viewer = null } = {},
+  {
+    mock = false,
+    viewer = null,
+    showtime = null,
+    auditorium = null,
+    seatLayout = null,
+    itemsLoadFailed = false,
+    ticketsLoadFailed = false,
+  } = {},
 ) {
   const rawStatus = String(rawBooking.status || "PENDING_PAYMENT").toUpperCase();
   const showtimeNumber = Number(rawBooking.showtimeId);
@@ -29,12 +37,31 @@ export function buildDocumentedBookingView(
   const items = rawItems.length > 0 ? rawItems : Array.isArray(rawBooking.items) ? rawBooking.items : [];
   const tickets = rawTickets.length > 0 ? rawTickets : Array.isArray(rawBooking.tickets) ? rawBooking.tickets : [];
 
+  const layoutSeatById = new Map();
+  for (const row of seatLayout?.rows || []) {
+    const rowLabel = String(row?.row || "");
+    const rowSeats = Array.isArray(row?.seats) ? row.seats : [];
+    rowSeats.forEach((seat, index) => {
+      const numericId = Number(seat?.id);
+      if (!Number.isFinite(numericId)) return;
+      const col = Number(seat?.number);
+      layoutSeatById.set(numericId, {
+        label: String(seat?.label || `${rowLabel}${Number.isFinite(col) && col > 0 ? col : index + 1}`),
+        row: rowLabel,
+        col: Number.isFinite(col) && col > 0 ? col : index + 1,
+        tier: String(seat?.seatType || "STANDARD").toUpperCase(),
+        accessible: Boolean(seat?.accessible),
+      });
+    });
+  }
+
   const itemSeatEntries = items.map((item) => {
     const numericSeat = Number(item.seatId);
+    const layoutSeat = !mock ? layoutSeatById.get(numericSeat) : null;
     const label = mock
       ? mockSeatNumberToLabel(showtimeNumber, numericSeat)
-      : String(item.seatId);
-    return { item, numericSeat, label };
+      : layoutSeat?.label || String(item.seatId);
+    return { item, numericSeat, label, layoutSeat };
   });
 
   const ticketEntries = tickets.map((ticket) => {
@@ -67,18 +94,30 @@ export function buildDocumentedBookingView(
   const itemPriceByLabel = new Map(
     itemSeatEntries.map((entry) => [entry.label, Number(entry.item.price ?? 0)]),
   );
+  const itemEntryByLabel = new Map(
+    itemSeatEntries.map((entry) => [entry.label, entry]),
+  );
   const seatDetails = seats.map((seatId, index) => {
     const seatFromMap = seatMap?.seats.find((seat) => seat.id === seatId);
+    const itemEntry = itemEntryByLabel.get(seatId);
+    const layoutSeat = itemEntry?.layoutSeat || null;
+    const isResolvedLabel = Boolean(seatFromMap || layoutSeat || mock);
     return {
       id: seatId,
-      row: seatFromMap?.row || String(seatId).replace(/\d+/g, ""),
-      col: seatFromMap?.col || Number(String(seatId).replace(/\D+/g, "")) || index + 1,
-      tier: seatFromMap?.tier || "STANDARD",
+      row:
+        seatFromMap?.row ??
+        layoutSeat?.row ??
+        (isResolvedLabel ? String(seatId).replace(/\d+/g, "") : ""),
+      col:
+        seatFromMap?.col ??
+        layoutSeat?.col ??
+        (isResolvedLabel ? Number(String(seatId).replace(/\D+/g, "")) || index + 1 : null),
+      tier: seatFromMap?.tier || layoutSeat?.tier || "STANDARD",
       price: Number(
         seatFromMap?.price ?? itemPriceByLabel.get(seatId) ?? (seats.length ? totalAmount / seats.length : 0),
       ),
       status: "SOLD",
-      accessible: Boolean(seatFromMap?.accessible),
+      accessible: Boolean(seatFromMap?.accessible ?? layoutSeat?.accessible),
     };
   });
 
@@ -144,20 +183,41 @@ export function buildDocumentedBookingView(
     seatRefunds: rawBooking.seatRefunds || {},
     refundReason: rawBooking.refundReason || "",
     documentedBackend: true,
+    itemsLoadFailed: Boolean(itemsLoadFailed),
+    ticketsLoadFailed: Boolean(ticketsLoadFailed),
     canRefund: false,
-    movieId: rawBooking.movieId || record?.movieId || null,
-    movieTitle: rawBooking.movieTitle || record?.movieTitle || "Screening details pending",
+    movieId: rawBooking.movieId || showtime?.movieId || record?.movieId || null,
+    movieTitle:
+      rawBooking.movieTitle ||
+      showtime?.movieTitle ||
+      record?.movieTitle ||
+      "Screening details pending",
     posterUrl: rawBooking.posterUrl || assetUrl(movie?.posterUrl || ""),
     rating: rawBooking.rating || movie?.rating || "",
     durationMinutes: rawBooking.durationMinutes ?? movie?.durationMinutes ?? null,
-    format: rawBooking.format || record?.format || "Standard",
+    format: rawBooking.format || showtime?.format || record?.format || "Standard",
     audioFormat: rawBooking.audioFormat || "Digital Surround",
-    hallId: rawBooking.hallId || record?.hallId || null,
-    hall: rawBooking.hall || record?.hallLabel || "Hall TBC",
-    hallName: rawBooking.hallName || record?.hallName || "Auditorium details pending",
-    date: rawBooking.date || record?.date || "",
-    showtime: rawBooking.showtime || record?.startTime || "",
-    endTime: rawBooking.endTime || record?.endTime || "",
+    hallId:
+      rawBooking.hallId ||
+      showtime?.hallId ||
+      auditorium?.id ||
+      record?.hallId ||
+      null,
+    hall:
+      rawBooking.hall ||
+      auditorium?.name ||
+      showtime?.hallName ||
+      record?.hallLabel ||
+      "Hall TBC",
+    hallName:
+      rawBooking.hallName ||
+      auditorium?.name ||
+      showtime?.hallName ||
+      record?.hallName ||
+      "Auditorium details pending",
+    date: rawBooking.date || showtime?.date || record?.date || "",
+    showtime: rawBooking.showtime || showtime?.startTime || record?.startTime || "",
+    endTime: rawBooking.endTime || showtime?.endTime || record?.endTime || "",
     seatDetails,
     pricingBreakdown: {
       ticketCount: seats.length,

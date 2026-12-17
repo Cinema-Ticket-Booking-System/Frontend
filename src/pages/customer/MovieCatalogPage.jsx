@@ -446,17 +446,10 @@ export default function MovieCatalogPage({ lockTab = null }) {
                       <li key={session.id}>
                         <Link
                           to={`/showtimes/${session.id}/seats`}
-                        aria-disabled={soldOut || session.availabilityUnknown}
-                        onClick={(event) => {
-                          if (session.availabilityUnknown) {
-                            event.preventDefault();
-                          }
-                        }}
+                          aria-disabled={soldOut}
                           className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] transition ${
                           soldOut
                               ? "pointer-events-none border-[#1E2436] text-[#475569] line-through"
-                            : session.availabilityUnknown
-                              ? "pointer-events-none border-[#1E2638] text-[#64748B]"
                               : "border-[#1E2436] text-[#F8FAFC] hover:border-[#F59E0B]/45 hover:text-[#FFC174]"
                           }`}
                         >
@@ -466,13 +459,15 @@ export default function MovieCatalogPage({ lockTab = null }) {
                             className={`text-[10px] ${
                               soldOut
                                 ? "text-[#475569]"
-                                : session.seatsLeft <= 20
-                                  ? "text-[#FFC174]"
-                                  : "text-[#56E5A9]"
+                                : session.availabilityUnknown
+                                  ? "text-[#94A3B8]"
+                                  : session.seatsLeft <= 20
+                                    ? "text-[#FFC174]"
+                                    : "text-[#56E5A9]"
                             }`}
                           >
                             {session.availabilityUnknown
-                              ? "Availability unknown"
+                              ? "Select seats"
                               : soldOut
                                 ? "Sold out"
                                 : `${session.seatsLeft} left`}

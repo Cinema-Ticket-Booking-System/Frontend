@@ -514,7 +514,8 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-022 — Handle seat-hold expiration and release
 
-- **Status:** PENDING — partial checkout logic exists; server synchronization not verified.
+- **Status:** REVIEW — hold release on back/expiry hardened (2026-12-17); awaiting user review and live staging fixtures.
+- **Implementation notes (2026-12-17):** `SeatSelectionPage.jsx` refreshes the seat map and clears newly-unavailable seats on hold conflict. `CheckoutPage.jsx` releases the hold group at most once on expiry or "Back to Seat Selection" when no booking exists yet, and never releases an already-created booking's hold group.
 - **Objective:** Release holds correctly on user cancellation/expiry transition and trust server expiry.
 - **Scope:** Client countdown/handoff/release calls; no invented extension/renew endpoint.
 - **Dependencies:** API-021; API-009/010 maybe auth refresh; API-002 response confirmation.
@@ -548,7 +549,8 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-025 — Booking items
 
-- **Status:** PENDING — basic hydration exists; error/mapping behavior incomplete. Staging OpenAPI confirms `GET /booking-items/booking/{bookingId}`.
+- **Status:** REVIEW — live booking-item & metadata hydration hardened (2026-12-17); awaiting live staging fixtures.
+- **Implementation notes (2026-12-17):** `bookingsApi.js` tracks `itemsLoadFailed`/`ticketsLoadFailed` explicitly instead of silently substituting `[]`, and enriches live bookings/items with cached `GET /showtimes/{id}`, `GET /auditoriums/{id}`, and `GET /auditoriums/{id}/seat-layout` lookups in `documentedBookingView.js` so numeric `seatId`s map to real seat labels without inventing row/col from numeric IDs. `getMyBooking(bookingId)` now uses the same hydrated view.
 - **Objective:** Reliably hydrate seat line items/prices from documented booking-items endpoint.
 - **Scope:** Item retrieval/mapping, price display, relation to seats and tickets; no invented seat coordinates.
 - **Dependencies:** API-024; API-018 seat layout for labels/tier; API-007.
@@ -559,8 +561,8 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-026 — Create KHQR payments (highest priority payment-safety task)
 
-- **Status:** IN PROGRESS — runtime payment method/path mapping fixed; idempotency/attempt persistence lifecycle incomplete. Staging payment configuration unverified.
-- **Implementation notes (2026-12-17):** `paymentsApi.createPayment` now defaults to runtime method key `KHQR` and translates legacy/documented `BAKONG_KHQR` → `KHQR` before `POST /payments {bookingId:Long, paymentMethod, idempotencyKey}`. Local runtime probe earlier showed `BAKONG_KHQR` → `400` and `KHQR` passing validation but returning `503 Bakong Account ID is invalid` (backend config). `getPaymentsForBooking` path corrected from `/payments/me/booking/{bookingId}-seats` to runtime-confirmed `/payments/me/booking/{bookingId}`. Mock harness verified translation/default/body/path. Idempotency key persistence, single-attempt retry semantics, QR display and verification polling remain open under API-026–API-028.
+- **Status:** BLOCKED — Bakong KHQR not implemented on backend yet; frontend booking/idempotency persistence hardened (2026-12-17).
+- **Implementation notes (2026-12-17):** `paymentsApi.createPayment` defaults to runtime method key `KHQR` and translates legacy/documented `BAKONG_KHQR` → `KHQR` before `POST /payments {bookingId:Long, paymentMethod, idempotencyKey}`. `CheckoutPage.jsx` now persists `booking` and `idempotencyKey` immediately after `POST /bookings` (before `POST /payments`), reuses the persisted `idempotencyKey` on retry, gates the demo hold shortcut to `isMockApi`, adds `qrString` fallback rendering (`API-027`), and guards verification with a single-flight ref, visibility pause, and bounded attempts (`API-028`). Live Bakong payment creation/verification remains blocked until the backend implements Bakong KHQR.
 - **Objective:** Create each payment attempt with a stable unique `idempotencyKey`, never duplicate or simulate success.
 - **Scope:** Payment attempt state/persistence, `POST /payments` invocation, recovery after uncertain response. No automatic new attempt on failure. Coordinate with API-023 booking persistence/API-027 display.
 - **Dependencies:** API-023, API-008/007; API-003 confirmation of multiple-attempt rules; API-027 for display (can be same UX review but separate acceptance).

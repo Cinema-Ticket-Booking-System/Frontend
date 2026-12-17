@@ -17,6 +17,7 @@ import {
   Ticket,
   XCircle,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "../../context/useAuth";
 import { cinemaService, isMockApi } from "../../services/cinemaService";
 import { calculateOrderTotals } from "../../utils/pricingCalculator";
@@ -25,6 +26,7 @@ const ACTIVE_HOLD_STORAGE_KEY = "cinelux_active_hold";
 const ACTIVE_PAYMENT_STORAGE_KEY = "cinelux_pending_payment";
 const DEFAULT_HOLD_SECONDS = 300;
 const PAYMENT_POLL_MS = 5000;
+const MAX_PAYMENT_POLL_ATTEMPTS = 24;
 
 const TIER_LABELS = {
   STANDARD: "Standard Rocker",
@@ -64,7 +66,7 @@ function readStoredPending(holdGroupId) {
     const raw = sessionStorage.getItem(ACTIVE_PAYMENT_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed?.booking || !parsed?.payment) return null;
+    if (!parsed?.booking) return null;
     if (holdGroupId && parsed.holdGroupId && parsed.holdGroupId !== holdGroupId) {
       return null;
     }
@@ -130,11 +132,13 @@ export default function CheckoutPage() {
   const [verifying, setVerifying] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [submitError, setSubmitError] = useState(null);
-  const releasedOnExpireRef = useRef(false);
+  const releasedHoldRef = useRef(false);
+  const verifyingInFlightRef = useRef(false);
   const navigatedOnSuccessRef = useRef(false);
 
   const activeBooking = pending?.booking || null;
   const activePayment = pending?.payment || null;
+  const activePaymentId = activePayment?.paymentId || null;
 
   let deadlineAt = holdData?.expiresAt || 0;
   if (activePayment?.expiresAt) {
@@ -169,8 +173,8 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (!holdData?.holdGroupId || activeBooking || !isExpired) return;
-    if (releasedOnExpireRef.current) return;
-    releasedOnExpireRef.current = true;
+    if (releasedHoldRef.current) return;
+    releasedHoldRef.current = true;
     cinemaService.releaseHoldGroup(holdData.holdGroupId).catch(() => {});
   }, [holdData?.holdGroupId, activeBooking, isExpired]);
 
@@ -213,7 +217,7 @@ export default function CheckoutPage() {
   const persistPending = useCallback((nextPending) => {
     setPending(nextPending);
     try {
-      if (nextPending?.booking && nextPending?.payment) {
+      if (nextPending?.booking) {
         sessionStorage.setItem(
           ACTIVE_PAYMENT_STORAGE_KEY,
           JSON.stringify(nextPending),
@@ -265,18 +269,39 @@ export default function CheckoutPage() {
     setSubmitError(null);
     try {
       let booking = activeBooking;
+      let idempotencyKey = pending?.idempotencyKey;
       if (!booking) {
         booking = await cinemaService.createBooking({
           holdGroupId: holdData.holdGroupId,
         });
+        idempotencyKey = makeIdempotencyKey(booking.id);
+        persistPending({
+          holdGroupId: holdData.holdGroupId,
+          booking,
+          idempotencyKey,
+          payment: null,
+        });
+      } else if (!idempotencyKey) {
+        idempotencyKey = makeIdempotencyKey(booking.id);
+        persistPending({
+          holdGroupId: holdData.holdGroupId,
+          booking,
+          idempotencyKey,
+          payment: activePayment,
+        });
       }
-      const idempotencyKey = makeIdempotencyKey(booking.id);
+
       const payment = await cinemaService.createPayment({
         bookingId: booking.id,
         paymentMethod: "BAKONG_KHQR",
         idempotencyKey,
       });
-      persistPending({ holdGroupId: holdData.holdGroupId, booking, payment });
+      persistPending({
+        holdGroupId: holdData.holdGroupId,
+        booking,
+        idempotencyKey,
+        payment,
+      });
       setPaymentStatus(payment.status || "PENDING");
       setVerificationNote("");
       setNow(Date.now());
@@ -291,7 +316,10 @@ export default function CheckoutPage() {
 
   const handleVerifyPayment = useCallback(
     async ({ silent = false } = {}) => {
-      if (!activePayment || !activeBooking) return;
+      if (!activePayment || !activeBooking || verifyingInFlightRef.current) {
+        return { stopPolling: false };
+      }
+      verifyingInFlightRef.current = true;
       if (!silent) setVerifying(true);
       if (!silent) setSubmitError(null);
       try {
@@ -308,7 +336,7 @@ export default function CheckoutPage() {
             payment: { ...activePayment, status: nextStatus },
           });
           handlePaymentVerified(activeBooking, result);
-          return;
+          return { stopPolling: true };
         }
         if (["FAILED", "EXPIRED", "REFUNDED"].includes(nextStatus)) {
           setSubmitError(result.message || "Payment " + nextStatus.toLowerCase() + ".");
@@ -316,16 +344,25 @@ export default function CheckoutPage() {
             ...pending,
             payment: { ...activePayment, status: nextStatus },
           });
-          return;
+          return { stopPolling: true };
         }
         setVerificationNote(
           result.message || "Payment is not confirmed yet. Waiting for Bakong…",
         );
+        return { stopPolling: false };
       } catch (err) {
+        if (err?.status === 401 || err?.status === 403) {
+          if (!silent) {
+            setSubmitError(err?.message || "Session expired. Please sign in again.");
+          }
+          return { stopPolling: true };
+        }
         if (!silent) {
           setSubmitError(err?.message || "Unable to verify the payment.");
         }
+        return { stopPolling: false };
       } finally {
+        verifyingInFlightRef.current = false;
         if (!silent) setVerifying(false);
       }
     },
@@ -341,22 +378,40 @@ export default function CheckoutPage() {
   useEffect(() => {
     // Live mode polls verify until Bakong confirms; mock settles only on the
     // explicit "Verify Payment Status" click so the simulated callback is clear.
-    if (isMockApi || !activePayment || paymentStatus !== "PENDING" || isExpired) {
+    if (isMockApi || !activePaymentId || paymentStatus !== "PENDING" || isExpired) {
       return undefined;
     }
     let cancelled = false;
     let timerId = null;
+    let attempts = 0;
+
+    const scheduleNext = () => {
+      if (cancelled || attempts >= MAX_PAYMENT_POLL_ATTEMPTS) return;
+      timerId = setTimeout(poll, PAYMENT_POLL_MS);
+    };
+
     const poll = async () => {
       if (cancelled) return;
-      await handleVerifyPayment({ silent: true });
-      if (!cancelled) timerId = setTimeout(poll, PAYMENT_POLL_MS);
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        scheduleNext();
+        return;
+      }
+      attempts += 1;
+      const outcome = await handleVerifyPayment({ silent: true });
+      if (!cancelled && !outcome?.stopPolling) {
+        scheduleNext();
+      }
     };
-    timerId = setTimeout(poll, PAYMENT_POLL_MS);
+
+    scheduleNext();
     return () => {
       cancelled = true;
       if (timerId) clearTimeout(timerId);
     };
-  }, [isMockApi, activePayment?.paymentId, paymentStatus, isExpired, handleVerifyPayment]);
+  }, [activePaymentId, paymentStatus, isExpired, handleVerifyPayment]);
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -371,7 +426,8 @@ export default function CheckoutPage() {
     if (releasing || submitting) return;
     setReleasing(true);
     try {
-      if (holdData?.holdGroupId) {
+      if (holdData?.holdGroupId && !activeBooking && !releasedHoldRef.current) {
+        releasedHoldRef.current = true;
         await cinemaService.releaseHoldGroup(holdData.holdGroupId);
       }
     } catch {
@@ -433,7 +489,7 @@ export default function CheckoutPage() {
       setHoldData(nextHold);
       setPaymentStatus("PENDING");
       setVerificationNote("");
-      releasedOnExpireRef.current = false;
+      releasedHoldRef.current = false;
       setNow(Date.now());
     } catch (err) {
       setSubmitError(err?.message || "Unable to load a demo hold.");
@@ -465,13 +521,15 @@ export default function CheckoutPage() {
               <ArrowLeft className="w-3.5 h-3.5" />
               Select Seats
             </button>
-            <button
-              type="button"
-              onClick={handleLoadDemoHold}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-[#161B26] px-4 py-2.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 transition"
-            >
-              Load Demo Hold
-            </button>
+            {isMockApi && (
+              <button
+                type="button"
+                onClick={handleLoadDemoHold}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-[#161B26] px-4 py-2.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 transition"
+              >
+                Load Demo Hold
+              </button>
+            )}
           </div>
           {submitError && <p className="mt-4 text-xs text-rose-300">{submitError}</p>}
         </div>
@@ -512,11 +570,14 @@ export default function CheckoutPage() {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
           <button
             type="button"
-            onClick={() => navigate("/showtimes/" + holdData.showtimeId + "/seats")}
-            className="inline-flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-amber-400 transition w-fit"
+            onClick={handleReleaseHold}
+            disabled={releasing || submitting}
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-amber-400 disabled:opacity-50 transition w-fit"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Seat Selection</span>
+            <span>
+              {releasing ? "Releasing Seats…" : "Back to Seat Selection"}
+            </span>
           </button>
 
           <nav
@@ -806,7 +867,7 @@ export default function CheckoutPage() {
                     !isExpired &&
                     !["FAILED", "EXPIRED", "REFUNDED"].includes(paymentStatus) && (
                       <div className="rounded-2xl border border-slate-800 bg-[#0B0E14] p-5 flex flex-col items-center gap-3">
-                        {activePayment.qrImageBase64 && (
+                        {activePayment.qrImageBase64 ? (
                           <img
                             src={activePayment.qrImageBase64}
                             alt={
@@ -814,6 +875,20 @@ export default function CheckoutPage() {
                             }
                             className="w-56 h-56 sm:w-64 sm:h-64 rounded-xl bg-white p-2 object-contain"
                           />
+                        ) : activePayment.qrString ? (
+                          <div className="rounded-xl bg-white p-3">
+                            <QRCodeSVG
+                              value={activePayment.qrString}
+                              size={224}
+                              level="M"
+                              bgColor="#FFFFFF"
+                              fgColor="#0B0E14"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-56 h-56 rounded-xl border border-slate-800 bg-[#111622] flex items-center justify-center p-4 text-center text-xs text-slate-400">
+                            QR image unavailable for this payment attempt.
+                          </div>
                         )}
                         <p className="text-center text-xs text-slate-400">
                           Scan with Bakong or a KHQR-supported banking app to pay{" "}
