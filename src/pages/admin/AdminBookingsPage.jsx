@@ -22,7 +22,7 @@ import {
   SplitInspectorLayout,
   StatusBadge,
 } from "../../components/admin";
-import { cinemaService } from "../../services/cinemaService";
+import { cinemaService, isMockApi } from "../../services/cinemaService";
 import { useAuth } from "../../context/useAuth";
 import LiveTicketInspector from "../../components/admin/bookings/LiveTicketInspector";
 import GateScannerModal from "../../components/admin/bookings/GateScannerModal";
@@ -91,8 +91,8 @@ export default function AdminBookingsPage() {
     let active = true;
     Promise.all([
       cinemaService.getBookings(),
-      cinemaService.getMovies(),
-      cinemaService.getDashboardMetrics(),
+      cinemaService.getMovies().catch(() => []),
+      cinemaService.getDashboardMetrics().catch(() => null),
     ])
       .then(([bookingsRes, moviesRes, dashRes]) => {
         if (!active) return;
@@ -158,19 +158,24 @@ export default function AdminBookingsPage() {
 
   const statusCounts = useMemo(() => {
     let confirmed = 0;
+    let pendingPayment = 0;
     let held = 0;
     let checkedIn = 0;
     let refunded = 0;
     for (const b of searchAndDateScoped) {
       const s = normalizeBookingStatus(b.status);
       if (s === "CONFIRMED") confirmed += 1;
+      else if (s === "PENDING_PAYMENT") pendingPayment += 1;
       else if (s === "HELD") held += 1;
       else if (s === "CHECKED_IN") checkedIn += 1;
-      else if (s === "REFUNDED") refunded += 1;
+      else if (s === "REFUNDED" || s === "CANCELLED" || s === "EXPIRED") {
+        refunded += 1;
+      }
     }
     return {
       ALL: searchAndDateScoped.length,
       CONFIRMED: confirmed,
+      PENDING_PAYMENT: pendingPayment,
       HELD: held,
       CHECKED_IN: checkedIn,
       REFUNDED: refunded,
@@ -179,6 +184,12 @@ export default function AdminBookingsPage() {
 
   const filteredBookings = useMemo(() => {
     if (statusFilter === "ALL") return searchAndDateScoped;
+    if (statusFilter === "REFUNDED") {
+      return searchAndDateScoped.filter((b) => {
+        const s = normalizeBookingStatus(b.status);
+        return s === "REFUNDED" || s === "CANCELLED" || s === "EXPIRED";
+      });
+    }
     return searchAndDateScoped.filter(
       (b) => normalizeBookingStatus(b.status) === statusFilter,
     );
@@ -215,17 +226,19 @@ export default function AdminBookingsPage() {
       const s = normalizeBookingStatus(b.status);
       return s === "CONFIRMED" || s === "CHECKED_IN";
     });
-    const heldOrders = bookings.filter(
-      (b) => normalizeBookingStatus(b.status) === "HELD",
-    );
+    const heldOrders = bookings.filter((b) => {
+      const s = normalizeBookingStatus(b.status);
+      return s === "HELD" || s === "PENDING_PAYMENT";
+    });
     const checkedInOrders = bookings.filter(
       (b) =>
         normalizeBookingStatus(b.status) === "CHECKED_IN" ||
         Boolean(b.gateValidation?.validated),
     );
-    const refundedOrders = bookings.filter(
-      (b) => normalizeBookingStatus(b.status) === "REFUNDED",
-    );
+    const refundedOrders = bookings.filter((b) => {
+      const s = normalizeBookingStatus(b.status);
+      return s === "REFUNDED" || s === "CANCELLED" || s === "EXPIRED";
+    });
 
     const grossRevenue = activeOrders.reduce(
       (sum, b) => sum + Number(b.pricingBreakdown?.total || 0),
@@ -274,9 +287,18 @@ export default function AdminBookingsPage() {
     () => [
       { id: "ALL", label: "All", count: statusCounts.ALL },
       { id: "CONFIRMED", label: "Confirmed", count: statusCounts.CONFIRMED },
+      {
+        id: "PENDING_PAYMENT",
+        label: "Pending Payment",
+        count: statusCounts.PENDING_PAYMENT,
+      },
       { id: "HELD", label: "Held", count: statusCounts.HELD },
       { id: "CHECKED_IN", label: "Checked-in", count: statusCounts.CHECKED_IN },
-      { id: "REFUNDED", label: "Refunded", count: statusCounts.REFUNDED },
+      {
+        id: "REFUNDED",
+        label: "Cancelled / Refunded",
+        count: statusCounts.REFUNDED,
+      },
     ],
     [statusCounts],
   );
@@ -468,6 +490,17 @@ export default function AdminBookingsPage() {
   const handleReleaseHold = async (booking) => {
     setActionLoading(true);
     try {
+      if (!isMockApi && booking?.holdGroupId) {
+        await cinemaService.releaseHoldGroup(booking.holdGroupId);
+        setBookings((prev) =>
+          prev.filter((item) => item.orderId !== booking.orderId),
+        );
+        if (selectedOrderId === booking.orderId) {
+          setSelectedOrderId(null);
+        }
+        showToast(`Released held seats for ${booking.orderId}.`, "amber");
+        return;
+      }
       const updated = await cinemaService.releaseBookingHold(booking.orderId);
       syncUpdatedBooking(updated);
       showToast(`Released held seats for ${updated.orderId}.`, "amber");
@@ -655,6 +688,18 @@ export default function AdminBookingsPage() {
           >
             Dismiss
           </button>
+        </div>
+      )}
+
+      {/* Live-mode scope notice */}
+      {!isMockApi && !error && (
+        <div className="print:hidden rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200/90 flex items-center justify-between gap-3">
+          <span>
+            Live mode: showing all bookings (<code>/bookings/me</code>) and
+            active seat holds (<code>/seat-holds/me</code>) for the signed-in
+            account. An all-users admin ledger endpoint is not yet exposed by
+            the backend.
+          </span>
         </div>
       )}
 

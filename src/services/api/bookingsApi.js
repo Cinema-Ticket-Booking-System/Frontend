@@ -126,9 +126,184 @@ export async function getMyBooking(bookingId) {
   return hydrateDocumentedBooking(data, viewer, resolveMetadata);
 }
 
-// The documented backend has no admin bookings ledger route (only /bookings/me).
+function buildSeatHoldLedgerEntry(
+  holdGroupId,
+  holds,
+  viewer,
+  metadata = {},
+) {
+  const first = holds[0] || {};
+  const showtime = metadata.showtime || null;
+  const auditorium = metadata.auditorium || null;
+  const seatLayout = metadata.seatLayout || null;
+
+  const layoutSeatById = new Map();
+  for (const row of seatLayout?.rows || []) {
+    const rowLabel = String(row?.row || "");
+    const rowSeats = Array.isArray(row?.seats) ? row.seats : [];
+    rowSeats.forEach((seat, index) => {
+      const numericId = Number(seat?.id);
+      if (!Number.isFinite(numericId)) return;
+      const col = Number(seat?.number);
+      layoutSeatById.set(numericId, {
+        label: String(
+          seat?.label ||
+            `${rowLabel}${Number.isFinite(col) && col > 0 ? col : index + 1}`,
+        ),
+        row: rowLabel,
+        col: Number.isFinite(col) && col > 0 ? col : index + 1,
+        tier: String(seat?.seatType || "STANDARD").toUpperCase(),
+        accessible: Boolean(seat?.accessible),
+      });
+    });
+  }
+
+  const basePrice = Number(showtime?.basePrice ?? showtime?.price ?? 0);
+  const seatDetails = holds.map((hold, index) => {
+    const numericSeatId = Number(hold.seatId);
+    const layoutSeat = layoutSeatById.get(numericSeatId);
+    const label = layoutSeat?.label || String(hold.seatId ?? index + 1);
+    return {
+      id: label,
+      row: layoutSeat?.row ?? "",
+      col: layoutSeat?.col ?? null,
+      tier: layoutSeat?.tier || "STANDARD",
+      price: basePrice,
+      status: "HELD",
+      accessible: Boolean(layoutSeat?.accessible),
+    };
+  });
+  const seats = seatDetails.map((seat) => seat.id);
+  const subtotal = seatDetails.reduce(
+    (sum, seat) => sum + Number(seat.price || 0),
+    0,
+  );
+  const expiresAtMs = first.expiresAt ? new Date(first.expiresAt).getTime() : 0;
+  const holdExpiresInSeconds =
+    expiresAtMs > 0
+      ? Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000))
+      : 300;
+  const shortGroup = String(holdGroupId || "").slice(0, 8).toUpperCase();
+
+  return {
+    orderId: `HLD-${shortGroup || first.id || "ACTIVE"}`,
+    bookingId: null,
+    bookingCode: "",
+    holdGroupId,
+    holdCode: `#HLD-${shortGroup || first.id || "ACTIVE"}`,
+    ticketCode: "",
+    ticketEntries: [],
+    showtimeId: first.showtimeId ?? null,
+    backendShowtimeId: first.showtimeId ?? null,
+    seats,
+    status: "HELD",
+    backendStatus: String(first.status || "ACTIVE").toUpperCase(),
+    source: "WEB",
+    accountId: viewer?.id ? String(viewer.id) : null,
+    accountEmail: viewer?.email || null,
+    customer: {
+      name: viewer?.name || "Guest",
+      email: viewer?.email || "",
+      phone: viewer?.phone || "",
+    },
+    payment: {
+      method: "Bakong KHQR",
+      transactionId: "Seat Hold",
+      gateway: "Bakong",
+    },
+    gateValidation: {
+      validated: false,
+      timestamp: "",
+      turnstile: "Pending",
+      checkedInSeats: [],
+      seatValidations: {},
+    },
+    refundedSeats: [],
+    seatRefunds: {},
+    refundReason: "",
+    documentedBackend: true,
+    isSeatHold: true,
+    canRefund: false,
+    movieId: showtime?.movieId || null,
+    movieTitle: showtime?.movieTitle || "Screening details pending",
+    posterUrl: "",
+    rating: "",
+    durationMinutes: null,
+    format: showtime?.format || "Standard",
+    audioFormat: "Digital Surround",
+    hallId: showtime?.hallId || auditorium?.id || null,
+    hall: auditorium?.name || showtime?.hallName || "Hall TBC",
+    hallName: auditorium?.name || showtime?.hallName || "Auditorium details pending",
+    date: showtime?.date || "",
+    showtime: showtime?.startTime || "",
+    endTime: showtime?.endTime || "",
+    seatDetails,
+    pricingBreakdown: {
+      ticketCount: seats.length,
+      subtotal,
+      imaxSurcharge: 0,
+      serviceFee: 0,
+      tax: 0,
+      total: subtotal,
+    },
+    createdAt: first.createdAt || new Date().toISOString(),
+    expiresAt: first.expiresAt || null,
+    holdExpiresInSeconds,
+  };
+}
+
+/**
+ * Live bookings ledger: the backend documents GET /bookings/me (all booking
+ * statuses: PENDING_PAYMENT, CONFIRMED, CANCELLED, EXPIRED) and
+ * GET /seat-holds/me (active seat holds on the payment stage) rather than an
+ * all-users /bookings endpoint. Combine both so /admin/bookings displays all
+ * booking types and active seat holds for the signed-in account.
+ */
 export async function getBookings() {
-  throw unsupportedLiveApi("Admin bookings ledger (GET /bookings)");
+  const viewer = readStoredSession()?.user || null;
+  const resolveMetadata = createMetadataLoader();
+
+  const [bookingsRes, holdsRes] = await Promise.all([
+    apiClient.get("/bookings/me"),
+    apiClient
+      .get("/seat-holds/me")
+      .then((res) => toListPayload(res.data))
+      .catch(() => []),
+  ]);
+
+  const rawBookings = toListPayload(bookingsRes.data);
+  const hydratedBookings = await Promise.all(
+    rawBookings.map((booking) =>
+      hydrateDocumentedBooking(booking, viewer, resolveMetadata),
+    ),
+  );
+
+  const nowMs = Date.now();
+  const activeHoldsByGroup = new Map();
+  for (const hold of holdsRes) {
+    const status = String(hold?.status || "ACTIVE").toUpperCase();
+    const expiresMs = hold?.expiresAt ? new Date(hold.expiresAt).getTime() : 0;
+    const isUnexpired = !expiresMs || expiresMs > nowMs;
+    if (status !== "ACTIVE" || !isUnexpired || !hold?.holdGroupId) continue;
+    const groupKey = String(hold.holdGroupId);
+    if (!activeHoldsByGroup.has(groupKey)) {
+      activeHoldsByGroup.set(groupKey, []);
+    }
+    activeHoldsByGroup.get(groupKey).push(hold);
+  }
+
+  const heldEntries = await Promise.all(
+    Array.from(activeHoldsByGroup.entries()).map(async ([holdGroupId, holds]) => {
+      const metadata = await resolveMetadata(holds[0]);
+      return buildSeatHoldLedgerEntry(holdGroupId, holds, viewer, metadata);
+    }),
+  );
+
+  return [...heldEntries, ...hydratedBookings].sort((a, b) => {
+    const timeA = new Date(a.createdAt || 0).getTime();
+    const timeB = new Date(b.createdAt || 0).getTime();
+    return timeB - timeA;
+  });
 }
 
 export async function createBooking({ holdGroupId } = {}) {
