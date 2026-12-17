@@ -13,7 +13,12 @@ export function AuthProvider({ children }) {
 
   const clearSession = () => {
     clearStoredSession();
-    setSession({ token: null, refreshToken: null, user: null, remembered: true });
+    setSession({
+      token: null,
+      refreshToken: null,
+      user: null,
+      remembered: true,
+    });
   };
 
   // The axios interceptor already rotated/cleared tokens; just mirror it here.
@@ -45,7 +50,12 @@ export function AuthProvider({ children }) {
       .catch((error) => {
         if (cancelled || error?.status !== 401) return;
         clearStoredSession();
-        setSession({ token: null, refreshToken: null, user: null, remembered: true });
+        setSession({
+          token: null,
+          refreshToken: null,
+          user: null,
+          remembered: true,
+        });
       });
 
     return () => {
@@ -65,7 +75,13 @@ export function AuthProvider({ children }) {
     return result;
   };
 
-  const register = async ({ name, email, password, phone, rememberMe = true }) => {
+  const register = async ({
+    name,
+    email,
+    password,
+    phone,
+    rememberMe = true,
+  }) => {
     const result = await cinemaService.register({
       name,
       email,

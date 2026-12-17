@@ -8,8 +8,9 @@ Base URL: `http://localhost:8080/api/v1`
 - Bookings (`POST /bookings { holdGroupId }`, `/bookings/me`, `/booking-items/booking/{id}`).
 - Bakong KHQR payments (`POST /payments`, get, verify, list for booking).
 - Tickets (`/tickets/me`, `/tickets/{id}`, `/bookings/{id}/tickets`, protected PNG `/tickets/{id}/qr`, `POST /tickets/check-in`).
+- Movie catalog/admin CRUD from the running OpenAPI doc (`GET /movies` paged, `GET /movies/{id}`, `POST /movies`, `PUT /movies/{id}`, `PATCH /movies/{id}/status`, `DELETE /movies/{id}`), plus lookups `GET/POST /genres` and `GET/POST /classifications`; `movieMappers.js` maps `MovieRequest`/`MovieResponse` (`description`, `movieScore` 0–10, `dcpStatus`, `classificationId`, `genreIds[]`) to the UI `Movie` shape.
 
-Undocumented modules (catalog, showtimes, auditoriums, admin dashboard/ledger/refunds, genres UI) stay on the existing mock/legacy implementations. See [`docs/API_SPEC.md`](../API_SPEC.md) §0 for the aligned quick map.
+Undocumented/remaining legacy modules (showtimes, auditoriums, admin dashboard/ledger/refunds) stay on the existing mock/legacy implementations. See [`docs/API_SPEC.md`](../API_SPEC.md) §0 for the aligned quick map.
 
 **Read order**
 

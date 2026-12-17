@@ -134,6 +134,10 @@ export default function SessionInspector({
   onCancelSession,
   onRestoreSession,
   onOpenSeatMap,
+  canRestoreSession = true,
+  supportsAdvancedControls = true,
+  supportsSeatMap = true,
+  mockMode = true,
 }) {
   const [editingPrice, setEditingPrice] = useState(false);
   const [priceDraft, setPriceDraft] = useState("");
@@ -146,13 +150,13 @@ export default function SessionInspector({
   const status = normalizeSessionStatus(session.status);
   const cancelled = status === "CANCELLED";
   const capacity = Number(hall.capacity) || 0;
-  const bookedSeats = getBookedSeats(session, capacity);
-  const occupancy = Math.max(
-    0,
-    Math.min(100, Number(session.occupancyPercent) || 0),
-  );
-  const gross = getSessionGross(session, capacity);
-  const fnbYield = getFnbYield(session, gross);
+  const metricsAvailable = !session.availabilityUnknown;
+  const bookedSeats = metricsAvailable ? getBookedSeats(session, capacity) : null;
+  const occupancy = metricsAvailable
+    ? Math.max(0, Math.min(100, Number(session.occupancyPercent) || 0))
+    : null;
+  const gross = metricsAvailable ? getSessionGross(session, capacity) : null;
+  const fnbYield = metricsAvailable ? getFnbYield(session, gross) : null;
   const geometry = getSessionGeometry(session, timelineWindow);
   const vipPods = Number.isFinite(Number(session.vipPodReserve))
     ? Number(session.vipPodReserve)
@@ -170,17 +174,17 @@ export default function SessionInspector({
     setEditingPrice(true);
   };
 
-  const commitPrice = () => {
+  const commitPrice = async () => {
     const next = Number(priceDraft);
     if (!Number.isFinite(next) || next <= 0) {
       setPriceError("Enter a base price greater than $0.");
       return;
     }
     const rounded = Math.round(next * 100) / 100;
-    onUpdateSession?.(session.id, {
+    const updated = await onUpdateSession?.(session.id, {
       basePrice: rounded,
-      grossRevenue: Math.round(bookedSeats * rounded),
     });
+    if (updated === false) return;
     setEditingPrice(false);
     setPriceError("");
   };
@@ -253,31 +257,45 @@ export default function SessionInspector({
       <div className="grid grid-cols-2 gap-2">
         <MetricTile
           label="Seats Sold"
-          value={`${bookedSeats}/${capacity}`}
-          meta={`${Math.max(0, capacity - bookedSeats)} bookable left`}
+          value={metricsAvailable ? `${bookedSeats}/${capacity}` : "—"}
+          meta={
+            metricsAvailable
+              ? `${Math.max(0, capacity - bookedSeats)} bookable left`
+              : "Live sales data unavailable"
+          }
           progress={occupancy}
           tone="slate"
           icon={Users}
         />
         <MetricTile
           label="Occupancy"
-          value={`${occupancy}%`}
-          meta={occupancy >= 100 ? "Sold out" : "Live seat map"}
+          value={metricsAvailable ? `${occupancy}%` : "—"}
+          meta={
+            metricsAvailable
+              ? occupancy >= 100
+                ? "Sold out"
+                : "Live seat map"
+              : "Not provided by API"
+          }
           progress={occupancy}
           tone="amber"
           icon={Ticket}
         />
         <MetricTile
           label="Gross Revenue"
-          value={formatCurrency(gross)}
-          meta={`+${formatCurrency(fnbYield)} F&B`}
+          value={metricsAvailable ? formatCurrency(gross) : "—"}
+          meta={metricsAvailable ? `+${formatCurrency(fnbYield)} F&B` : "Not provided by API"}
           tone="emerald"
           icon={DollarSign}
         />
         <MetricTile
           label="F&B Yield"
-          value={formatCurrency(fnbYield)}
-          meta={`avg ${formatCurrency(fnbPerSeat, 2)} / seat`}
+          value={metricsAvailable ? formatCurrency(fnbYield) : "—"}
+          meta={
+            metricsAvailable
+              ? `avg ${formatCurrency(fnbPerSeat, 2)} / seat`
+              : "Not provided by API"
+          }
           tone="sky"
           icon={Popcorn}
         />
@@ -291,7 +309,7 @@ export default function SessionInspector({
           </h3>
           <span className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-300 whitespace-nowrap">
             <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-            Auto-synced
+            {mockMode ? "Auto-synced" : "Live API"}
           </span>
         </div>
 
@@ -393,10 +411,14 @@ export default function SessionInspector({
           id="session-vip-pods"
           label="VIP Pod Reserve"
           description={
-            vipPods > 0 ? `${vipPods} pods held` : "Pods released to general sale"
+            !supportsAdvancedControls
+              ? "Not supported by live API"
+              : vipPods > 0
+                ? `${vipPods} pods held`
+                : "Pods released to general sale"
           }
           checked={vipPods > 0}
-          disabled={cancelled}
+          disabled={cancelled || !supportsAdvancedControls}
           onChange={(next) =>
             onUpdateSession?.(session.id, {
               vipPodReserve: next ? DEFAULT_VIP_PODS : 0,
@@ -408,12 +430,14 @@ export default function SessionInspector({
           id="session-cleaning-buffer"
           label="Cleaning Buffer"
           description={
-            bufferMinutes > 0
-              ? `${bufferMinutes}m lock before next slot`
-              : "Buffer unlocked"
+            !supportsAdvancedControls
+              ? "Backend uses a fixed 15m buffer"
+              : bufferMinutes > 0
+                ? `${bufferMinutes}m lock before next slot`
+                : "Buffer unlocked"
           }
           checked={bufferMinutes > 0}
-          disabled={cancelled}
+          disabled={cancelled || !supportsAdvancedControls}
           onChange={(next) =>
             onUpdateSession?.(session.id, {
               cleaningBufferMinutes: next ? TURNAROUND_MINUTES : 0,
@@ -431,13 +455,17 @@ export default function SessionInspector({
         <button
           type="button"
           onClick={() => onOpenSeatMap?.(session)}
-          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F59E0B] px-3 py-2 text-xs font-semibold text-[#0B0E14] hover:bg-[#D97706] shadow-[0_0_16px_-6px_rgba(245,158,11,0.6)] transition"
+          disabled={!supportsSeatMap}
+          title={!supportsSeatMap ? "Live seat-map API is not available." : undefined}
+          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F59E0B] px-3 py-2 text-xs font-semibold text-[#0B0E14] hover:bg-[#D97706] shadow-[0_0_16px_-6px_rgba(245,158,11,0.6)] transition disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Armchair className="w-3.5 h-3.5" aria-hidden="true" />
-          Open Interactive Hall Seating Map
+          {supportsSeatMap
+            ? "Open Interactive Hall Seating Map"
+            : "Live Seat Map Unavailable"}
         </button>
 
-        {cancelled ? (
+        {cancelled && canRestoreSession ? (
           <button
             type="button"
             onClick={() => onRestoreSession?.(session.id)}
@@ -446,10 +474,16 @@ export default function SessionInspector({
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Restore Session
           </button>
+        ) : cancelled ? (
+          <p className="rounded-lg border border-[#1E2638] bg-[#0B0E14]/60 px-3 py-2 text-[10px] text-[#94A3B8]">
+            Cancelled showtimes cannot be restored by the live API.
+          </p>
         ) : confirmingCancel ? (
           <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 space-y-2">
             <p className="text-[11px] text-rose-200">
-              Cancel this session and release its seats to the refund queue?
+              {mockMode
+                ? "Cancel this session and release its seats to the refund queue?"
+                : "Cancel this showtime? Process any booking refunds separately."}
             </p>
             <div className="flex items-center gap-2">
               <button
@@ -487,7 +521,7 @@ export default function SessionInspector({
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-2 py-2 text-[11px] font-medium text-rose-300 hover:bg-rose-500/15 transition"
             >
               <Ban className="w-3.5 h-3.5" aria-hidden="true" />
-              Cancel & Refund
+              {mockMode ? "Cancel & Refund" : "Cancel Session"}
             </button>
           </div>
         )}

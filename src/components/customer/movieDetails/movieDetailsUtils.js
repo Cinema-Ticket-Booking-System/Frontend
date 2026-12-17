@@ -39,6 +39,18 @@ export function toDateParts(dateKey) {
 }
 
 export function availabilityInfo(availableSeats) {
+  if (
+    availableSeats === null ||
+    availableSeats === undefined ||
+    availableSeats === ""
+  ) {
+    return {
+      key: "unknown",
+      label: "Seat availability unavailable",
+      text: "text-[#94A3B8]",
+      dot: "bg-[#64748B]",
+    };
+  }
   const seats = Math.max(0, Number(availableSeats || 0));
   if (seats <= 0) {
     return {

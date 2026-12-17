@@ -253,9 +253,10 @@ export default function AdminMoviesPage() {
     const nextStatus =
       movie.status === "ARCHIVED" ? "NOW_SHOWING" : "ARCHIVED";
     try {
-      const updated = await cinemaService.updateMovie(movie.id, {
-        status: nextStatus,
-      });
+      const updated = await cinemaService.updateMovieStatus(
+        movie.id,
+        nextStatus,
+      );
       setMovies((prev) =>
         prev.map((entry) => (entry.id === updated.id ? updated : entry)),
       );

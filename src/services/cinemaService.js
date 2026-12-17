@@ -4,7 +4,9 @@ import { mapAuthUser, sanitizeUser } from "./authMappers";
 import { documentedMockBackend } from "./documentedMockBackend";
 import * as authApi from "./api/authApi";
 import * as bookingsApi from "./api/bookingsApi";
+import * as classificationsApi from "./api/classificationsApi";
 import * as dashboardApi from "./api/dashboardApi";
+import * as genresApi from "./api/genresApi";
 import * as hallsApi from "./api/hallsApi";
 import * as moviesApi from "./api/moviesApi";
 import * as paymentsApi from "./api/paymentsApi";
@@ -15,8 +17,12 @@ import * as usersApi from "./api/usersApi";
 import usersData from "../data/users.json";
 import { buildDashboardMetrics } from "./mock/dashboard";
 import {
+  createMockClassification,
+  createMockGenre,
   createMockMovie,
   deleteMockMovie,
+  getMockClassifications,
+  getMockGenres,
   getMockHalls,
   getMockMovieById,
   getMockMovies,
@@ -86,7 +92,8 @@ export const cinemaService = {
           user.email.toLowerCase() ===
             String(email || "")
               .trim()
-              .toLowerCase() && (!password || user.password === password),
+              .toLowerCase() &&
+          (!password || user.password === password),
       );
       if (!matched) {
         return Promise.reject(new Error("Invalid email or password"));
@@ -127,7 +134,9 @@ export const cinemaService = {
   },
 
   async resendVerification(email) {
-    const normalizedEmail = String(email || "").trim().toLowerCase();
+    const normalizedEmail = String(email || "")
+      .trim()
+      .toLowerCase();
     if (USE_MOCK_API) {
       return {
         message:
@@ -299,9 +308,7 @@ export const cinemaService = {
       if (registeredMockUsers.includes(account)) {
         persistRegisteredUsers();
       }
-      persistPasswordResets(
-        resets.filter((item) => item.token !== resetToken),
-      );
+      persistPasswordResets(resets.filter((item) => item.token !== resetToken));
 
       return delay({
         message:
@@ -341,6 +348,13 @@ export const cinemaService = {
     return moviesApi.updateMovie(id, payload);
   },
 
+  async updateMovieStatus(id, status) {
+    if (USE_MOCK_API) {
+      return updateMockMovie(id, { status });
+    }
+    return moviesApi.updateMovieStatus(id, status);
+  },
+
   async deleteMovie(id) {
     if (USE_MOCK_API) {
       return deleteMockMovie(id);
@@ -353,6 +367,35 @@ export const cinemaService = {
       return importMockMovies(list);
     }
     return moviesApi.importMovies(list);
+  },
+
+  // --- Movie lookups (genres & classifications) ---
+  async getGenres() {
+    if (USE_MOCK_API) {
+      return getMockGenres();
+    }
+    return genresApi.getGenres();
+  },
+
+  async createGenre(payload = {}) {
+    if (USE_MOCK_API) {
+      return createMockGenre(payload);
+    }
+    return genresApi.createGenre(payload);
+  },
+
+  async getClassifications() {
+    if (USE_MOCK_API) {
+      return getMockClassifications();
+    }
+    return classificationsApi.getClassifications();
+  },
+
+  async createClassification(payload = {}) {
+    if (USE_MOCK_API) {
+      return createMockClassification(payload);
+    }
+    return classificationsApi.createClassification(payload);
   },
 
   // --- Admin Dashboard ---
@@ -378,7 +421,6 @@ export const cinemaService = {
     return hallsApi.updateHallLayout(hallId, layoutPayload);
   },
 
-  // --- Showtimes & Gantt Scheduler ---
   async getShowtimes(params = {}) {
     if (USE_MOCK_API) {
       return delay(buildDayResponse(params.date || publishedDate));
@@ -603,10 +645,7 @@ export const cinemaService = {
   /** Backend: GET /tickets/{id}/qr -> binary PNG (returned as a data URL for <img>). */
   async getTicketQrImage(ticketId) {
     if (USE_MOCK_API) {
-      return documentedMockBackend.getTicketQrDataUrl(
-        getMockActor(),
-        ticketId,
-      );
+      return documentedMockBackend.getTicketQrDataUrl(getMockActor(), ticketId);
     }
     return ticketsApi.getTicketQrImage(ticketId);
   },

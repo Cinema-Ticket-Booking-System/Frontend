@@ -76,6 +76,84 @@ function importMockMovies(list = []) {
   return delay(imported);
 }
 
+const mockGenres = (() => {
+  const names = [];
+  for (const movie of moviesData) {
+    for (const genre of movie.genres || []) {
+      if (!names.includes(genre)) names.push(genre);
+    }
+  }
+  return names.map((name, index) => ({
+    id: index + 1,
+    name,
+    description: "",
+  }));
+})();
+
+const mockClassifications = [
+  { id: 1, code: "G", name: "General Audiences", description: "" },
+  { id: 2, code: "PG", name: "Parental Guidance Suggested", description: "" },
+  { id: 3, code: "PG-13", name: "Parents Strongly Cautioned", description: "" },
+  { id: 4, code: "R", name: "Restricted", description: "" },
+  { id: 5, code: "NC-17", name: "Adults Only", description: "" },
+];
+
+function getMockGenres() {
+  return delay(mockGenres.map((genre) => ({ ...genre })));
+}
+
+function createMockGenre(payload = {}) {
+  const name = String(payload.name || "").trim();
+  if (!name) return Promise.reject(new Error("Genre name is required."));
+  const existing = mockGenres.find(
+    (genre) => genre.name.toLowerCase() === name.toLowerCase(),
+  );
+  if (existing) {
+    return Promise.reject(new Error("A genre with that name already exists."));
+  }
+  const created = {
+    id: Math.max(0, ...mockGenres.map((genre) => Number(genre.id) || 0)) + 1,
+    name,
+    description: String(payload.description || "").trim(),
+  };
+  mockGenres.push(created);
+  return delay({ ...created });
+}
+
+function getMockClassifications() {
+  return delay(mockClassifications.map((item) => ({ ...item })));
+}
+
+function createMockClassification(payload = {}) {
+  const code = String(payload.code || "").trim();
+  const name = String(payload.name || "").trim();
+  if (!code || !name) {
+    return Promise.reject(
+      new Error("Classification code and name are required."),
+    );
+  }
+  const existing = mockClassifications.find(
+    (item) =>
+      item.code.toLowerCase() === code.toLowerCase() ||
+      item.name.toLowerCase() === name.toLowerCase(),
+  );
+  if (existing) {
+    return Promise.reject(
+      new Error("A classification with that code or name already exists."),
+    );
+  }
+  const created = {
+    id:
+      Math.max(0, ...mockClassifications.map((item) => Number(item.id) || 0)) +
+      1,
+    code,
+    name,
+    description: String(payload.description || "").trim(),
+  };
+  mockClassifications.push(created);
+  return delay({ ...created });
+}
+
 function getMockHalls() {
   return delay(hallsData.map(enrichHall));
 }
@@ -97,8 +175,12 @@ function updateMockHallLayout(hallId, layoutPayload) {
 }
 
 export {
+  createMockClassification,
+  createMockGenre,
   createMockMovie,
   deleteMockMovie,
+  getMockClassifications,
+  getMockGenres,
   getMockHalls,
   getMockMovieById,
   getMockMovies,

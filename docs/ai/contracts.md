@@ -34,7 +34,7 @@ and `trailerUrl` are nullable for unreleased titles; `cast` may be omitted.
 
 ```ts
 interface Movie {
-  id: string;
+  id: string | number; // numeric Long in live API mode
   title: string;
   slug: string;
   posterUrl: string;
@@ -42,12 +42,17 @@ interface Movie {
   director: string;
   cast?: string[];
   rating: string;
-  rottenTomatoesScore: number | null;
+  rottenTomatoesScore: number | null; // live: movieScore * 10
+  movieScore?: number | null; // live API score, 0–10
+  genreIds?: number[]; // live API genre IDs
+  classificationId?: number | null;
+  classificationCode?: string;
+  classificationName?: string;
   genres: string[];
   formats: string[];
-  status: MovieStatus;
+  status: MovieStatus; // live ENDED maps to ARCHIVED
   releaseDate: string; // YYYY-MM-DD
-  synopsis: string;
+  synopsis: string; // live API description
   trailerUrl?: string | null;
   distributor: string;
   revenueSplitPercent: number | null;
@@ -85,6 +90,21 @@ Sample record:
 `getMovies()` / `getMovieById()` add **derived** fields used by admin telemetry and the
 catalog: `hallCount`, `hallNames`, `screeningsPerWeek`, `avgOccupancyRate`,
 `grossVelocity` (weekly gross) and `nextScreening`.
+
+### Live movie API mapping (`VITE_USE_MOCK_API=false`)
+
+- `movieMappers.toApiMovieRequest` builds the backend `MovieRequest`:
+  `{ title, description, durationMinutes, posterUrl?, status, director, movieScore, releaseDate?, trailerUrl?, dcpStatus, classificationId, genreIds }`.
+  `description` comes from `synopsis`; `movieScore` is `0–10` (`rottenTomatoesScore / 10`);
+  `status` maps UI `ARCHIVED` ↔ API `ENDED`; `dcpStatus` maps friendly labels to
+  `AWAITING_DCP | MEDIA_LOADED | INGESTED`; `genreIds` and `classificationId` are numeric IDs
+  from `GET /genres` and `GET /classifications`.
+- `movieMappers.mapApiMovie` maps `MovieResponse`: `classificationCode` → `rating`,
+  `genres[].name` → `genres`, `genres[].id` → `genreIds`, `description` → `synopsis`,
+  `movieScore * 10` → `rottenTomatoesScore`; derived telemetry fields default to empty/zero.
+- The admin form loads live genres/classifications, can create missing records through
+  `POST /genres` / `POST /classifications`, hides mock-only fields (`formats`, `distributor`,
+  `revenueSplitPercent`) in live mode, and uses `PATCH /movies/{id}/status` for archive/restore.
 
 ## src/data/halls.json — Hall[]
 
@@ -324,21 +344,26 @@ Auth wiring maps backend roles (`ADMIN | STAFF | CUSTOMER`) to UI roles
 | `forgotPassword({ email })` | `Promise<{ message, expiresInSeconds, demoResetToken? }>` | generic success; stores a 15-minute mock token for known emails and returns it as `demoResetToken` | `POST /auth/forgot-password` (CSRF header) → generic `message`; no account enumeration |
 | `resetPassword({ token, newPassword, confirmPassword })` | `Promise<{ message }>` | validates the stored mock token (expiry + single use) and updates the mock password | `POST /auth/reset-password` (CSRF header) → `{ message }`; invalid/expired token message surfaced inline |
 | `fetchMe()` | `Promise<User \| null>` | resolves `null` (mock session already carries the user) | `GET /users/me`; used to validate a restored token |
-| `getMovies({ status, search } = {})` | `Promise<Movie[]>` | filters + derived schedule telemetry | `GET /movies` |
+| `getMovies({ status, search, page, size, sort, ... } = {})` | `Promise<Movie[]>` | filters + derived schedule telemetry | `GET /movies` (Spring `PageMovieResponse`; live flattens `content`) |
 | `getMovieById(id)` | `Promise<Movie \| null>` | enriched catalog record | `GET /movies/:id` |
-| `createMovie(payload)` | `Promise<Movie>` | normalizes + prepends to the catalog | `POST /admin/movies` |
-| `updateMovie(id, payload)` | `Promise<Movie>` | merges and re-enriches | `PUT /admin/movies/:id` |
-| `deleteMovie(id)` | `Promise<Movie>` | removes from the catalog | `DELETE /admin/movies/:id` |
-| `importMovies(list)` | `Promise<Movie[]>` | upserts a batch (bulk import) | `POST /admin/movies/import` |
-| `getMovieShowtimes(movieId, { date } = {})` | `Promise<{ movieId, date, dates[], halls[] }>` | published dates + per-session availability | `GET /movies/:id/showtimes` |
+| `createMovie(payload)` | `Promise<Movie>` | normalizes + prepends to the catalog | `POST /movies` (`MovieRequest`) |
+| `updateMovie(id, payload)` | `Promise<Movie>` | merges and re-enriches; status-only patches use status endpoint | `PUT /movies/:id` / `PATCH /movies/:id/status` |
+| `updateMovieStatus(id, status)` | `Promise<Movie>` | updates status in the mock catalog | `PATCH /movies/:id/status` |
+| `deleteMovie(id)` | `Promise<Movie \| null>` | removes from the catalog | `DELETE /movies/:id` (204) |
+| `importMovies(list)` | `Promise<Movie[]>` | upserts a batch (bulk import) | sequential live `POST /movies` using resolved genre/classification IDs |
+| `getGenres()` | `Promise<{ id, name, description }[]>` | derived unique genres from movies.json + session additions | `GET /genres` |
+| `createGenre({ name, description? })` | `Promise<Genre>` | appends to mock genre registry | `POST /genres` |
+| `getClassifications()` | `Promise<{ id, code, name, description }[]>` | static mock rating codes | `GET /classifications` |
+| `createClassification({ code, name, description? })` | `Promise<Classification>` | appends to mock classification registry | `POST /classifications` |
+| `getMovieShowtimes(movieId, { date } = {})` | `Promise<{ movieId, date, dates[], halls[] }>` | future sessions and auditorium metadata; seat availability is explicitly unknown until the live seat-map contract exists | `GET /movies/:id/showtimes` + `GET /auditoriums` |
 | `getDashboardMetrics({ date } = {})` | `Promise<Dashboard>` | derives day KPIs/rows/turnover alert | `GET /admin/dashboard/metrics` |
-| `getHalls()` | `Promise<Hall[]>` | enriched hall clones (capacity/max gross/utilization) | `GET /admin/auditoriums` |
+| `getHalls()` | `Promise<Hall[]>` | auditorium list; live scheduler joins by numeric auditorium ID | `GET /auditoriums` |
 | `updateHallLayout(hallId, layoutPayload)` | `Promise<Hall>` | merges matrix/tiers/seats and returns enriched hall | `PUT /admin/auditoriums/:id/layout` |
-| `getShowtimes({ date } = {})` | `Promise<ShowtimeDay>` | published day (or empty shells for unscheduled dates) | `GET /admin/showtimes` |
-| `getShowtimeWeek({ date } = {})` | `Promise<{ weekStart, timelineWindow, days }>` | rolling 7 days starting at `date` | `GET /admin/showtimes/week` |
-| `createShowtime(payload)` | `Promise<Session>` | registers a runtime session with an empty inventory | `POST /admin/showtimes` |
-| `updateShowtime(id, patch)` | `Promise<Session>` | date-scoped override (reschedule/price/status/buffer) | `PUT /admin/showtimes/:id` |
-| `deleteShowtime(id)` | `Promise<Session>` | marks the session Cancelled | `DELETE /admin/showtimes/:id` |
+| `getShowtimes({ date } = {})` | `Promise<ShowtimeDay>` | joins schedule facts to showtime titles/status and auditorium metadata; live occupancy/revenue remain unknown | `GET /schedule?from=YYYY-MM-DD&to=YYYY-MM-DD` + `GET /showtimes` + `GET /auditoriums` |
+| `getShowtimeWeek({ date } = {})` | `Promise<{ weekStart, timelineWindow, days }>` | seven-day range starting at `date`, using the same live joins as the day view | `GET /schedule?from=YYYY-MM-DD&to=YYYY-MM-DD` + `GET /showtimes` + `GET /auditoriums` |
+| `createShowtime(payload)` | `Promise<Session>` | sends numeric movie/auditorium IDs, local cinema date/time (`Asia/Phnom_Penh`) and base price | `POST /showtimes` (`ShowtimeRequest`) |
+| `updateShowtime(id, patch)` | `Promise<Session>` | fetches current values before the backend's full-body update; status uses its dedicated endpoint; unsupported mock-only fields are rejected | `GET /showtimes/:id` then `PUT /showtimes/:id`, or `PATCH /showtimes/:id/status` |
+| `deleteShowtime(id)` | `Promise<null>` | permanently deletes the showtime; use status cancellation when preserving a cancellation record is required | `DELETE /showtimes/:id` |
 | `getSeatMap(showtimeId)` | `Promise<SeatMap \| null>` | derived matrix + inventory + pricing | `GET /showtimes/:id/seats` |
 | `holdSeats(showtimeId, seatIds)` | `Promise<{ holdCode, showtimeId, seatIds, expiresInSeconds }>` | rejects sold/blocked; adds to heldSeats; 300 s | `POST /showtimes/:id/hold` |
 | `releaseSeats(showtimeId, seatIds)` | `Promise<{ showtimeId, seatIds, released }>` | removes held seats | `POST /showtimes/:id/release` |
