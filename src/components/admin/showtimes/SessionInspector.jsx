@@ -134,6 +134,7 @@ export default function SessionInspector({
   onCancelSession,
   onRestoreSession,
   onOpenSeatMap,
+  onOpenForSale,
   canRestoreSession = true,
   supportsAdvancedControls = true,
   supportsSeatMap = true,
@@ -451,6 +452,16 @@ export default function SessionInspector({
         <h3 className="text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#94A3B8]">
           Operations
         </h3>
+        {String(session.status || "").trim().toLowerCase() === "scheduled" && (
+          <button
+            type="button"
+            onClick={() => onOpenForSale?.(session.id)}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition"
+          >
+            Open for Booking (On Sale)
+          </button>
+        )}
+
 
         <button
           type="button"

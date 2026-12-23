@@ -140,12 +140,16 @@ export default function CheckoutPage() {
   const activePayment = pending?.payment || null;
   const activePaymentId = activePayment?.paymentId || null;
 
-  let deadlineAt = holdData?.expiresAt || 0;
-  if (activePayment?.expiresAt) {
-    deadlineAt = new Date(activePayment.expiresAt).getTime();
-  } else if (activeBooking?.paymentDeadline) {
-    deadlineAt = new Date(activeBooking.paymentDeadline).getTime();
-  }
+  const deadlineCandidates = [
+    holdData?.expiresAt,
+    activePayment?.expiresAt,
+    activeBooking?.paymentDeadline,
+  ]
+    .map((value) => (value ? new Date(value).getTime() : NaN))
+    .filter((value) => Number.isFinite(value) && value > 0);
+  const deadlineAt = deadlineCandidates.length
+    ? Math.min.apply(null, deadlineCandidates)
+    : 0;
 
   const secondsLeft = deadlineAt
     ? Math.max(0, Math.ceil((deadlineAt - now) / 1000))
@@ -291,11 +295,89 @@ export default function CheckoutPage() {
         });
       }
 
-      const payment = await cinemaService.createPayment({
-        bookingId: booking.id,
-        paymentMethod: "BAKONG_KHQR",
-        idempotencyKey,
-      });
+      const PAYABLE = new Set(["PENDING_PAYMENT", "PENDING", "HELD", "AWAITING_PAYMENT"]);
+      const checkBooking = async (b) => {
+        const fresh = await cinemaService.getMyBooking(b.id);
+        const freshStatus = String(fresh?.status || b?.status || "").toUpperCase();
+        const merged = fresh ? { ...b, ...fresh } : b;
+        if (fresh) {
+          booking = merged;
+          persistPending({
+            holdGroupId: holdData.holdGroupId,
+            booking,
+            idempotencyKey,
+            payment: activePayment,
+          });
+        }
+        if (freshStatus && !PAYABLE.has(freshStatus)) {
+          const reason = freshStatus === "CONFIRMED"
+            ? "This booking is already paid and confirmed."
+            : freshStatus === "EXPIRED"
+              ? "This booking has expired. Please select your seats again."
+              : "This booking is no longer awaiting payment (" + freshStatus + ").";
+          throw new Error(reason);
+        }
+        const deadline = merged?.paymentDeadline ? new Date(merged.paymentDeadline).getTime() : 0;
+        if (deadline > 0 && deadline <= Date.now()) {
+          throw new Error("This booking has expired. Please select your seats again.");
+        }
+        return merged;
+      };
+
+      // 1) Refresh the booking status/deadline from the backend before charging.
+      try {
+        booking = await checkBooking(booking);
+      } catch (refreshErr) {
+        const msg = String(refreshErr?.message || "");
+        if (msg.startsWith("This booking")) throw refreshErr;
+      }
+
+      // 2) Reuse any existing payment for this booking instead of creating a duplicate.
+      let existingPayment = null;
+      try {
+        const existing = await cinemaService.getPaymentsForBooking(booking.id);
+        const list = Array.isArray(existing) ? existing : [];
+        existingPayment = list.find((p) => String(p.status || "").toUpperCase() === "SUCCESS") || list.find((p) => String(p.status || "").toUpperCase() === "PENDING") || list[0] || null;
+      } catch {
+        existingPayment = null;
+      }
+
+      let payment = existingPayment;
+      if (!payment) {
+        try {
+          payment = await cinemaService.createPayment({
+            bookingId: booking.id,
+            paymentMethod: "BAKONG_KHQR",
+            idempotencyKey,
+          });
+        } catch (createErr) {
+          if (Number(createErr?.status) === 409) {
+            try {
+              booking = await checkBooking(booking);
+            } catch (statusErr) {
+              if (String(statusErr?.message || "").startsWith("This booking")) throw statusErr;
+            }
+            try {
+              const again = await cinemaService.getPaymentsForBooking(booking.id);
+              const list = Array.isArray(again) ? again : [];
+              payment = list.find((p) => String(p.status || "").toUpperCase() === "SUCCESS") || list.find((p) => String(p.status || "").toUpperCase() === "PENDING") || list[0] || null;
+            } catch {
+              payment = null;
+            }
+          }
+          if (!payment) {
+            if (Number(createErr?.status) === 409) {
+              const st = String(booking?.status || "").toUpperCase();
+              const dl = booking?.paymentDeadline ? new Date(booking.paymentDeadline).getTime() : 0;
+              if (st === "PENDING_PAYMENT" && dl > Date.now()) {
+                throw new Error("Your seat reservation has expired. Please select seats again to create a new booking.");
+              }
+            }
+            throw createErr;
+          }
+        }
+      }
+
       persistPending({
         holdGroupId: holdData.holdGroupId,
         booking,

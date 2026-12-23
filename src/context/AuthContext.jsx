@@ -8,6 +8,8 @@ import {
   updateSessionUser,
 } from "../services/authStorage";
 import { AuthContext } from "./useAuth";
+import { refreshAccessToken } from "../services/apiClient";
+import { queryClient } from "../services/queryClient";
 
 const EMPTY_SESSION = {
   token: null,
@@ -16,12 +18,64 @@ const EMPTY_SESSION = {
   remembered: true,
 };
 
+// Live mode restores the session from the HttpOnly refresh cookie once per page
+// load. The shared promise keeps StrictMode from rotating the cookie twice.
+let restorePromise = null;
+
+// Not a secret: stops a reload from reviving a session the user signed out of
+// when the server logout call failed.
+const SIGNED_OUT_KEY = "cinelux_signed_out";
+
+function signedOutFlag(action) {
+  try {
+    if (action === "set") window.localStorage.setItem(SIGNED_OUT_KEY, "1");
+    if (action === "clear") window.localStorage.removeItem(SIGNED_OUT_KEY);
+    return window.localStorage.getItem(SIGNED_OUT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function restoreSession() {
+  if (signedOutFlag()) return Promise.resolve(null);
+  restorePromise ??= refreshAccessToken({ redirect: false })
+    .then(async (accessToken) => {
+      const user = await cinemaService.fetchMe();
+      updateSessionUser(user);
+      return { token: accessToken, user };
+    })
+    .catch(() => null);
+  return restorePromise;
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(() => readStoredSession());
+  const [isRestoring, setIsRestoring] = useState(
+    () => !isMockApi && !session.user,
+  );
+
+  useEffect(() => {
+    if (!isRestoring) return undefined;
+    let cancelled = false;
+    restoreSession().then((restored) => {
+      if (cancelled) return;
+      if (restored?.user) {
+        setSession((previous) => ({ ...previous, ...restored }));
+      } else {
+        clearStoredSession();
+        setSession(EMPTY_SESSION);
+      }
+      setIsRestoring(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isRestoring]);
 
   const clearSession = () => {
     clearStoredSession();
     setSession(EMPTY_SESSION);
+    queryClient.clear();
   };
 
   // The axios interceptor rotates the in-memory token on refresh and clears it
@@ -34,6 +88,7 @@ export function AuthProvider({ children }) {
         return;
       }
       if (type === "expired") {
+        queryClient.clear();
         setSession(EMPTY_SESSION);
       }
     });
@@ -67,7 +122,9 @@ export function AuthProvider({ children }) {
 
   const login = async ({ email, password, rememberMe = true }) => {
     const result = await cinemaService.login({ email, password });
+    queryClient.clear();
     persistSession(result, rememberMe);
+    signedOutFlag("clear");
     setSession({
       token: result.token,
       refreshToken: result.refreshToken ?? null,
@@ -90,7 +147,9 @@ export function AuthProvider({ children }) {
       password,
       phone,
     });
+    queryClient.clear();
     persistSession(result, rememberMe);
+    signedOutFlag("clear");
     setSession({
       token: result.token,
       refreshToken: result.refreshToken ?? null,
@@ -101,6 +160,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    signedOutFlag("set");
     clearSession();
     try {
       await cinemaService.logout();
@@ -120,5 +180,15 @@ export function AuthProvider({ children }) {
     logout,
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {isRestoring ? (
+        <div role="status" className="p-8 text-center">
+          Restoring your session...
+        </div>
+      ) : (
+        children
+      )}
+    </AuthContext.Provider>
+  );
 }

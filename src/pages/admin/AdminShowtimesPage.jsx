@@ -591,6 +591,26 @@ export default function AdminShowtimesPage() {
     [day, showToast],
   );
 
+  const handleOpenForSale = useCallback(
+    async (sessionId) => {
+      if (!day?.date) return;
+      try {
+        await cinemaService.updateShowtime(sessionId, { status: "Available" });
+      } catch (err) {
+        showToast(err?.message || "Unable to open this showtime for booking.", "rose");
+        return;
+      }
+      const key = `${day.date}:${sessionId}`;
+      setSessionOverrides((previous) => ({
+        ...previous,
+        [key]: { ...previous[key], status: "Available" },
+      }));
+      setSyncAgeSeconds(0);
+      showToast("Session is now open for booking.");
+    },
+    [day, showToast],
+  );
+
   const handleOpenSeatMap = useCallback(
     (session) => {
       if (!session?.id) return;
@@ -1033,9 +1053,10 @@ export default function AdminShowtimesPage() {
               onCancelSession={handleCancelSession}
               onRestoreSession={handleRestoreSession}
               onOpenSeatMap={handleOpenSeatMap}
+              onOpenForSale={handleOpenForSale}
               canRestoreSession={isMockApi}
               supportsAdvancedControls={isMockApi}
-              supportsSeatMap={isMockApi}
+              supportsSeatMap={true}
               mockMode={isMockApi}
             />
           ) : null

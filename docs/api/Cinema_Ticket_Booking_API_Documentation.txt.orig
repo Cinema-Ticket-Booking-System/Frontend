@@ -1,0 +1,411 @@
+Table of Contents
+Environment	1
+Role and Permission	1
+Authentication & Account APIs (Modules: auth, user)	1
+1. Bootstrap CSRF Token	1
+2. Register User	2
+3. Login	2
+4. Refresh Session Token	3
+5. Logout	3
+6. Logout All Sessions	3
+7. Verify Email	4
+8. Resend Verification	4
+9. Forgot Password	4
+10. Reset Password	5
+11. Get Current User Profile	5
+12. Update User Profile	6
+13. Change User Password	6
+Genres API (Module: genres)	6
+1. Get All Genres	6
+2. Create Genre	7
+3. Show a Genre	7
+4. Update Genre	8
+5. Delete Genre	8
+Seat Holds API (Module: seat-holds)	9
+1. Hold Seats	9
+2. Get My Seat Holds	10
+3. Get Seat Holds by Group	10
+4. Release Seat Hold Group	10
+5. Get Unavailable Seats for Showtime	10
+Booking & Booking Items APIs (Modules: bookings, booking-items)	11
+1. Create Booking	11
+2. List User Bookings	11
+3. Show Specific User Booking	12
+4. List Booking Items	12
+Payment API (Bakong KHQR) (Module: payments)	13
+1. Create Payment & Generate KHQR	13
+2. Get Specific Payment	13
+3. Verify Payment Status	14
+4. List Payments for Booking	14
+Ticket Management & QR Check-in APIs (Module: ticket)	15
+1. Get My Tickets	15
+2. Get Single Ticket	15
+3. Get Tickets by Booking	15
+4. Retrieve Protected QR Code	16
+5. Check-in Ticket	16
+Data Reference & HTTP Status Codes	17
+1. Enum & Status Reference Values	17
+2. Standard HTTP Status Codes	17
+
+Cinema Ticket Booking System API Documentation (Spring Boot)
+Environment
+NameValueTypebase_urlhttp://localhost:8080/api/v1URLswagger_uihttp://localhost:8080/swagger-ui/index.htmlURLopenapi_docshttp://localhost:8080/v3/api-docsURLaccess_token<signed-access-jwt>Bearerrefresh_cookie<HttpOnly-refreshhttps://serviceactivation.google.com/subscription/new/AQCpiIH45k_ASLOLu7meIpiGBvlfHUc-0KTPVq0jwrzqh0v-xe9GEvwEDNgXsAixrYRw-lK67h9Ls3NfTqoX7rVs6A-izF3aKR1J7tnU_NRouAsXo3U9NEYuXc6R5JABNxj6t59L447Pu68jGDsHXsOnNenTLpxp5e7a7NSXob5de8ycS5NXAalznOqMBCfecPsIzHoeb47Fszc9JbatfFBZCQw8AERPrNBa7vYNvn4EHdB8OOZuP-EUQs7SOwzdMzEpmj1fY-CJVuqzFQ==
+-cookie>Cookiecsrf_token<masked-csrf-token>HeaderRole and Permission
+NoRolePermission1ADMINAll (Full system access, manage genres, check-in tickets, manage users & bookings)2STAFFcheck_in_tickets
+view_tickets
+view_bookings
+view_genres3CUSTOMERregister_account
+manage_own_profile
+hold_seats
+create_bookings
+view_own_bookings
+create_payments
+verify_payments
+view_own_tickets
+retrieve_ticket_qr
+view_genresRole: Defines a user's position and overarching access level within the Cinema Ticket Booking System (validated via HS256 JWT).
+Permission: Granted via roles and security rules to specify the exact API actions a user is allowed to perform.
+CSRF & Session Policy: Protected auth mutations require a CSRF bootstrap token (GET /auth/csrf) and credentialed cookies. Login and registration are CSRF-exempt.
+Authentication & Account APIs (Modules: auth, user)
+1. Bootstrap CSRF Token
+Retrieves a CSRF token and sets the browser cookie required before calling CSRF-protected authentication mutations.
+Endpoint/auth/csrfMethodGETHeader Request
+FieldTypeRequiredDescriptionAcceptapplication/jsonYesExpected response formatResult:
+{
+  "headerName": "X-XSRF-TOKEN",
+  "parameterName": "_csrf",
+  "token": "<masked-csrf-token>"
+}
+2. Register User
+Registers a new customer account in the system. Public users cannot assign themselves elevated roles. CSRF exempt.
+Endpoint/auth/registerMethodPOSTHeader Request
+FieldTypeRequiredDescriptionAcceptapplication/jsonYesExpected response formatContent-Typeapplication/jsonYesFormat of the request payloadRequest Body
+FieldTypeRequiredDescriptionnamestringYesThe user's full display nameemailstringYesA valid, unique email address for the userpasswordstringYesThe user's chosen passwordExample Request:
+{
+  "name": "Cinema Customer",
+  "email": "customer@example.test",
+  "password": "<password>"
+}
+3. Login
+Authenticates registered members using email and password, returning an in-memory Bearer access JWT and setting an HttpOnly refresh cookie. CSRF exempt.
+Endpoint/auth/loginMethodPOSTHeader Request
+FieldTypeRequiredDescriptionAcceptapplication/jsonYesExpected response formatContent-Typeapplication/jsonYesFormat of the request payloadRequest Body
+FieldTypeRequiredDescriptionemailstringYesRegistered email addresspasswordstringYesUser passwordExample Request:
+{
+  "email": "customer@example.test",
+  "password": "<password>"
+}
+Result:
+{
+  "accessToken": "<signed-access-jwt>"
+}
+4. Refresh Session Token
+Renews the in-memory Bearer access token using the browser-managed HttpOnly refresh cookie and CSRF header.
+Endpoint/auth/refreshMethodPOSTHeader Request
+FieldTypeRequiredDescriptionCookieHttpOnly refresh cookieYesSent automatically with credentials: "include"X-XSRF-TOKENstringYesMasked CSRF token from /auth/csrfAcceptapplication/jsonYesExpected response formatResult:
+{
+  "accessToken": "<new-signed-access-jwt>"
+}
+5. Logout
+Terminates the current browser session using the refresh cookie and CSRF header.
+Endpoint/auth/logoutMethodPOSTHeader Request
+FieldTypeRequiredDescriptionCookieHttpOnly refresh cookieYesActive session cookieX-XSRF-TOKENstringYesMasked CSRF token from /auth/csrfAcceptapplication/jsonYesExpected response format6. Logout All Sessions
+Revokes all active sessions across all devices for the authenticated user.
+Endpoint/auth/logout-allMethodPOSTHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTCookieHttpOnly refresh cookieYesActive session cookieX-XSRF-TOKENstringYesMasked CSRF token from /auth/csrf7. Verify Email
+Verifies a newly registered user account using the verification token sent via email.
+Endpoint/auth/verify-emailMethodPOSTHeader Request
+FieldTypeRequiredDescriptionX-XSRF-TOKENstringYesMasked CSRF token from /auth/csrfContent-Typeapplication/jsonYesFormat of the request payloadRequest Body
+FieldTypeRequiredDescriptiontokenstringYesVerification token from the email link8. Resend Verification
+Triggers a new email verification link to be sent to the registered account email.
+Endpoint/auth/resend-verificationMethodPOSTHeader Request
+FieldTypeRequiredDescriptionX-XSRF-TOKENstringYesMasked CSRF token from /auth/csrfContent-Typeapplication/jsonYesFormat of the request payloadRequest Body
+FieldTypeRequiredDescriptionemailstringYesAccount email address9. Forgot Password
+Initiates the password recovery process by sending a reset token to the user email. Returns uniform HTTP 200 to prevent account enumeration.
+Endpoint/auth/forgot-passwordMethodPOSTHeader Request
+FieldTypeRequiredDescriptionX-XSRF-TOKENstringYesMasked CSRF token from /auth/csrfContent-Typeapplication/jsonYesFormat of the request payloadRequest Body
+FieldTypeRequiredDescriptionemailstringYesRegistered account email addressExample Request:
+{
+  "email": "customer@example.test"
+}
+10. Reset Password
+Completes password recovery using the reset token and sets a new password.
+Endpoint/auth/reset-passwordMethodPOSTHeader Request
+FieldTypeRequiredDescriptionX-XSRF-TOKENstringYesMasked CSRF token from /auth/csrfContent-Typeapplication/jsonYesFormat of the request payloadRequest Body
+FieldTypeRequiredDescriptiontokenstringYesPassword reset tokennewPasswordstringYesNew password meeting security rulesExample Request:
+{
+  "token": "<reset-token>",
+  "newPassword": "<new-password>"
+}
+11. Get Current User Profile
+Retrieves the authenticated user profile details.
+Endpoint/users/meMethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTAcceptapplication/jsonYesExpected response formatResult:
+{
+  "id": 13,
+  "name": "Cinema Customer",
+  "email": "customer@example.test",
+  "role": "CUSTOMER",
+  "enabled": true,
+  "createdAt": "2026-12-13T05:32:23.292614Z"
+}
+12. Update User Profile
+Partially updates the profile fields of the currently authenticated user.
+Endpoint/users/meMethodPATCHHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTContent-Typeapplication/jsonYesFormat of the request payloadRequest Body
+FieldTypeRequiredDescriptionnamestringNoUpdated display nameExample Request:
+{
+  "name": "Updated Customer"
+}
+13. Change User Password
+Allows an authenticated user to change their current password.
+Endpoint/users/me/passwordMethodPATCHHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTContent-Typeapplication/jsonYesFormat of the request payloadRequest Body
+FieldTypeRequiredDescriptioncurrentPasswordstringYesCurrent account passwordnewPasswordstringYesNew desired passwordExample Request:
+{
+  "currentPassword": "<old>",
+  "newPassword": "<new>"
+}
+Genres API (Module: genres)
+1. Get All Genres
+Retrieves a list of all movie genres in the system. Returns an empty array [] if no data exists.
+Endpoint/genresMethodGETHeader Request
+FieldTypeRequiredDescriptionAcceptapplication/jsonYesRequest JSON response formatResult:
+[
+  {
+    "id": 1,
+    "name": "Action",
+    "description": "Fast-paced movies with fights, chases and stunts"
+  }
+]
+2. Create Genre
+Creates a new movie genre. Genre names are trimmed and must be unique ignoring case (returns 409 Conflict on duplicate).
+Endpoint/genresMethodPOSTHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}Optional*Temporary dev access; intended ADMIN-onlyContent-Typeapplication/jsonYesPayload data formatRequest Body
+FieldTypeRequiredDescriptionnamestringYesNot blank, unique (case-insensitive), max 50 charactersdescriptionstringNoOptional description, max 255 characters (nullable)Example Request:
+{
+  "name": "Comedy",
+  "description": "Light-hearted movies meant to make you laugh"
+}
+Result (201 Created):
+{
+  "id": 2,
+  "name": "Comedy",
+  "description": "Light-hearted movies meant to make you laugh"
+}
+3. Show a Genre
+Retrieves detailed information of a specific movie genre using its numeric ID.
+Endpoint/genres/{id}MethodGETPath Parameter
+FieldTypeRequiredDescriptionidintegerYesNumeric unique identifier of the genreResult (200 OK):
+{
+  "id": 1,
+  "name": "Action",
+  "description": "Fast-paced movies with fights, chases and stunts"
+}
+4. Update Genre
+Replaces/updates an existing genre record using its ID. Send both name and description so description is not cleared.
+Endpoint/genres/{id}MethodPUTHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}Optional*Temporary dev access; intended ADMIN-onlyContent-Typeapplication/jsonYesPayload data formatPath Parameter
+FieldTypeRequiredDescriptionidintegerYesNumeric unique identifier of the genreRequest Body
+FieldTypeRequiredDescriptionnamestringYesNot blank, unique (case-insensitive), max 50 charactersdescriptionstringNoOptional description, max 255 charactersExample Request:
+{
+  "name": "Action & Adventure",
+  "description": "Updated description"
+}
+Result (200 OK):
+{
+  "id": 1,
+  "name": "Action & Adventure",
+  "description": "Updated description"
+}
+5. Delete Genre
+Deletes a specific movie genre from the system. Returns HTTP 204 No Content on success.
+Endpoint/genres/{id}MethodDELETEHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}Optional*Temporary dev access; intended ADMIN-onlyPath Parameter
+FieldTypeRequiredDescriptionidintegerYesNumeric unique identifier of the genreSeat Holds API (Module: seat-holds)
+1. Hold Seats
+Temporarily holds selected seats for a showtime for the current authenticated user prior to creating a booking.
+Endpoint/seat-holdsMethodPOSTHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTContent-Typeapplication/jsonYesJSON payload formatRequest Body (HoldSeatsRequest)
+FieldTypeRequiredDescriptionshowtimeIdLongYesID of the target movie showtimeseatIdsList<Long>YesNon-empty list of seat IDs to hold (items not null)Example Request:
+{
+  "showtimeId": 5,
+  "seatIds": [101, 102]
+}
+Result (201 Created — List<SeatHoldResponse>):
+[
+  {
+    "id": 41,
+    "holdGroupId": "550e8400-e29b-41d4-a716-446655440000",
+    "userId": 13,
+    "showtimeId": 5,
+    "seatId": 101,
+    "status": "ACTIVE",
+    "expiresAt": "2026-12-16T09:50:00Z",
+    "createdAt": "2026-12-16T09:40:00Z"
+  }
+]
+2. Get My Seat Holds
+Lists all active and historical seat holds belonging to the currently authenticated user.
+Endpoint/seat-holds/meMethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWT3. Get Seat Holds by Group
+Retrieves all seat holds associated with a specific hold group UUID (user-scoped).
+Endpoint/seat-holds/group/{holdGroupId}MethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTPath Parameter
+FieldTypeRequiredDescriptionholdGroupIdUUIDYesUnique identifier of the seat-hold group4. Release Seat Hold Group
+Releases all held seats within the specified hold group back to availability. Returns HTTP 204 No Content.
+Endpoint/seat-holds/group/{holdGroupId}MethodDELETEHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTPath Parameter
+FieldTypeRequiredDescriptionholdGroupIdUUIDYesUnique identifier of the seat-hold group to release5. Get Unavailable Seats for Showtime
+Returns a list of seat IDs (List<Long>) that are currently held or booked for a given showtime.
+Endpoint/seat-holds/showtimes/{showtimeId}/unavailable-seatsMethodGETPath Parameter
+FieldTypeRequiredDescriptionshowtimeIdLongYesUnique identifier of the movie showtimeResult (200 OK):
+[101, 102, 115]
+Booking & Booking Items APIs (Modules: bookings, booking-items)
+1. Create Booking
+Creates a booking for the current user from an active seat-hold group and sets a payment deadline.
+Endpoint/bookingsMethodPOSTHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTContent-Typeapplication/jsonYesJSON payload formatRequest Body (CreateBookingRequest)
+FieldTypeRequiredDescriptionholdGroupIdUUIDYesActive seat-hold group UUID created via /seat-holdsExample Request:
+{
+  "holdGroupId": "550e8400-e29b-41d4-a716-446655440000"
+}
+Result (201 Created — BookingResponse):
+{
+  "id": 10,
+  "bookingCode": "BK-20261216-0010",
+  "userId": 13,
+  "showtimeId": 5,
+  "totalAmount": 16.00,
+  "currency": "USD",
+  "status": "PENDING_PAYMENT",
+  "paymentDeadline": "2026-12-16T09:55:00Z",
+  "createdAt": "2026-12-16T09:41:00Z",
+  "updatedAt": "2026-12-16T09:41:00Z"
+}
+2. List User Bookings
+Lists all bookings owned by the currently authenticated user.
+Endpoint/bookings/meMethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWT3. Show Specific User Booking
+Retrieves detailed information about a single booking owned by the current user.
+Endpoint/bookings/me/{bookingId}MethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTPath Parameter
+FieldTypeRequiredDescriptionbookingIdLongYesUnique identifier of the booking4. List Booking Items
+Lists individual seat items belonging to a specific booking (scoped to the current user).
+Endpoint/booking-items/booking/{bookingId}MethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTPath Parameter
+FieldTypeRequiredDescriptionbookingIdLongYesUnique identifier of the bookingResult (200 OK — List<BookingItemResponse>):
+[
+  {
+    "id": 12,
+    "bookingId": 10,
+    "showtimeId": 5,
+    "seatId": 101,
+    "price": 8.00,
+    "createdAt": "2026-12-16T09:41:00Z"
+  }
+]
+Payment API (Bakong KHQR) (Module: payments)
+1. Create Payment & Generate KHQR
+Creates a payment transaction for a pending booking and returns Bakong KHQR payload strings and Base64 QR image data.
+Endpoint/paymentsMethodPOSTHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTContent-Typeapplication/jsonYesJSON payload formatRequest Body (CreatePaymentRequest)
+FieldTypeRequiredDescriptionbookingIdLongYesTarget booking ID to pay forpaymentMethodStringYesPayment method identifier (max 30 chars, e.g., BAKONG_KHQR)idempotencyKeyStringYesUnique client-generated key to prevent duplicate charges (max 100 chars)Example Request:
+{
+  "bookingId": 10,
+  "paymentMethod": "BAKONG_KHQR",
+  "idempotencyKey": "pay-bk10-9f8e7d6c"
+}
+Result (201 Created — PaymentQrResponse):
+{
+  "paymentId": 25,
+  "bookingId": 10,
+  "amount": 16.00,
+  "currency": "USD",
+  "status": "PENDING",
+  "qrString": "00020101021229370016abaakhppxxx@abaa...",
+  "qrImageBase64": "data:image/png;base64,iVBORw0KGgo...",
+  "md5": "a1b2c3d4e5f67890abcdef1234567890",
+  "expiresAt": "2026-12-16T09:55:00Z"
+}
+2. Get Specific Payment
+Retrieves payment record details owned by the current user.
+Endpoint/payments/me/{id}MethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTPath Parameter
+FieldTypeRequiredDescriptionidLongYesUnique payment ID3. Verify Payment Status
+Verifies the transaction status (PENDING, SUCCESS, SUCCESS_LATE, FAILED, EXPIRED, REFUNDED) and confirms the booking upon payment success.
+Endpoint/payments/me/{id}/verifyMethodPOSTHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTPath Parameter
+FieldTypeRequiredDescriptionidLongYesUnique payment ID to verifyResult (200 OK — PaymentStatusResponse):
+{
+  "paymentId": 25,
+  "bookingId": 10,
+  "amount": 16.00,
+  "currency": "USD",
+  "paymentStatus": "SUCCESS",
+  "bookingStatus": "CONFIRMED",
+  "transactionHash": "0x98ab76cd54ef...",
+  "message": "Payment verified and booking confirmed"
+}
+4. List Payments for Booking
+Lists all payment attempts associated with a specific booking owned by the current user.
+Endpoint/payments/me/booking/{bookingId}-seatsMethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTPath Parameter
+FieldTypeRequiredDescriptionbookingIdLongYesUnique identifier of the bookingTicket Management & QR Check-in APIs (Module: ticket)
+1. Get My Tickets
+Returns all issued tickets for the currently authenticated user as an array.
+Endpoint/tickets/meMethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTResult (200 OK):
+[
+  {
+    "id": 1,
+    "bookingItemId": 12,
+    "checkedIn": false,
+    "checkedInAt": null
+  }
+]
+2. Get Single Ticket
+Retrieves details for a single ticket owned by the authenticated user. Returns 404 if missing or not owned.
+Endpoint/tickets/{id}MethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTPath Parameter
+FieldTypeRequiredDescriptionidLongYesNumeric ticket ID (not booking ID)Result (200 OK):
+{
+  "id": 1,
+  "bookingItemId": 12,
+  "checkedIn": false,
+  "checkedInAt": null
+}
+3. Get Tickets by Booking
+Returns an array of issued tickets belonging to a specific booking owned by the current user.
+Endpoint/bookings/{id}/ticketsMethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTPath Parameter
+FieldTypeRequiredDescriptionidLongYesNumeric booking ID4. Retrieve Protected QR Code
+Streams binary PNG QR image data (Content-Type: image/png, Cache-Control: no-store) for an eligible paid, unused ticket.
+Endpoint/tickets/{id}/qrMethodGETHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer access JWTPath Parameter
+FieldTypeRequiredDescriptionidLongYesNumeric ticket ID5. Check-in Ticket
+Validates and consumes a ticket once during the check-in window (30 minutes before showtime through 15 minutes after start). Restricted to STAFF or ADMIN roles.
+Endpoint/tickets/check-inMethodPOSTHeader Request
+FieldTypeRequiredDescriptionAuthorizationBearer {{access_token}}YesValid Bearer JWT for STAFF or ADMINContent-Typeapplication/jsonYesJSON payload formatRequest Body
+FieldTypeRequiredDescriptionticketCodestringYesScanned ticket credential starting with TKT- followed by 43 URL-safe Base64 charactersExample Request:
+{
+  "ticketCode": "<scanned-ticket-code>"
+}
+Result (200 OK):
+{
+  "ticketId": 1,
+  "bookingItemId": 12,
+  "checkedIn": true,
+  "checkedInAt": "2026-12-14T10:00:00Z",
+  "checkedInBy": 14,
+  "message": "Ticket checked in successfully"
+}
+Data Reference & HTTP Status Codes
+1. Enum & Status Reference Values
+Reference enums used across bookings, seat holds, payments, and user roles in the Cinema Ticket Booking System:
+Enum KeyAllowed ValuesDescriptionRoleCUSTOMER, STAFF, ADMINUser role claims encoded in HS256 JWTSeatHoldStatusACTIVE, RELEASED, EXPIRED, BOOKEDLifecycle states for temporary seat holdsPaymentStatusPENDING, SUCCESS, SUCCESS_LATE, FAILED, EXPIRED, REFUNDEDBakong KHQR transaction verification statusesBookingStatusPENDING_PAYMENT, CONFIRMED, CANCELLED, EXPIREDBooking lifecycle states2. Standard HTTP Status Codes
+StatusMeaningFrontend Action200 / 201 / 204SuccessHandle response body or empty 204 response according to endpoint contract.400 Bad RequestValidation / format errorHighlight invalid form fields, malformed JSON, or invalid ID/token format.401 UnauthorizedInvalid or expired authTrigger single controlled token refresh or redirect user to sign in.403 ForbiddenInsufficient role or CSRF errorDisplay permission denied message; verify CSRF header on auth mutations.404 Not FoundResource missing or unownedDisplay resource unavailable message and refresh list state if applicable.409 ConflictDuplicate or business rule conflictShow conflict message (e.g., duplicate genre name, duplicate ticket scan, or outside check-in window).429 Too Many RequestsRate limit exceededRespect Retry-After header and avoid automatic rapid retries.5xx Server ErrorUnexpected backend failureDisplay recoverable error without exposing internals or blindly retrying mutations.
+
+
+Page | 1
+Page | 1

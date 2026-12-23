@@ -116,7 +116,7 @@ export async function getMyBookings() {
   );
 }
 
-/** GET /bookings/me/{bookingId} — own booking detail. */
+/** GET /bookings/me/{bookingId} Ã¢â‚¬â€ own booking detail. */
 export async function getMyBooking(bookingId) {
   const viewer = readStoredSession()?.user || null;
   const { data } = await apiClient.get(
@@ -306,12 +306,12 @@ export async function getBookings() {
   });
 }
 
-export async function createBooking({ holdGroupId } = {}) {
-  const { data } = await apiClient.post("/bookings", { holdGroupId });
+export async function createBooking({ holdGroupId } = {}) { const normalizedHoldGroupId = String(holdGroupId ?? "").trim(); if (!normalizedHoldGroupId) throw new Error("holdGroupId is required to create a booking.");
+  const { data } = await apiClient.post("/bookings", { holdGroupId: normalizedHoldGroupId });
   return data;
 }
 
-// POS/manual sale is not documented; live /bookings only accepts { holdGroupId }.
+// POS/manual sale is not documented; live /bookings only accepts { holdGroupId: normalizedHoldGroupId }.
 export async function createPosBooking() {
   throw unsupportedLiveApi("POS manual booking");
 }

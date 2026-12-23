@@ -5,6 +5,7 @@ import {
   readAccessToken,
   setAccessToken,
 } from "./authStorage";
+import { createCsrfStore } from "./csrf";
 
 const ENV = import.meta.env ?? {};
 const LOCAL_API_BASE_URL = ENV.DEV
@@ -73,8 +74,8 @@ const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
   withCredentials: true,
-  xsrfCookieName: "XSRF-TOKEN",
-  xsrfHeaderName: "X-XSRF-TOKEN",
+  // One XSRF mechanism: the /auth/csrf token, not axios cookie mirroring.
+  xsrfCookieName: null,
   headers: {
     "Content-Type": "application/json",
   },
@@ -120,20 +121,23 @@ export function normalizeApiError(error) {
 // CSRF — required by /auth/refresh and /auth/logout
 // ---------------------------------------------------------------------------
 
-let csrfToken = null;
-
-async function fetchCsrfToken() {
-  if (csrfToken) return csrfToken;
+const csrfStore = createCsrfStore(async () => {
   const { data } = await axios.get(`${API_BASE_URL}/auth/csrf`, {
     withCredentials: true,
     timeout: 10000,
   });
-  csrfToken = {
-    headerName: data?.headerName || "X-XSRF-TOKEN",
-    token: data?.token || null,
-  };
-  return csrfToken;
-}
+  return data;
+});
+
+export const invalidateCsrfToken = () => csrfStore.invalidate();
+
+// These calls start, rotate or end a session, so the cached token is stale.
+const SESSION_BOUNDARY_ENDPOINTS = [
+  "/auth/login",
+  "/auth/logout",
+  "/auth/logout-all",
+  "/auth/reset-password",
+];
 
 // ---------------------------------------------------------------------------
 // Refresh — isRefreshing + failedQueue so concurrent 401s share one refresh
@@ -161,13 +165,15 @@ function redirectToLogin() {
 }
 
 async function requestNewAccessToken() {
-  const { headerName, token } = await fetchCsrfToken();
-  const headers = token ? { [headerName]: token } : {};
+  const { headerName, token } = await csrfStore.get();
+  const headers = { [headerName]: token };
   const { data } = await axios.post(`${API_BASE_URL}/auth/refresh`, null, {
     withCredentials: true,
     timeout: 10000,
     headers,
+    xsrfCookieName: null,
   });
+  csrfStore.invalidate();
   const accessToken = data?.accessToken;
   if (!accessToken) {
     throw new Error("Refresh response did not include an access token.");
@@ -177,7 +183,7 @@ async function requestNewAccessToken() {
   return accessToken;
 }
 
-export async function refreshAccessToken() {
+export async function refreshAccessToken({ redirect = true } = {}) {
   if (isRefreshing) {
     return new Promise((resolve, reject) => {
       failedQueue.push({ resolve, reject });
@@ -191,10 +197,11 @@ export async function refreshAccessToken() {
     return accessToken;
   } catch (error) {
     const normalized = error?.isApiError ? error : normalizeApiError(error);
+    csrfStore.invalidate();
     processQueue(normalized, null);
     clearSession();
     notifyAuthSession({ type: "expired", reason: "expired" });
-    redirectToLogin();
+    if (redirect) redirectToLogin();
     throw normalized;
   } finally {
     isRefreshing = false;
@@ -245,22 +252,30 @@ apiClient.interceptors.request.use(async (config) => {
     ["post", "put", "patch", "delete"].includes(method) &&
     isCsrfProtectedAuthEndpoint(config.url)
   ) {
-    try {
-      const { headerName, token: csrf } = await fetchCsrfToken();
-      if (csrf) config.headers[headerName] = csrf;
-    } catch {
-      // /auth/csrf re-issues the cookie; failing here lets the request surface
-      // its own 403 instead of blocking the UI.
-    }
+    // A bootstrap failure rejects the mutation; it is not sent or retried.
+    const csrf = await csrfStore.get();
+    config.headers[csrf.headerName] = csrf.token;
   }
 
   return config;
 });
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (matchesEndpoint(response.config?.url, SESSION_BOUNDARY_ENDPOINTS)) {
+      csrfStore.invalidate();
+    }
+    return response;
+  },
   async (error) => {
     const { response, config: originalRequest } = error;
+
+    if (
+      response?.status === 403 &&
+      isCsrfProtectedAuthEndpoint(originalRequest?.url)
+    ) {
+      csrfStore.invalidate();
+    }
 
     const canRefresh =
       response?.status === 401 &&

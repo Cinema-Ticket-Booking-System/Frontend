@@ -367,7 +367,7 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-009 — CSRF bootstrap and cookie lifecycle
 
-- **Status:** PENDING — next recommended task after API-008.
+- **Status:** REVIEW (implemented 2026-12-23; lint, build and single-flight check passed; not live-verified; Sheet sync pending)
 - **Objective:** Reliable CSRF token acquisition/attachment for documented protected auth mutations and refresh/logout.
 - **Scope:** CSRF helper/interceptor only; no role/feature changes.
 - **Dependencies:** API-008 shared transport (coordinate/sequence to avoid conflicting changes); API-006/007.
@@ -378,7 +378,7 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-010 — Login and session restoration
 
-- **Status:** PENDING.
+- **Status:** REVIEW (implemented 2026-12-23; lint and build passed; not live-verified; Sheet sync pending)
 - **Objective:** Make login and page reload restore a valid session from HttpOnly refresh cookie without persisted JWT.
 - **Scope:** AuthProvider initialization sequence, login flow, fetchMe hydration, expiry cleanup. No social login/new UI design.
 - **Dependencies:** API-008, API-009, API-011 baseline; API-007.
@@ -400,7 +400,7 @@ Each task includes objective, scope, dependencies, likely files, implementation 
 
 ### API-012 — Logout and logout-all
 
-- **Status:** PENDING.
+- **Status:** IN PROGRESS (2026-12-23: current-device logout hardened; logout-all UI and failure message need approval; Sheet sync pending)
 - **Objective:** Revoke server session(s) reliably and clear local/cache state with honest degraded behavior.
 - **Scope:** Current-device logout and all-devices service/UI action if approved; preserve page design, may add control in existing navigation/menu only if explicitly approved.
 - **Dependencies:** API-008/009/010.
