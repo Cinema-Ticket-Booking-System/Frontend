@@ -1,14 +1,14 @@
-﻿const ENV = import.meta.env ?? {};
+const ENV = import.meta.env ?? {};
 const API_BASE = String(ENV.VITE_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
 const API_ORIGIN = String(ENV.VITE_API_PROXY_TARGET || "").replace(/\/+$/, "");
 
 function resolveHealthUrl() {
-  if (API_ORIGIN) return API_ORIGIN + API_BASE + "/health";
+  // Relative base (/api/v1) must stay same-origin so the Vercel rewrite / Vite proxy forwards it (no CORS).
   if (/^https?:\/\//i.test(API_BASE)) return API_BASE + "/health";
   if (typeof window !== "undefined") return window.location.origin + API_BASE + "/health";
-  return "https://cinema-ticket-booking-api.onrender.com/api/v1/health";
+  if (API_ORIGIN) return API_ORIGIN + API_BASE + "/health";
+  return "/api/v1/health";
 }
-
 const HEALTH_URL = resolveHealthUrl();
 const INTERVAL_MS = 5 * 60 * 1000;
 const RETRY_MS = 30 * 1000;
