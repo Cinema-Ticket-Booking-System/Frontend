@@ -56,7 +56,9 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [selectedRoleId, setSelectedRoleId] = useState("customer");
-  const [toastMessage, setToastMessage] = useState(null);
+  const [toastMessage, setToastMessage] = useState(
+    () => location.state?.notice || null,
+  );
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -92,9 +94,8 @@ export default function LoginPage() {
 
   const handleForgotKey = () => {
     setError("");
-    setToastMessage({
-      title: "Demo passkey is password123, or pick a Fast Role below.",
-      tag: "HINT",
+    navigate("/forgot-password", {
+      state: { email: email.trim() },
     });
   };
 

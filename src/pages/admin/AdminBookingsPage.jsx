@@ -22,7 +22,7 @@ import {
   SplitInspectorLayout,
   StatusBadge,
 } from "../../components/admin";
-import { cinemaService } from "../../services/cinemaService";
+import { cinemaService, isMockApi } from "../../services/cinemaService";
 import { useAuth } from "../../context/useAuth";
 import LiveTicketInspector from "../../components/admin/bookings/LiveTicketInspector";
 import GateScannerModal from "../../components/admin/bookings/GateScannerModal";
@@ -91,8 +91,8 @@ export default function AdminBookingsPage() {
     let active = true;
     Promise.all([
       cinemaService.getBookings(),
-      cinemaService.getMovies(),
-      cinemaService.getDashboardMetrics(),
+      cinemaService.getMovies().catch(() => []),
+      cinemaService.getDashboardMetrics().catch(() => null),
     ])
       .then(([bookingsRes, moviesRes, dashRes]) => {
         if (!active) return;
@@ -158,19 +158,24 @@ export default function AdminBookingsPage() {
 
   const statusCounts = useMemo(() => {
     let confirmed = 0;
+    let pendingPayment = 0;
     let held = 0;
     let checkedIn = 0;
     let refunded = 0;
     for (const b of searchAndDateScoped) {
       const s = normalizeBookingStatus(b.status);
       if (s === "CONFIRMED") confirmed += 1;
+      else if (s === "PENDING_PAYMENT") pendingPayment += 1;
       else if (s === "HELD") held += 1;
       else if (s === "CHECKED_IN") checkedIn += 1;
-      else if (s === "REFUNDED") refunded += 1;
+      else if (s === "REFUNDED" || s === "CANCELLED" || s === "EXPIRED") {
+        refunded += 1;
+      }
     }
     return {
       ALL: searchAndDateScoped.length,
       CONFIRMED: confirmed,
+      PENDING_PAYMENT: pendingPayment,
       HELD: held,
       CHECKED_IN: checkedIn,
       REFUNDED: refunded,
@@ -179,6 +184,12 @@ export default function AdminBookingsPage() {
 
   const filteredBookings = useMemo(() => {
     if (statusFilter === "ALL") return searchAndDateScoped;
+    if (statusFilter === "REFUNDED") {
+      return searchAndDateScoped.filter((b) => {
+        const s = normalizeBookingStatus(b.status);
+        return s === "REFUNDED" || s === "CANCELLED" || s === "EXPIRED";
+      });
+    }
     return searchAndDateScoped.filter(
       (b) => normalizeBookingStatus(b.status) === statusFilter,
     );
@@ -215,17 +226,19 @@ export default function AdminBookingsPage() {
       const s = normalizeBookingStatus(b.status);
       return s === "CONFIRMED" || s === "CHECKED_IN";
     });
-    const heldOrders = bookings.filter(
-      (b) => normalizeBookingStatus(b.status) === "HELD",
-    );
+    const heldOrders = bookings.filter((b) => {
+      const s = normalizeBookingStatus(b.status);
+      return s === "HELD" || s === "PENDING_PAYMENT";
+    });
     const checkedInOrders = bookings.filter(
       (b) =>
         normalizeBookingStatus(b.status) === "CHECKED_IN" ||
         Boolean(b.gateValidation?.validated),
     );
-    const refundedOrders = bookings.filter(
-      (b) => normalizeBookingStatus(b.status) === "REFUNDED",
-    );
+    const refundedOrders = bookings.filter((b) => {
+      const s = normalizeBookingStatus(b.status);
+      return s === "REFUNDED" || s === "CANCELLED" || s === "EXPIRED";
+    });
 
     const grossRevenue = activeOrders.reduce(
       (sum, b) => sum + Number(b.pricingBreakdown?.total || 0),
@@ -274,9 +287,18 @@ export default function AdminBookingsPage() {
     () => [
       { id: "ALL", label: "All", count: statusCounts.ALL },
       { id: "CONFIRMED", label: "Confirmed", count: statusCounts.CONFIRMED },
+      {
+        id: "PENDING_PAYMENT",
+        label: "Pending Payment",
+        count: statusCounts.PENDING_PAYMENT,
+      },
       { id: "HELD", label: "Held", count: statusCounts.HELD },
       { id: "CHECKED_IN", label: "Checked-in", count: statusCounts.CHECKED_IN },
-      { id: "REFUNDED", label: "Refunded", count: statusCounts.REFUNDED },
+      {
+        id: "REFUNDED",
+        label: "Cancelled / Refunded",
+        count: statusCounts.REFUNDED,
+      },
     ],
     [statusCounts],
   );
@@ -317,9 +339,78 @@ export default function AdminBookingsPage() {
   // to keep movie/hall/showtime fields rendered in the inspector.
   const admitBooking = async (
     booking,
-    turnstile = "Turnstile A",
+    turnstile = "Scanner",
     seatId = null,
+    scannedCode = null,
   ) => {
+    if (!booking && scannedCode) {
+      await cinemaService.checkInTicket(scannedCode);
+      return null;
+    }
+    const ticketEntries = Array.isArray(booking.ticketEntries)
+      ? booking.ticketEntries
+      : [];
+    if (ticketEntries.length > 0 && booking.documentedBackend) {
+      const targets = ticketEntries.filter((entry) =>
+        seatId
+          ? entry.seatId === seatId && !entry.checkedIn
+          : !entry.checkedIn,
+      );
+      if (targets.length === 0) return booking;
+      const checkedAt = new Map();
+      for (const target of targets) {
+        const ticketCode = scannedCode || target.ticketCode;
+        if (!ticketCode) {
+          throw new Error(
+            "Scan the protected ticket QR code to check in this ticket.",
+          );
+        }
+        const response = await cinemaService.checkInTicket(ticketCode);
+        checkedAt.set(target.id, response.checkedInAt || new Date().toISOString());
+      }
+      const clock = (iso) => {
+        const date = new Date(iso);
+        return Number.isNaN(date.getTime())
+          ? String(iso || "").slice(11, 19)
+          : date.toTimeString().slice(0, 8);
+      };
+      const nextEntries = ticketEntries.map((entry) =>
+        checkedAt.has(entry.id)
+          ? { ...entry, checkedIn: true, checkedInAt: checkedAt.get(entry.id) }
+          : entry,
+      );
+      const seatValidations = { ...(booking.gateValidation?.seatValidations || {}) };
+      for (const target of targets) {
+        const stamp = checkedAt.get(target.id);
+        seatValidations[target.seatId] = {
+          timestamp: clock(stamp),
+          turnstile,
+        };
+      }
+      const checkedInSeats = nextEntries
+        .filter((entry) => entry.checkedIn)
+        .map((entry) => entry.seatId);
+      const allChecked =
+        nextEntries.length > 0 && nextEntries.every((entry) => entry.checkedIn);
+      const lastCheckedAt = [...checkedAt.values()].sort().at(-1);
+      const updated = {
+        ...booking,
+        ticketEntries: nextEntries,
+        status: allChecked
+          ? "CHECKED_IN"
+          : booking.backendStatus || booking.status,
+        gateValidation: {
+          ...booking.gateValidation,
+          validated: allChecked,
+          timestamp: clock(lastCheckedAt),
+          turnstile,
+          checkedInSeats,
+          seatValidations,
+        },
+      };
+      syncUpdatedBooking(updated);
+      return updated;
+    }
     const updated = await cinemaService.checkInBooking(
       booking.orderId,
       turnstile,
@@ -330,17 +421,26 @@ export default function AdminBookingsPage() {
   };
 
   const handleCheckIn = async (booking) => {
+    if (!isMockApi) {
+      showToast("Use the QR Scanner to check in — ticket codes are only in the QR.", "amber");
+      return;
+    }
+    const st = normalizeBookingStatus(booking?.status);
+    if (st !== "CONFIRMED") {
+      showToast("Ticket not issued - booking is " + st + ".", "rose");
+      return;
+    }
     setActionLoading(true);
     try {
-      const updated = await admitBooking(booking, "Turnstile A");
+      const updated = await admitBooking(booking, "Scanner");
       const admission = getAdmissionSummary(updated);
       showToast(
         admission.totalSeats > 1
-          ? `${updated.orderId} checked in — ${admission.admittedCount}/${admission.totalSeats} seats admitted at Turnstile A.`
-          : `${updated.orderId} checked in at Turnstile A.`,
+          ? `${updated.orderId} checked in — ${admission.admittedCount}/${admission.totalSeats} seats checked in.`
+          : `${updated.orderId} checked in.`,
       );
     } catch (err) {
-      showToast(err?.message || "Failed to validate gate entry.", "rose");
+      showToast(err?.message || "Check-in failed.", "rose");
     } finally {
       setActionLoading(false);
     }
@@ -359,18 +459,39 @@ export default function AdminBookingsPage() {
     );
   }, []);
 
-  const handleGateAdmit = async (booking, turnstile, seatId = null) => {
+  const handleGateAdmit = async (
+    booking,
+    turnstile,
+    seatId = null,
+    scannedCode = null,
+  ) => {
     try {
-      const updated = await admitBooking(booking, turnstile, seatId);
+      const updated = await admitBooking(
+        booking,
+        turnstile,
+        seatId,
+        scannedCode,
+      );
+      if (!updated) {
+        showToast(`${scannedCode} checked in.`);
+        return null;
+      }
       const admission = getAdmissionSummary(updated);
+      const verifiedCode =
+        scannedCode ||
+        updated.ticketEntries?.find(
+          (entry) => entry.seatId === seatId && entry.checkedIn,
+        )?.ticketCode ||
+        updated.ticketCode ||
+        updated.orderId;
       showToast(
         seatId
-          ? `Seat ${seatId} on ${updated.ticketCode || updated.orderId} admitted at ${turnstile} (${admission.admittedCount}/${admission.totalSeats}).`
-          : `${updated.ticketCode || updated.orderId} admitted at ${turnstile} — ${admission.admittedCount}/${admission.totalSeats} seats.`,
+          ? `Seat ${seatId} on ${verifiedCode} checked in (${admission.admittedCount}/${admission.totalSeats}).`
+          : `${verifiedCode} checked in — ${admission.admittedCount}/${admission.totalSeats} seats.`,
       );
       return updated;
     } catch (err) {
-      showToast(err?.message || "Gate validation failed.", "rose");
+      showToast(err?.message || "Check-in failed.", "rose");
       throw err;
     }
   };
@@ -378,6 +499,17 @@ export default function AdminBookingsPage() {
   const handleReleaseHold = async (booking) => {
     setActionLoading(true);
     try {
+      if (!isMockApi && booking?.holdGroupId) {
+        await cinemaService.releaseHoldGroup(booking.holdGroupId);
+        setBookings((prev) =>
+          prev.filter((item) => item.orderId !== booking.orderId),
+        );
+        if (selectedOrderId === booking.orderId) {
+          setSelectedOrderId(null);
+        }
+        showToast(`Released held seats for ${booking.orderId}.`, "amber");
+        return;
+      }
       const updated = await cinemaService.releaseBookingHold(booking.orderId);
       syncUpdatedBooking(updated);
       showToast(`Released held seats for ${updated.orderId}.`, "amber");
@@ -405,7 +537,7 @@ export default function AdminBookingsPage() {
   const handleCreateManualBooking = async (payload) => {
     setActionLoading(true);
     try {
-      const created = await cinemaService.createBooking(payload);
+      const created = await cinemaService.createPosBooking(payload);
       setBookings((prev) => [created, ...prev]);
       setSelectedOrderId(created.orderId);
       setStatusFilter("ALL");
@@ -451,7 +583,7 @@ export default function AdminBookingsPage() {
 
   const handleOpenScanner = (booking) => {
     if (!canScanGate) {
-      showToast("Gate scanning requires the Scanner or Admin role.", "rose");
+      showToast("Ticket scanning requires the Scanner or Admin role.", "rose");
       return;
     }
     const target = booking || activeBooking;
@@ -522,13 +654,13 @@ export default function AdminBookingsPage() {
             disabled={!canScanGate}
             title={
               canScanGate
-                ? "Open the live gate QR scanner"
+                ? "Open the live QR scanner"
                 : "Scanner or Admin role required"
             }
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition"
           >
             <ScanLine className="w-3.5 h-3.5" />
-            <span>Gate Scanner</span>
+            <span>QR Scanner</span>
           </button>
 
           <button
@@ -565,6 +697,18 @@ export default function AdminBookingsPage() {
           >
             Dismiss
           </button>
+        </div>
+      )}
+
+      {/* Live-mode scope notice */}
+      {!isMockApi && !error && (
+        <div className="print:hidden rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200/90 flex items-center justify-between gap-3">
+          <span>
+            Live mode: showing all bookings (<code>/bookings/me</code>) and
+            active seat holds (<code>/seat-holds/me</code>) for the signed-in
+            account. An all-users admin ledger endpoint is not yet exposed by
+            the backend.
+          </span>
         </div>
       )}
 
@@ -610,7 +754,7 @@ export default function AdminBookingsPage() {
 
         <KpiCard
           loading={loading}
-          label="Turnstile Check-In"
+          label="Ticket Check-In"
           value={kpis.checkedInCount}
           delta={`${kpis.checkInRate}%`}
           deltaTone="emerald"
@@ -717,7 +861,7 @@ export default function AdminBookingsPage() {
                   <th className="py-3 px-2.5 whitespace-nowrap">Total</th>
                   <th className="py-3 px-2.5 whitespace-nowrap">State</th>
                   <th className="py-3 pl-2 pr-4 text-right whitespace-nowrap">
-                    Gate
+                    Check-In
                   </th>
                 </tr>
               </thead>
@@ -746,6 +890,7 @@ export default function AdminBookingsPage() {
                     const isSelected = activeBooking?.orderId === booking.orderId;
                     const status = normalizeBookingStatus(booking.status);
                     const isHeld = status === "HELD";
+                    const isConfirmed = status === "CONFIRMED";
                     const admission = getAdmissionSummary(booking);
                     const isCheckedIn = admission.allAdmitted;
                     const fullyRefunded =
@@ -826,7 +971,7 @@ export default function AdminBookingsPage() {
                                       ? `Seat ${seat} refunded & released`
                                       : admittedSeat
                                         ? `Seat ${seat} admitted`
-                                        : `Seat ${seat} pending gate scan`
+                                        : `Seat ${seat} pending check-in`
                                   }
                                   className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-semibold ${
                                     refundedSeat
@@ -875,7 +1020,7 @@ export default function AdminBookingsPage() {
                           </div>
                         </td>
 
-                        {/* Gate Action */}
+                        {/* Check-In Action */}
                         <td
                           className="py-3 pl-2 pr-4 align-middle text-right whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
@@ -902,19 +1047,24 @@ export default function AdminBookingsPage() {
                             <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400">
                               <ShieldCheck className="w-3.5 h-3.5" />
                               <span>
-                                {booking.gateValidation?.turnstile || "Turnstile A"}
+                                {booking.gateValidation?.turnstile || "Checked In"}
                               </span>
+                            </span>
+                          ) : !isConfirmed ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-500">
+                              <span>{status === "EXPIRED" ? "Expired" : status === "PENDING_PAYMENT" ? "Awaiting payment" : status}</span>
                             </span>
                           ) : (
                             <button
                               type="button"
-                              disabled={actionLoading}
+                              disabled={actionLoading || !isMockApi}
+                              title={!isMockApi ? "Use the QR Scanner to check in — ticket codes are only in the QR" : "Quick check-in"}
                               onClick={() => handleCheckIn(booking)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[11px] font-mono font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 transition"
                             >
                               {admission.partiallyAdmitted
                                 ? `In Remaining (${admission.pendingSeats.length})`
-                                : "Quick In"}
+                                : (!isMockApi ? "Use Scanner" : "Quick In")}
                             </button>
                           )}
                         </td>
@@ -1023,7 +1173,7 @@ export default function AdminBookingsPage() {
             null
           }
           role={role}
-          checkerName={user?.name || "Gate Staff"}
+          checkerName={user?.name || "Scanner"}
           auditLog={gateAuditLog}
           onAdmit={handleGateAdmit}
           onLogScan={logGateScan}

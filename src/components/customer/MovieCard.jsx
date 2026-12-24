@@ -49,6 +49,7 @@ export default function MovieCard({
   const formatLabel = movie.formats?.[0] || "";
   const availability = availabilityTone(seatsLeft);
   const soldOut = seatsLeft !== null && seatsLeft !== undefined && seatsLeft <= 0;
+  const bookingUnavailable = soldOut;
 
   const times = (Array.isArray(showtimes) ? showtimes : [])
     .map((entry) => (typeof entry === "string" ? { time: entry } : entry))
@@ -59,7 +60,7 @@ export default function MovieCard({
   const posterInitials = initials(movie.title);
 
   const handleBook = (entry) => {
-    if (soldOut) return;
+    if (bookingUnavailable) return;
     if (onBook) {
       onBook(movie, entry?.time ?? null);
       return;
@@ -168,7 +169,7 @@ export default function MovieCard({
                 <button
                   key={`${movie.id}-${entry.time}`}
                   type="button"
-                  disabled={soldOut}
+                  disabled={bookingUnavailable}
                   onClick={() => handleBook(entry)}
                   className="rounded-md border border-[#1E2436] bg-[#151A23] px-2 py-1 font-mono text-[11px] font-semibold text-[#F8FAFC] transition hover:border-[#F59E0B]/50 hover:text-[#FFC174] disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -183,7 +184,7 @@ export default function MovieCard({
           {onBook ? (
             <button
               type="button"
-              disabled={soldOut}
+              disabled={bookingUnavailable}
               onClick={() => handleBook(times[0] || null)}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#F59E0B] px-3 py-2 text-[12px] font-semibold text-[#0B0E14] transition hover:bg-[#D97706] disabled:cursor-not-allowed disabled:bg-[#1E2436] disabled:text-[#64748B]"
             >

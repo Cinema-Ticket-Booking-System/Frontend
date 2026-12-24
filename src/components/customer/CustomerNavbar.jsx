@@ -19,7 +19,7 @@ const NAV_LINKS = [
   { to: "/coming-soon", label: "Coming Soon" },
 ];
 
-const TICKET_STATUSES = new Set(["CONFIRMED", "HELD"]);
+const TICKET_STATUSES = new Set(["CONFIRMED", "HELD", "PENDING_PAYMENT"]);
 
 function getInitials(name) {
   const parts = String(name || "")
@@ -85,7 +85,7 @@ export default function CustomerNavbar() {
     if (!userId) return undefined;
     let active = true;
     cinemaService
-      .getBookings({ accountId: userId, accountEmail: user?.email })
+      .getMyBookings()
       .then((list) => {
         if (!active) return;
         const count = (Array.isArray(list) ? list : []).reduce((sum, booking) => {

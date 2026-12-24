@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -6,34 +6,27 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  CreditCard,
   Film,
   Loader2,
   Lock,
-  Mail,
-  Phone,
   QrCode,
   RefreshCw,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Ticket,
-  User,
-  Wallet,
   XCircle,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "../../context/useAuth";
-import { cinemaService } from "../../services/cinemaService";
+import { cinemaService, isMockApi } from "../../services/cinemaService";
 import { calculateOrderTotals } from "../../utils/pricingCalculator";
 
 const ACTIVE_HOLD_STORAGE_KEY = "cinelux_active_hold";
+const ACTIVE_PAYMENT_STORAGE_KEY = "cinelux_pending_payment";
 const DEFAULT_HOLD_SECONDS = 300;
-
-const MOCK_CARDS = [
-  { number: "4242 •••• •••• 4242", expiry: "12 / 28", cvv: "888", brand: "VISA" },
-  { number: "5555 •••• •••• 4444", expiry: "09 / 27", cvv: "412", brand: "MC" },
-  { number: "3782 •••••• ••001", expiry: "04 / 29", cvv: "9012", brand: "AMEX" },
-];
+const PAYMENT_POLL_MS = 5000;
+const MAX_PAYMENT_POLL_ATTEMPTS = 24;
 
 const TIER_LABELS = {
   STANDARD: "Standard Rocker",
@@ -42,21 +35,39 @@ const TIER_LABELS = {
   ADA_ACCESSIBLE: "ADA Accessible",
 };
 
-const formatCurrency = (value) => `$${Number(value || 0).toFixed(2)}`;
+function formatCurrency(value, currency = "USD") {
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+    }).format(Number(value || 0));
+  } catch {
+    return String(Number(value || 0).toFixed(2));
+  }
+}
 
 function formatCountdown(totalSeconds) {
   const clamped = Math.max(0, Math.floor(totalSeconds));
   const mins = String(Math.floor(clamped / 60)).padStart(2, "0");
   const secs = String(clamped % 60).padStart(2, "0");
-  return `${mins}:${secs}`;
+  return mins + ":" + secs;
 }
 
-function readStoredHold() {
+function makeIdempotencyKey(bookingId) {
+  const random =
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  return ("pay-bk" + bookingId + "-" + random).slice(0, 100);
+}
+
+function readStoredPending(holdGroupId) {
   try {
-    const raw = sessionStorage.getItem(ACTIVE_HOLD_STORAGE_KEY);
+    const raw = sessionStorage.getItem(ACTIVE_PAYMENT_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.seats) || parsed.seats.length === 0) {
+    if (!parsed?.booking) return null;
+    if (holdGroupId && parsed.holdGroupId && parsed.holdGroupId !== holdGroupId) {
       return null;
     }
     return parsed;
@@ -65,22 +76,25 @@ function readStoredHold() {
   }
 }
 
-function resolveInitialHold(locationState) {
+function resolveInitialHold(locationState, fallbackHold = null) {
   if (
     !locationState ||
-    !locationState.showtimeId ||
+    !locationState.holdGroupId ||
     !Array.isArray(locationState.seats) ||
     locationState.seats.length === 0
   ) {
-    return readStoredHold();
+    return fallbackHold;
   }
 
   const duration = Number(locationState.expiresInSeconds || DEFAULT_HOLD_SECONDS);
-  const expiresAt = Date.now() + duration * 1000;
+  const expiresAt = locationState.expiresAt
+    ? new Date(locationState.expiresAt).getTime()
+    : Date.now() + duration * 1000;
   const holdPayload = {
-    holdCode: locationState.holdCode || "",
+    holdGroupId: locationState.holdGroupId,
+    backendShowtimeId: locationState.backendShowtimeId ?? locationState.showtimeId,
     showtimeId: locationState.showtimeId,
-    seatIds: locationState.seatIds || locationState.seats.map((s) => s.id),
+    seatIds: locationState.seatIds || locationState.seats.map((seat) => seat.id),
     movieId: locationState.movieId || null,
     movieTitle: locationState.movieTitle || null,
     hallName: locationState.hallName || "",
@@ -102,56 +116,72 @@ export default function CheckoutPage() {
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
 
-  const [holdData, setHoldData] = useState(() => resolveInitialHold(location.state));
-  const [secondsLeft, setSecondsLeft] = useState(() => {
-    if (!holdData?.expiresAt) return 0;
-    return Math.max(0, Math.ceil((holdData.expiresAt - Date.now()) / 1000));
-  });
-
+  const [holdData, setHoldData] = useState(() =>
+    resolveInitialHold(location.state),
+  );
+  const [pending, setPending] = useState(() =>
+    readStoredPending(resolveInitialHold(location.state)?.holdGroupId),
+  );
+  const [paymentStatus, setPaymentStatus] = useState(
+    () => pending?.payment?.status || "PENDING",
+  );
+  const [verificationNote, setVerificationNote] = useState("");
+  const [now, setNow] = useState(() => Date.now());
   const [movieInfo, setMovieInfo] = useState(null);
-
-  // Delivery form state
-  const [fullName, setFullName] = useState(user?.name || "Alex Rivera");
-  const [email, setEmail] = useState(user?.email || "alex.rivera@cinelux.com");
-  const [phone, setPhone] = useState(user?.phone || "+1 (555) 234-8901");
-  const [smsOptIn, setSmsOptIn] = useState(true);
-  const [formErrors, setFormErrors] = useState({});
-
-  // Payment method state
-  const [paymentMethod, setPaymentMethod] = useState("card"); // "card" | "wallet" | "cinepass"
-  const [mockCardIndex, setMockCardIndex] = useState(0);
-  const [cardHolder, setCardHolder] = useState(user?.name || "Alex Rivera");
-
-  // Submission state
   const [submitting, setSubmitting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [submitError, setSubmitError] = useState(null);
+  const releasedHoldRef = useRef(false);
+  const verifyingInFlightRef = useRef(false);
+  const navigatedOnSuccessRef = useRef(false);
 
-  // Countdown timer
+  const activeBooking = pending?.booking || null;
+  const activePayment = pending?.payment || null;
+  const activePaymentId = activePayment?.paymentId || null;
+
+  const deadlineCandidates = [
+    holdData?.expiresAt,
+    activePayment?.expiresAt,
+    activeBooking?.paymentDeadline,
+  ]
+    .map((value) => (value ? new Date(value).getTime() : NaN))
+    .filter((value) => Number.isFinite(value) && value > 0);
+  const deadlineAt = deadlineCandidates.length
+    ? Math.min.apply(null, deadlineCandidates)
+    : 0;
+
+  const secondsLeft = deadlineAt
+    ? Math.max(0, Math.ceil((deadlineAt - now) / 1000))
+    : 0;
+  const isExpired = Boolean(holdData) && deadlineAt > 0 && secondsLeft <= 0;
+  const durationSeconds = Number(
+    activeBooking
+      ? Math.max(
+          60,
+          Math.ceil(
+            (deadlineAt - new Date(activeBooking.createdAt || now).getTime()) / 1000,
+          ),
+        )
+      : holdData?.durationSeconds || DEFAULT_HOLD_SECONDS,
+  );
+  const progressPercent = Math.max(
+    0,
+    Math.min(100, (secondsLeft / Math.max(1, durationSeconds)) * 100),
+  );
+
   useEffect(() => {
-    if (!holdData?.expiresAt) return undefined;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
 
-    let releasedOnExpire = false;
-    const tick = () => {
-      const remaining = Math.max(
-        0,
-        Math.ceil((holdData.expiresAt - Date.now()) / 1000),
-      );
-      setSecondsLeft(remaining);
-      if (remaining === 0 && !releasedOnExpire) {
-        releasedOnExpire = true;
-        cinemaService
-          .releaseSeats(holdData.showtimeId, holdData.seatIds)
-          .catch(() => {});
-      }
-    };
+  useEffect(() => {
+    if (!holdData?.holdGroupId || activeBooking || !isExpired) return;
+    if (releasedHoldRef.current) return;
+    releasedHoldRef.current = true;
+    cinemaService.releaseHoldGroup(holdData.holdGroupId).catch(() => {});
+  }, [holdData?.holdGroupId, activeBooking, isExpired]);
 
-    tick();
-    const intervalId = setInterval(tick, 1000);
-    return () => clearInterval(intervalId);
-  }, [holdData?.expiresAt, holdData?.showtimeId, holdData?.seatIds]);
-
-  // Fetch matching movie metadata for Order Summary poster & format
   useEffect(() => {
     let cancelled = false;
     async function loadMovie() {
@@ -161,40 +191,306 @@ export default function CheckoutPage() {
         const label = String(holdData?.showtimeLabel || "").toLowerCase();
         const match =
           (holdData?.movieId &&
-            movies.find((m) => m.id === holdData.movieId)) ||
-          movies.find((m) => label.includes(m.title.toLowerCase())) ||
+            movies.find((movie) => movie.id === holdData.movieId)) ||
+          movies.find((movie) => label.includes(movie.title.toLowerCase())) ||
           movies[0];
         setMovieInfo(match || null);
       } catch {
-        // Non-blocking decorative metadata
+        // Decorative metadata only.
       }
     }
-    if (holdData) {
-      loadMovie();
-    }
+    if (holdData) loadMovie();
     return () => {
       cancelled = true;
     };
   }, [holdData]);
 
-  // Shared pricing calculation (FIX-02 parity with SeatSelectionPage)
   const totals = useMemo(
     () => calculateOrderTotals(holdData?.seats || []),
     [holdData?.seats],
   );
 
-  const cinePassBalance = Number(user?.cinePassBalance ?? 50.0);
-  const cinePassCoversTotal = cinePassBalance >= totals.total;
-  const activeCard = MOCK_CARDS[mockCardIndex];
-  const isExpired = Boolean(holdData) && secondsLeft <= 0;
-  const durationSeconds = Number(holdData?.durationSeconds || DEFAULT_HOLD_SECONDS);
-  const progressPercent = Math.max(
-    0,
-    Math.min(100, (secondsLeft / durationSeconds) * 100),
+  const creditedName = user?.name || activeBooking?.customer?.name || "Guest";
+  const creditedEmail = user?.email || activeBooking?.customer?.email || "";
+  const displayCurrency = activeBooking?.currency || "USD";
+  const displayTotal = activeBooking
+    ? Number(activeBooking.totalAmount || 0)
+    : totals.subtotal;
+  // Server-side booking total is authoritative; unit rate = total / ticket count.
+  const serverTicketCount = activeBooking
+    ? Number(activeBooking.ticketCount || activeBooking.seats?.length || totals.ticketCount || 0)
+    : 0;
+  const serverUnitRate = activeBooking && serverTicketCount > 0
+    ? Number(activeBooking.totalAmount || 0) / serverTicketCount
+    : null;
+  const isTimerUrgent = secondsLeft <= 60;
+
+  const persistPending = useCallback((nextPending) => {
+    setPending(nextPending);
+    try {
+      if (nextPending?.booking) {
+        sessionStorage.setItem(
+          ACTIVE_PAYMENT_STORAGE_KEY,
+          JSON.stringify(nextPending),
+        );
+      } else {
+        sessionStorage.removeItem(ACTIVE_PAYMENT_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors.
+    }
+  }, []);
+
+  const clearCheckoutStorage = useCallback(() => {
+    try {
+      sessionStorage.removeItem(ACTIVE_HOLD_STORAGE_KEY);
+      sessionStorage.removeItem(ACTIVE_PAYMENT_STORAGE_KEY);
+    } catch {
+      // Ignore.
+    }
+  }, []);
+
+  const handlePaymentVerified = useCallback(
+    (booking, result) => {
+      if (navigatedOnSuccessRef.current) return;
+      navigatedOnSuccessRef.current = true;
+      setPaymentStatus(result.paymentStatus);
+      clearCheckoutStorage();
+      const bookingCode = booking.bookingCode || String(booking.id);
+      navigate("/my-tickets", {
+        replace: true,
+        state: {
+          justConfirmed: true,
+          newBooking: {
+            orderId: bookingCode,
+            bookingCode,
+            pricingBreakdown: { total: booking.totalAmount },
+            status: result.bookingStatus || "CONFIRMED",
+          },
+          bookingCode,
+        },
+      });
+    },
+    [clearCheckoutStorage, navigate],
   );
 
-  const handleRegenerateCard = () => {
-    setMockCardIndex((prev) => (prev + 1) % MOCK_CARDS.length);
+  const handleStartPayment = async () => {
+    if (!holdData || isExpired || submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      let booking = activeBooking;
+      let idempotencyKey = pending?.idempotencyKey;
+      if (!booking) {
+        booking = await cinemaService.createBooking({
+          holdGroupId: holdData.holdGroupId,
+        });
+        idempotencyKey = makeIdempotencyKey(booking.id);
+        persistPending({
+          holdGroupId: holdData.holdGroupId,
+          booking,
+          idempotencyKey,
+          payment: null,
+        });
+      } else if (!idempotencyKey) {
+        idempotencyKey = makeIdempotencyKey(booking.id);
+        persistPending({
+          holdGroupId: holdData.holdGroupId,
+          booking,
+          idempotencyKey,
+          payment: activePayment,
+        });
+      }
+
+      const PAYABLE = new Set(["PENDING_PAYMENT", "PENDING", "HELD", "AWAITING_PAYMENT"]);
+      const checkBooking = async (b) => {
+        const fresh = await cinemaService.getMyBooking(b.id);
+        const freshStatus = String(fresh?.status || b?.status || "").toUpperCase();
+        const merged = fresh ? { ...b, ...fresh } : b;
+        if (fresh) {
+          booking = merged;
+          persistPending({
+            holdGroupId: holdData.holdGroupId,
+            booking,
+            idempotencyKey,
+            payment: activePayment,
+          });
+        }
+        if (freshStatus && !PAYABLE.has(freshStatus)) {
+          const reason = freshStatus === "CONFIRMED"
+            ? "This booking is already paid and confirmed."
+            : freshStatus === "EXPIRED"
+              ? "This booking has expired. Please select your seats again."
+              : "This booking is no longer awaiting payment (" + freshStatus + ").";
+          throw new Error(reason);
+        }
+        const deadline = merged?.paymentDeadline ? new Date(merged.paymentDeadline).getTime() : 0;
+        if (deadline > 0 && deadline <= Date.now()) {
+          throw new Error("This booking has expired. Please select your seats again.");
+        }
+        return merged;
+      };
+
+      // 1) Refresh the booking status/deadline from the backend before charging.
+      try {
+        booking = await checkBooking(booking);
+      } catch (refreshErr) {
+        const msg = String(refreshErr?.message || "");
+        if (msg.startsWith("This booking")) throw refreshErr;
+      }
+
+      // 2) Reuse any existing payment for this booking instead of creating a duplicate.
+      let existingPayment = null;
+      try {
+        const existing = await cinemaService.getPaymentsForBooking(booking.id);
+        const list = Array.isArray(existing) ? existing : [];
+        existingPayment = list.find((p) => String(p.status || "").toUpperCase() === "SUCCESS") || list.find((p) => String(p.status || "").toUpperCase() === "PENDING") || list[0] || null;
+      } catch {
+        existingPayment = null;
+      }
+
+      let payment = existingPayment;
+      if (!payment) {
+        try {
+          payment = await cinemaService.createPayment({
+            bookingId: booking.id,
+            paymentMethod: "BAKONG_KHQR",
+            idempotencyKey,
+          });
+        } catch (createErr) {
+          if (Number(createErr?.status) === 409) {
+            try {
+              booking = await checkBooking(booking);
+            } catch (statusErr) {
+              if (String(statusErr?.message || "").startsWith("This booking")) throw statusErr;
+            }
+            try {
+              const again = await cinemaService.getPaymentsForBooking(booking.id);
+              const list = Array.isArray(again) ? again : [];
+              payment = list.find((p) => String(p.status || "").toUpperCase() === "SUCCESS") || list.find((p) => String(p.status || "").toUpperCase() === "PENDING") || list[0] || null;
+            } catch {
+              payment = null;
+            }
+          }
+          if (!payment) {
+            if (Number(createErr?.status) === 409) {
+              const st = String(booking?.status || "").toUpperCase();
+              const dl = booking?.paymentDeadline ? new Date(booking.paymentDeadline).getTime() : 0;
+              if (st === "PENDING_PAYMENT" && dl > Date.now()) {
+                throw new Error("Unable to start the payment (server conflict). Please retry, or select seats again to create a new booking.");
+              }
+            }
+            throw createErr;
+          }
+        }
+      }
+
+      persistPending({
+        holdGroupId: holdData.holdGroupId,
+        booking,
+        idempotencyKey,
+        payment,
+      });
+      setPaymentStatus(payment.status || "PENDING");
+      setVerificationNote("");
+      setNow(Date.now());
+    } catch (err) {
+      setSubmitError(
+        err?.message || "Unable to create the booking or generate a KHQR payment.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyPayment = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!activePayment || !activeBooking || verifyingInFlightRef.current) {
+        return { stopPolling: false };
+      }
+      verifyingInFlightRef.current = true;
+      if (!silent) setVerifying(true);
+      if (!silent) setSubmitError(null);
+      try {
+        const result = await cinemaService.verifyPayment(activePayment.paymentId);
+        const nextStatus = String(result.paymentStatus || "PENDING").toUpperCase();
+        setPaymentStatus(nextStatus);
+        if (nextStatus === "SUCCESS" || nextStatus === "SUCCESS_LATE") {
+          persistPending({
+            ...pending,
+            booking: {
+              ...activeBooking,
+              status: result.bookingStatus || "CONFIRMED",
+            },
+            payment: { ...activePayment, status: nextStatus },
+          });
+          handlePaymentVerified(activeBooking, result);
+          return { stopPolling: true };
+        }
+        if (["FAILED", "EXPIRED", "REFUNDED"].includes(nextStatus)) {
+          setSubmitError(result.message || "Payment " + nextStatus.toLowerCase() + ".");
+          persistPending({
+            ...pending,
+            payment: { ...activePayment, status: nextStatus },
+          });
+          return { stopPolling: true };
+        }
+        setVerificationNote(
+          result.message || "Payment is not confirmed yet. Waiting for Bakong…",
+        );
+        return { stopPolling: false };
+      } catch (err) {
+        if (err?.status === 401 || err?.status === 403) {
+          if (!silent) {
+            setSubmitError(err?.message || "Session expired. Please sign in again.");
+          }
+          return { stopPolling: true };
+        }
+        if (!silent) {
+          setSubmitError(err?.message || "Unable to verify the payment.");
+        }
+        return { stopPolling: false };
+      } finally {
+        verifyingInFlightRef.current = false;
+        if (!silent) setVerifying(false);
+      }
+    },
+    [
+      activeBooking,
+      activePayment,
+      pending,
+      persistPending,
+      handlePaymentVerified,
+    ],
+  );
+
+  // Auto-polling removed: verify manually after customer pays (Bakong rate limit).
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    if (!activePayment) {
+      handleStartPayment();
+    } else {
+      handleVerifyPayment();
+    }
+  };
+
+  const handleReleaseHold = async () => {
+    if (releasing || submitting) return;
+    setReleasing(true);
+    try {
+      if (holdData?.holdGroupId && !activeBooking && !releasedHoldRef.current) {
+        releasedHoldRef.current = true;
+        await cinemaService.releaseHoldGroup(holdData.holdGroupId);
+      }
+    } catch {
+      // Navigating back stays available even if the hold already expired.
+    }
+    clearCheckoutStorage();
+    const targetShowtime = holdData?.showtimeId;
+    navigate(
+      targetShowtime ? "/showtimes/" + targetShowtime + "/seats" : "/movies",
+    );
   };
 
   const handleLoadDemoHold = async () => {
@@ -216,10 +512,20 @@ export default function CheckoutPage() {
         setSubmitError("No screening currently has two open seats.");
         return;
       }
+      const holds = await cinemaService.holdSeats(
+        session.id,
+        demoSeats.map((seat) => seat.id),
+      );
+      const firstHold = holds?.[0];
+      if (!firstHold?.holdGroupId) {
+        throw new Error("Unable to create a simulated seat hold.");
+      }
       const nextHold = resolveInitialHold({
-        holdCode: "#HLD-DEMO",
+        holdGroupId: firstHold.holdGroupId,
+        backendShowtimeId: firstHold.showtimeId,
         showtimeId: session.id,
         seatIds: demoSeats.map((seat) => seat.id),
+        expiresAt: firstHold.expiresAt,
         expiresInSeconds: DEFAULT_HOLD_SECONDS,
         movieId: seatMap.movieId,
         movieTitle: seatMap.movieTitle,
@@ -227,119 +533,26 @@ export default function CheckoutPage() {
         showtimeLabel: seatMap.showtimeLabel,
         seats: demoSeats,
       });
+      try {
+        sessionStorage.removeItem(ACTIVE_PAYMENT_STORAGE_KEY);
+      } catch {
+        // Ignore.
+      }
+      setPending(null);
       setHoldData(nextHold);
-      setSecondsLeft(DEFAULT_HOLD_SECONDS);
+      setPaymentStatus("PENDING");
+      setVerificationNote("");
+      releasedHoldRef.current = false;
+      setNow(Date.now());
     } catch (err) {
       setSubmitError(err?.message || "Unable to load a demo hold.");
     }
   };
 
-  const handleReleaseHold = async () => {
-    if (releasing || submitting) return;
-    setReleasing(true);
-    try {
-      if (holdData?.showtimeId && holdData?.seatIds?.length) {
-        await cinemaService.releaseSeats(holdData.showtimeId, holdData.seatIds);
-      }
-    } catch {
-      // Proceed back to seat selection even if mock release throws
-    }
-    try {
-      sessionStorage.removeItem(ACTIVE_HOLD_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
-    const targetShowtime = holdData?.showtimeId;
-    navigate(targetShowtime ? `/showtimes/${targetShowtime}/seats` : "/movies");
-  };
-
-  const validateForm = () => {
-    const errors = {};
-    if (!fullName.trim()) errors.fullName = "Primary ticket holder name is required.";
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      errors.email = "Enter a valid email address for QR delivery.";
-    }
-    if (!phone.trim() || phone.trim().length < 7) {
-      errors.phone = "Enter a valid mobile number for SMS turnstile passes.";
-    }
-    if (paymentMethod === "card" && !cardHolder.trim()) {
-      errors.cardHolder = "Cardholder name is required.";
-    }
-    setFormErrors(errors);
-    return Object.keys(errors).length === 0;
-  };
-
-  const handleConfirmPayment = async (e) => {
-    e.preventDefault();
-    if (!holdData || isExpired || submitting) return;
-    if (paymentMethod === "cinepass" && !cinePassCoversTotal) {
-      setSubmitError("Insufficient CinePass balance for this order.");
-      return;
-    }
-    if (!validateForm()) return;
-
-    setSubmitting(true);
-    setSubmitError(null);
-
-    const paymentLabel =
-      paymentMethod === "card"
-        ? `Simulated ${activeCard.brand} (${activeCard.number.slice(-4)})`
-        : paymentMethod === "wallet"
-          ? "Apple Pay / Google Wallet (Mock)"
-          : "CineLux Student CinePass";
-
-    const gatewayName =
-      paymentMethod === "card"
-        ? "Mock SSL Gate v4.2"
-        : paymentMethod === "wallet"
-          ? "Biometric Pass Token"
-          : "CinePass Ledger";
-
-    try {
-      const booking = await cinemaService.createBooking({
-        holdCode: holdData.holdCode,
-        showtimeId: holdData.showtimeId,
-        seats: holdData.seatIds,
-        accountId: user?.id || null,
-        accountEmail: user?.email || null,
-        customer: {
-          name: fullName.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-          smsOptIn,
-        },
-        payment: {
-          method: paymentLabel,
-          transactionId: `TXN-${Date.now().toString().slice(-6)}`,
-          gateway: gatewayName,
-        },
-      });
-
-      try {
-        sessionStorage.removeItem(ACTIVE_HOLD_STORAGE_KEY);
-      } catch {
-        // Ignore
-      }
-
-      navigate("/my-tickets", {
-        state: {
-          newBooking: booking,
-          seatDetails: holdData.seats,
-          justConfirmed: true,
-        },
-      });
-    } catch (err) {
-      setSubmitError(err?.message || "Payment simulation failed. Please try again.");
-      setSubmitting(false);
-    }
-  };
-
-  // Checkout is tied to a signed-in account so the order lands in that account's tickets
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Empty state if user navigates directly to /checkout without an active hold
   if (!holdData) {
     return (
       <div className="min-h-screen bg-[#0B0E14] px-4 py-16 flex items-center justify-center">
@@ -349,8 +562,8 @@ export default function CheckoutPage() {
           </div>
           <h1 className="text-lg font-bold text-slate-100">No Active Seat Hold</h1>
           <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-            Select your seats in the auditorium map first to reserve a 5-minute
-            checkout hold, or load a sample reservation to preview checkout.
+            Select your seats in the auditorium map first to create a seat-hold
+            group, or load a sample hold to preview the KHQR checkout flow.
           </p>
           <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
             <button
@@ -361,50 +574,63 @@ export default function CheckoutPage() {
               <ArrowLeft className="w-3.5 h-3.5" />
               Select Seats
             </button>
-            <button
-              type="button"
-              onClick={handleLoadDemoHold}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-[#161B26] px-4 py-2.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 transition"
-            >
-              Load Demo Hold
-            </button>
+            {isMockApi && (
+              <button
+                type="button"
+                onClick={handleLoadDemoHold}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-[#161B26] px-4 py-2.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 transition"
+              >
+                Load Demo Hold
+              </button>
+            )}
           </div>
+          {submitError && <p className="mt-4 text-xs text-rose-300">{submitError}</p>}
         </div>
       </div>
     );
   }
 
+  const paymentConfirmed =
+    paymentStatus === "SUCCESS" || paymentStatus === "SUCCESS_LATE";
+  const hasPayment = Boolean(activePayment);
   const steps = [
     { num: 1, label: "1. Showtime", status: "done" },
     {
       num: 2,
-      label: `2. Seats (${holdData.seatIds.join(", ")})`,
+      label: "2. Seats (" + (holdData.seatIds || []).join(", ") + ")",
       status: "done",
     },
-    { num: 3, label: "3. Payment", status: "active" },
-    { num: 4, label: "4. Digital QR", status: "upcoming" },
+    {
+      num: 3,
+      label: "3. KHQR Payment",
+      status: paymentConfirmed ? "done" : "active",
+    },
+    {
+      num: 4,
+      label: "4. Digital Tickets",
+      status: paymentConfirmed ? "active" : "upcoming",
+    },
   ];
-
-  const isTimerUrgent = secondsLeft <= 60;
 
   return (
     <div className="min-h-screen bg-[#0B0E14] relative overflow-hidden pb-16">
-      {/* Subtle Ambient Glow */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 w-[780px] h-[300px] rounded-full bg-amber-500/5 blur-3xl"
       />
 
       <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
-        {/* Top Navigation & 4-Step Progress Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
           <button
             type="button"
-            onClick={() => navigate(`/showtimes/${holdData.showtimeId}/seats`)}
-            className="inline-flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-amber-400 transition w-fit"
+            onClick={handleReleaseHold}
+            disabled={releasing || submitting}
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-amber-400 disabled:opacity-50 transition w-fit"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Seat Selection</span>
+            <span>
+              {releasing ? "Releasing Seats…" : "Back to Seat Selection"}
+            </span>
           </button>
 
           <nav
@@ -414,18 +640,21 @@ export default function CheckoutPage() {
             {steps.map((step, index) => (
               <div key={step.num} className="flex items-center gap-2">
                 <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-medium transition ${
-                    step.status === "active"
+                  className={
+                    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-medium transition " +
+                    (step.status === "active"
                       ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
                       : step.status === "done"
                         ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                        : "border-slate-800 bg-[#111622] text-slate-500"
-                  }`}
+                        : "border-slate-800 bg-[#111622] text-slate-500")
+                  }
                 >
                   {step.status === "done" && (
                     <Check className="w-3 h-3 text-emerald-400" />
                   )}
-                  <span className={step.status === "done" ? "font-mono text-[11px]" : ""}>
+                  <span
+                    className={step.status === "done" ? "font-mono text-[11px]" : ""}
+                  >
                     {step.label}
                   </span>
                 </span>
@@ -437,25 +666,26 @@ export default function CheckoutPage() {
           </nav>
         </div>
 
-        {/* Live 5-Min Hold Timer Bar */}
         <section
           aria-live="polite"
-          className={`mb-6 rounded-xl border p-4 transition-colors ${
-            isExpired
+          className={
+            "mb-6 rounded-xl border p-4 transition-colors " +
+            (isExpired
               ? "border-rose-500/40 bg-rose-950/30"
               : isTimerUrgent
                 ? "border-rose-500/30 bg-[#161B26]"
-                : "border-amber-500/30 bg-[#151A23]"
-          }`}
+                : "border-amber-500/30 bg-[#151A23]")
+          }
         >
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <div
-                className={`mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center border ${
-                  isExpired || isTimerUrgent
+                className={
+                  "mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center border " +
+                  (isExpired || isTimerUrgent
                     ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
-                    : "border-amber-500/40 bg-amber-500/15 text-amber-400"
-                }`}
+                    : "border-amber-500/40 bg-amber-500/15 text-amber-400")
+                }
               >
                 <Clock className="w-4 h-4" />
               </div>
@@ -463,30 +693,58 @@ export default function CheckoutPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-sm font-semibold text-slate-100">
                     {isExpired
-                      ? "Seat Hold Expired"
-                      : "Seats Temporarily Reserved"}
+                      ? activeBooking
+                        ? "Payment Window Expired"
+                        : "Seat Hold Expired"
+                      : activeBooking
+                        ? "Complete KHQR Payment"
+                        : "Seats Temporarily Reserved"}
                   </h2>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider border ${
-                      isExpired
+                    className={
+                      "px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider border " +
+                      (isExpired
                         ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                        : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                    }`}
+                        : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300")
+                    }
                   >
-                    {isExpired ? "EXPIRED" : "HOLD ACTIVE"}
+                    {isExpired
+                      ? "EXPIRED"
+                      : activeBooking
+                        ? "PAYMENT PENDING"
+                        : "HOLD ACTIVE"}
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1">
                   {isExpired ? (
-                    "Your 5-minute reservation window has elapsed. Please return to the seat map to re-select seats."
+                    activeBooking ? (
+                      "The payment deadline for this booking has elapsed. Return to the seat map to create a new reservation."
+                    ) : (
+                      "Your reservation window has elapsed. Please return to the seat map to re-select seats."
+                    )
+                  ) : activeBooking ? (
+                    <>
+                      Booking{" "}
+                      <span className="font-mono font-semibold text-amber-300">
+                        {activeBooking.bookingCode}
+                      </span>{" "}
+                      is waiting for payment of{" "}
+                      <span className="font-mono font-semibold text-amber-300">
+                        {formatCurrency(displayTotal, displayCurrency)}
+                      </span>{" "}
+                      before the deadline.
+                    </>
                   ) : (
                     <>
-                      Held seats{" "}
+                      Hold group{" "}
                       <span className="font-mono font-semibold text-amber-300">
-                        {holdData.seatIds.join(", ")}
+                        {String(holdData.holdGroupId).slice(0, 8)}…
                       </span>{" "}
-                      in {holdData.hallName} will be released to public if timer
-                      expires.
+                      reserves seats{" "}
+                      <span className="font-mono font-semibold text-amber-300">
+                        {(holdData.seatIds || []).join(", ")}
+                      </span>{" "}
+                      in {holdData.hallName}.
                     </>
                   )}
                 </p>
@@ -496,18 +754,19 @@ export default function CheckoutPage() {
             <div className="flex items-center gap-3 ml-auto">
               <div className="text-right">
                 <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                  TIME REMAINING
+                  {activeBooking ? "PAYMENT TIME REMAINING" : "HOLD TIME REMAINING"}
                 </p>
                 <p
-                  className={`text-xl font-mono font-bold tabular-nums ${
-                    isExpired || isTimerUrgent ? "text-rose-400" : "text-amber-400"
-                  }`}
+                  className={
+                    "text-xl font-mono font-bold tabular-nums " +
+                    (isExpired || isTimerUrgent ? "text-rose-400" : "text-amber-400")
+                  }
                 >
                   {formatCountdown(secondsLeft)}{" "}
                   <span className="text-xs font-normal text-slate-500">min</span>
                 </p>
               </div>
-              {isExpired && (
+              {isExpired && !activeBooking && (
                 <button
                   type="button"
                   onClick={handleReleaseHold}
@@ -519,441 +778,256 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-          {/* Animated Shrinking Progress Indicator */}
           <div className="mt-3 h-1.5 w-full rounded-full bg-slate-800/80 overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all duration-1000 ease-linear ${
-                isExpired || isTimerUrgent ? "bg-rose-500" : "bg-amber-500"
-              }`}
-              style={{ width: `${progressPercent}%` }}
+              className={
+                "h-full rounded-full transition-all duration-1000 ease-linear " +
+                (isExpired || isTimerUrgent ? "bg-rose-500" : "bg-amber-500")
+              }
+              style={{ width: progressPercent + "%" }}
             />
           </div>
         </section>
 
-        {/* Two-Column Checkout Layout */}
         <form
-          onSubmit={handleConfirmPayment}
+          onSubmit={handleSubmit}
           className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
         >
-          {/* LEFT COLUMN: Forms & Simulated Gateway Options (~62%) */}
           <div className="lg:col-span-7 space-y-6">
-            {/* CARD 1: Delivery Details */}
             <article className="rounded-2xl border border-slate-800 bg-[#111622] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-2.5">
                   <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
-                    <User className="w-4 h-4" />
+                    <ShieldCheck className="w-4 h-4" />
                   </div>
-                  <h2 className="text-base font-bold text-slate-100">
-                    Ticket Delivery Details
-                  </h2>
+                  <h2 className="text-base font-bold text-slate-100">Verified Account</h2>
                 </div>
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
                   <CheckCircle2 className="w-3 h-3" />
-                  {isAuthenticated ? "Verified Profile" : "Guest Checkout"}
+                  Signed In
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mb-5">
-                Your encrypted boarding QR tickets will be issued instantly to
-                this email and telephone.
+              <p className="text-xs text-slate-400 mb-4">
+                The booking and issued tickets are tied to your authenticated
+                CineLux account.
               </p>
-
-              <div className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="checkout-fullname"
-                    className="block text-xs font-medium text-slate-300 mb-1.5"
-                  >
-                    Full Name (Primary Ticket Holder)
-                  </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="checkout-fullname"
-                      type="text"
-                      value={fullName}
-                      onChange={(e) => {
-                        setFullName(e.target.value);
-                        if (formErrors.fullName) {
-                          setFormErrors((prev) => ({ ...prev, fullName: null }));
-                        }
-                      }}
-                      placeholder="Alex Rivera"
-                      className="w-full rounded-lg border border-slate-800 bg-[#161B26] pl-9 pr-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-amber-500/60"
-                    />
-                  </div>
-                  {formErrors.fullName && (
-                    <p className="text-[11px] text-rose-400 mt-1">
-                      {formErrors.fullName}
-                    </p>
-                  )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-lg border border-slate-800 bg-[#161B26] px-3 py-2.5">
+                  <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                    Ticket Holder
+                  </p>
+                  <p className="text-sm font-semibold text-slate-100 mt-0.5 truncate">
+                    {creditedName}
+                  </p>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor="checkout-email"
-                      className="block text-xs font-medium text-slate-300 mb-1.5"
-                    >
-                      Email for QR Tickets
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="checkout-email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => {
-                          setEmail(e.target.value);
-                          if (formErrors.email) {
-                            setFormErrors((prev) => ({ ...prev, email: null }));
-                          }
-                        }}
-                        placeholder="alex.rivera@cinelux.com"
-                        className="w-full rounded-lg border border-slate-800 bg-[#161B26] pl-9 pr-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-amber-500/60"
-                      />
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Passes arrive within 10 seconds of confirmation
-                    </p>
-                    {formErrors.email && (
-                      <p className="text-[11px] text-rose-400 mt-0.5">
-                        {formErrors.email}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="checkout-phone"
-                      className="block text-xs font-medium text-slate-300 mb-1.5"
-                    >
-                      Mobile Phone (SMS Passes)
-                    </label>
-                    <div className="relative">
-                      <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="checkout-phone"
-                        type="tel"
-                        value={phone}
-                        onChange={(e) => {
-                          setPhone(e.target.value);
-                          if (formErrors.phone) {
-                            setFormErrors((prev) => ({ ...prev, phone: null }));
-                          }
-                        }}
-                        placeholder="+1 (555) 234-8901"
-                        className="w-full rounded-lg border border-slate-800 bg-[#161B26] pl-9 pr-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-amber-500/60"
-                      />
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Gate turnstile scan link sent via SMS
-                    </p>
-                    {formErrors.phone && (
-                      <p className="text-[11px] text-rose-400 mt-0.5">
-                        {formErrors.phone}
-                      </p>
-                    )}
-                  </div>
+                <div className="rounded-lg border border-slate-800 bg-[#161B26] px-3 py-2.5">
+                  <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                    Ticket Delivery Email
+                  </p>
+                  <p className="text-sm font-semibold text-slate-100 mt-0.5 truncate">
+                    {creditedEmail || "—"}
+                  </p>
                 </div>
-
-                <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={smsOptIn}
-                    onChange={(e) => setSmsOptIn(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-700 bg-[#161B26] accent-amber-500"
-                  />
-                  <span className="text-xs text-slate-400 leading-relaxed">
-                    Send live cinema boarding notifications, direct gate links,
-                    and Apple/Google Wallet pass additions.
-                  </span>
-                </label>
               </div>
             </article>
 
-            {/* CARD 2: Simulated Payment Selection */}
             <article className="rounded-2xl border border-slate-800 bg-[#111622] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
-                    <CreditCard className="w-4 h-4" />
+                    <QrCode className="w-4 h-4" />
                   </div>
                   <h2 className="text-base font-bold text-slate-100">
-                    Payment Simulation Method
+                    Bakong KHQR Payment
                   </h2>
                 </div>
                 <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-amber-300">
-                  NO REAL CHARGE
+                  {isMockApi ? "MOCK KHQR" : "BAKONG KHQR"}
                 </span>
               </div>
 
-              {/* Prototype Sandbox Banner */}
-              <div className="mb-5 rounded-xl border border-slate-800 bg-[#161B26] px-4 py-3 flex items-start gap-3">
-                <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  <span className="font-semibold text-slate-200">
-                    Demo Mode MVP:
-                  </span>{" "}
-                  This is a sandbox prototype. No actual banking data or real
-                  credit cards are processed. Use pre-filled test credentials to
-                  complete the simulated checkout.
-                </p>
-              </div>
+              {!hasPayment && (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-slate-800 bg-[#161B26] px-4 py-3 flex items-start gap-3">
+                    <Smartphone className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      CineLux uses Bakong KHQR. Confirm your reservation first,
+                      then scan the generated KHQR with any Cambodian banking app
+                      or Bakong to pay{" "}
+                      <span className="font-mono font-semibold text-slate-200">
+                        {formatCurrency(displayTotal, displayCurrency)}
+                      </span>
+                      .
+                    </p>
+                  </div>
+                  <ol className="space-y-2.5 text-xs text-slate-400">
+                    <li className="flex items-start gap-2.5">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/15 text-[10px] font-bold text-amber-300 shrink-0">
+                        1
+                      </span>
+                      <span>Create the booking from your active seat-hold group.</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/15 text-[10px] font-bold text-amber-300 shrink-0">
+                        2
+                      </span>
+                      <span>Scan the KHQR code in your banking app.</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/15 text-[10px] font-bold text-amber-300 shrink-0">
+                        3
+                      </span>
+                      <span>
+                        We verify the payment with the backend and issue your
+                        digital tickets.
+                      </span>
+                    </li>
+                  </ol>
+                  {isMockApi && (
+                    <p className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-200/90">
+                      Mock mode: no real money moves. Clicking verify once
+                      simulates a successful Bakong callback.
+                    </p>
+                  )}
+                </div>
+              )}
 
-              {/* Radio Options Group */}
-              <div className="space-y-3">
-                {/* OPTION 1: Simulated Card */}
-                <div
-                  className={`rounded-xl border transition ${
-                    paymentMethod === "card"
-                      ? "border-amber-500/50 bg-[#151A23]"
-                      : "border-slate-800 bg-[#161B26]/60 hover:border-slate-700"
-                  }`}
-                >
-                  <label className="flex flex-wrap items-center justify-between gap-3 p-4 cursor-pointer">
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="radio"
-                        name="paymentMethod"
-                        value="card"
-                        checked={paymentMethod === "card"}
-                        onChange={() => setPaymentMethod("card")}
-                        className="h-4 w-4 accent-amber-500"
-                      />
-                      <span className="text-sm font-semibold text-slate-100">
-                        Simulated Credit / Debit Card
-                      </span>
+              {hasPayment && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-slate-400">Payment Reference</p>
+                      <p className="font-mono text-sm font-semibold text-slate-100">
+                        PAY-{activePayment.paymentId} • Booking{" "}
+                        {activeBooking.bookingCode}
+                      </p>
                     </div>
-                    <div className="flex items-center gap-1.5 font-mono text-[10px]">
-                      <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                        VISA
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                        MC
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                        AMEX
-                      </span>
-                    </div>
-                  </label>
+                    <span
+                      className={
+                        "rounded-full border px-2.5 py-0.5 text-[10px] font-mono font-semibold " +
+                        (paymentConfirmed
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                          : ["FAILED", "EXPIRED", "REFUNDED"].includes(paymentStatus)
+                            ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                            : "border-amber-500/40 bg-amber-500/10 text-amber-300")
+                      }
+                    >
+                      {paymentStatus}
+                    </span>
+                  </div>
 
-                  {paymentMethod === "card" && (
-                    <div className="px-4 pb-4 pt-1 border-t border-slate-800/80 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400">
-                          TEST CARD PRE-LOADED ({activeCard.brand})
-                        </span>
+                  {!paymentConfirmed &&
+                    !isExpired &&
+                    !["FAILED", "EXPIRED", "REFUNDED"].includes(paymentStatus) && (
+                      <div className="rounded-2xl border border-slate-800 bg-[#0B0E14] p-5 flex flex-col items-center gap-3">
+                        {((raw) => { const t = String(raw || "").trim(); return t ? (t.startsWith("data:image") || t.startsWith("http") || t.startsWith("/") ? t : "data:image/png;base64," + t) : ""; })(activePayment.qrImageBase64) ? (
+                          <img
+                            src={((raw) => { const t = String(raw || "").trim(); return t ? (t.startsWith("data:image") || t.startsWith("http") || t.startsWith("/") ? t : "data:image/png;base64," + t) : ""; })(activePayment.qrImageBase64)}
+                            alt={
+                              "Bakong KHQR for booking " + activeBooking.bookingCode
+                            }
+                            className="w-56 h-56 sm:w-64 sm:h-64 rounded-xl bg-white p-2 object-contain"
+                          />
+                        ) : activePayment.qrString ? (
+                          <div className="rounded-xl bg-white p-3">
+                            <QRCodeSVG
+                              value={activePayment.qrString}
+                              size={224}
+                              level="M"
+                              bgColor="#FFFFFF"
+                              fgColor="#0B0E14"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-56 h-56 rounded-xl border border-slate-800 bg-[#111622] flex items-center justify-center p-4 text-center text-xs text-slate-400">
+                            QR image unavailable for this payment attempt.
+                          </div>
+                        )}
+                        <p className="text-center text-xs text-slate-400">
+                          Scan with Bakong or a KHQR-supported banking app to pay{" "}
+                          <span className="font-mono font-semibold text-amber-300">
+                            {formatCurrency(
+                              activePayment.amount,
+                              activePayment.currency || "USD",
+                            )}
+                          </span>
+                          .
+                        </p>
+                        <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-mono text-slate-500">
+                          <span className="truncate">MD5: {activePayment.md5}</span>
+                          <span className="sm:text-right">
+                            Expires:{" "}
+                            {new Date(activePayment.expiresAt).toLocaleTimeString()}
+                          </span>
+                        </div>
                         <button
                           type="button"
-                          onClick={handleRegenerateCard}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-400 hover:text-amber-300 transition"
+                          onClick={() => handleVerifyPayment()}
+                          disabled={verifying}
+                          className="inline-flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/25 disabled:opacity-40 transition"
                         >
-                          <RefreshCw className="w-3 h-3" />
-                          Regenerate Mock Card
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label
-                            htmlFor="card-holder"
-                            className="block text-[11px] text-slate-400 mb-1"
-                          >
-                            Cardholder Name
-                          </label>
-                          <input
-                            id="card-holder"
-                            type="text"
-                            value={cardHolder}
-                            onChange={(e) => {
-                              setCardHolder(e.target.value);
-                              if (formErrors.cardHolder) {
-                                setFormErrors((prev) => ({
-                                  ...prev,
-                                  cardHolder: null,
-                                }));
-                              }
-                            }}
-                            className="w-full rounded-lg border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500/60"
-                          />
-                          {formErrors.cardHolder && (
-                            <p className="text-[11px] text-rose-400 mt-1">
-                              {formErrors.cardHolder}
-                            </p>
+                          {verifying ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Checking
+                              payment…
+                            </>
+                          ) : (
+                            <>
+                              <RefreshCw className="w-3.5 h-3.5" /> Verify Payment
+                              Status
+                            </>
                           )}
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="card-number"
-                            className="block text-[11px] text-slate-400 mb-1"
-                          >
-                            Mock Card Number
-                          </label>
-                          <input
-                            id="card-number"
-                            type="text"
-                            readOnly
-                            value={activeCard.number}
-                            className="w-full rounded-lg border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none"
-                          />
-                        </div>
+                        </button>
+                        {verificationNote && (
+                          <p className="text-[11px] text-amber-200/80 text-center">
+                            {verificationNote}
+                          </p>
+                        )}
                       </div>
+                    )}
 
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label
-                            htmlFor="card-expiry"
-                            className="block text-[11px] text-slate-400 mb-1"
-                          >
-                            Expires
-                          </label>
-                          <input
-                            id="card-expiry"
-                            type="text"
-                            readOnly
-                            value={activeCard.expiry}
-                            className="w-full rounded-lg border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="card-cvv"
-                            className="block text-[11px] text-slate-400 mb-1"
-                          >
-                            CVV
-                          </label>
-                          <input
-                            id="card-cvv"
-                            type="text"
-                            readOnly
-                            value={activeCard.cvv}
-                            className="w-full rounded-lg border border-slate-800 bg-[#0B0E14] px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none"
-                          />
-                        </div>
-                      </div>
+                  {paymentConfirmed && (
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex items-center gap-2 text-xs text-emerald-200">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      Payment confirmed — opening your digital tickets…
                     </div>
                   )}
                 </div>
-
-                {/* OPTION 2: Apple Pay / Google Wallet */}
-                <label
-                  className={`flex items-start justify-between gap-3 rounded-xl border p-4 cursor-pointer transition ${
-                    paymentMethod === "wallet"
-                      ? "border-amber-500/50 bg-[#151A23]"
-                      : "border-slate-800 bg-[#161B26]/60 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="wallet"
-                      checked={paymentMethod === "wallet"}
-                      onChange={() => setPaymentMethod("wallet")}
-                      className="mt-0.5 h-4 w-4 accent-amber-500"
-                    />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Smartphone className="w-4 h-4 text-slate-300" />
-                        <span className="text-sm font-semibold text-slate-100">
-                          Simulated Apple Pay / Google Wallet
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-1">
-                        Bypasses manual forms using simulated device biometric
-                        authentication token.
-                      </p>
-                    </div>
-                  </div>
-                  <span className="shrink-0 rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[10px] font-mono text-slate-300">
-                    1-CLICK PASS
-                  </span>
-                </label>
-
-                {/* OPTION 3: CineLux Student CinePass Credit */}
-                <label
-                  className={`flex items-start justify-between gap-3 rounded-xl border p-4 cursor-pointer transition ${
-                    paymentMethod === "cinepass"
-                      ? "border-amber-500/50 bg-[#151A23]"
-                      : "border-slate-800 bg-[#161B26]/60 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="cinepass"
-                      checked={paymentMethod === "cinepass"}
-                      onChange={() => setPaymentMethod("cinepass")}
-                      className="mt-0.5 h-4 w-4 accent-amber-500"
-                    />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Wallet className="w-4 h-4 text-amber-400" />
-                        <span className="text-sm font-semibold text-slate-100">
-                          CineLux Student CinePass Credit
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-1">
-                        Current Balance:{" "}
-                        <span className="font-mono font-semibold text-slate-200">
-                          {formatCurrency(cinePassBalance)} USD
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-mono font-semibold ${
-                      cinePassCoversTotal
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                        : "border-rose-500/30 bg-rose-500/10 text-rose-300"
-                    }`}
-                  >
-                    {cinePassCoversTotal
-                      ? `Covers ${formatCurrency(totals.total)}`
-                      : "Insufficient"}
-                  </span>
-                </label>
-              </div>
+              )}
             </article>
 
-            {/* CARD 3: Guarantee & Policies */}
             <article className="rounded-2xl border border-slate-800 bg-[#111622] p-5 sm:p-6">
               <h3 className="text-sm font-bold text-slate-100 mb-3">
-                CineLux Guarantee &amp; Entry Terms
+                CineLux Entry Terms
               </h3>
               <ul className="space-y-2.5 text-xs text-slate-400">
                 <li className="flex items-start gap-2.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <span>
-                    Free cancellation &amp; instant refund up to 45 minutes prior
-                    to screening start.
+                    Your seats are held for a limited time before payment. Complete
+                    the KHQR payment before the countdown ends.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <QrCode className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <span>
-                    High-density QR boarding passes generated instantly without
-                    paper or kiosk queue requirements.
+                    One protected QR ticket is issued per seat after payment
+                    confirmation. Check-in opens 30 minutes before showtime.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <span>
-                    VIP Technology Included: RealD 3D / IMAX Dual Laser
-                    projection alignment with calibrated 64-channel Dolby Atmos.
+                    Present each digital ticket at the auditorium turnstile.
+                    Tickets are single-use.
                   </span>
                 </li>
               </ul>
             </article>
           </div>
 
-          {/* RIGHT COLUMN: Sticky Order Summary & Direct Actions (~38%) */}
           <aside className="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
             <div className="rounded-2xl border border-slate-800 bg-[#111622] p-5 sm:p-6 shadow-2xl">
-              {/* Card Header & Hold Reference */}
               <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-800">
                 <div>
                   <p className="text-[10px] font-mono uppercase tracking-widest text-amber-400">
@@ -965,15 +1039,16 @@ export default function CheckoutPage() {
                 </div>
                 <div className="text-right">
                   <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                    HOLD CODE
+                    {activeBooking ? "BOOKING CODE" : "HOLD GROUP"}
                   </p>
-                  <span className="inline-block mt-0.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-mono font-semibold text-amber-300">
-                    {holdData.holdCode}
+                  <span className="inline-block mt-0.5 max-w-[150px] truncate rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-mono font-semibold text-amber-300">
+                    {activeBooking
+                      ? activeBooking.bookingCode
+                      : String(holdData.holdGroupId).slice(0, 8) + "…"}
                   </span>
                 </div>
               </div>
 
-              {/* Movie Thumbnail & Showtime Snapshot */}
               <div className="flex items-start gap-3.5 py-4 border-b border-slate-800">
                 <div className="w-16 h-24 rounded-lg border border-slate-800 bg-[#161B26] overflow-hidden shrink-0 flex items-center justify-center">
                   {movieInfo?.posterUrl ? (
@@ -988,30 +1063,25 @@ export default function CheckoutPage() {
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm font-bold text-slate-100 truncate">
-                    {movieInfo?.title || "Selected Feature"}
+                    {movieInfo?.title || holdData.movieTitle || "Selected Feature"}
                   </h3>
                   <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                    {(movieInfo?.formats?.slice(0, 2) || ["IMAX Dual Laser"]).map(
-                      (fmt) => (
-                        <span
-                          key={fmt}
-                          className="rounded border border-slate-700 bg-[#161B26] px-1.5 py-0.5 text-[10px] font-mono text-slate-300"
-                        >
-                          {fmt}
-                        </span>
-                      ),
-                    )}
+                    {(movieInfo?.formats?.slice(0, 2) || ["Standard"]).map((fmt) => (
+                      <span
+                        key={fmt}
+                        className="rounded border border-slate-700 bg-[#161B26] px-1.5 py-0.5 text-[10px] font-mono text-slate-300"
+                      >
+                        {fmt}
+                      </span>
+                    ))}
                   </div>
-                  <p className="text-xs text-slate-300 mt-2">
-                    {holdData.hallName}
-                  </p>
+                  <p className="text-xs text-slate-300 mt-2">{holdData.hallName}</p>
                   <p className="text-[11px] font-mono text-slate-400 mt-0.5">
                     {holdData.showtimeLabel}
                   </p>
                 </div>
               </div>
 
-              {/* Allocated Seats Manifest */}
               <div className="py-4 border-b border-slate-800">
                 <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-500 mb-2.5">
                   <span>SELECTED SEATS ({holdData.seats.length})</span>
@@ -1037,55 +1107,41 @@ export default function CheckoutPage() {
                         </div>
                       </div>
                       <span className="text-xs font-mono font-semibold text-slate-200 shrink-0">
-                        {formatCurrency(seat.price)}
+                        {formatCurrency(serverUnitRate != null ? serverUnitRate : seat.price, displayCurrency)}
                       </span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Itemized Financial Breakdown (FIX-02 shared calculateOrderTotals) */}
               <div className="py-4 space-y-2 text-xs border-b border-slate-800">
                 <div className="flex items-center justify-between text-slate-400">
-                  <span>
-                    Admissions ({totals.ticketCount}x)
-                  </span>
+                  <span>Admissions ({(activeBooking ? serverTicketCount || totals.ticketCount : totals.ticketCount)}x)</span>
                   <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.subtotal)}
+                    {formatCurrency(activeBooking ? displayTotal : totals.subtotal, displayCurrency)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>IMAX Dual Laser Tech Surcharge</span>
-                  <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.imaxSurcharge)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Digital Processing &amp; Gate Service</span>
-                  <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.serviceFee)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>State &amp; Municipal Sales Tax (8.25%)</span>
-                  <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.tax)}
-                  </span>
-                </div>
+
+                <p className="pt-1 text-[10px] font-mono text-slate-500">
+                  {activeBooking
+                    ? "Server amount due is authoritative."
+                    : "Seat subtotal before booking creation."}
+                </p>
               </div>
 
-              {/* Total Payable */}
               <div className="py-4 flex items-center justify-between">
                 <div>
                   <p className="text-sm font-bold text-slate-100">
-                    Total Payable
+                    {activeBooking ? "Amount Due" : "Estimated Total"}
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    All Taxes &amp; Surcharges Included
+                    {activeBooking
+                      ? "From the booking response"
+                      : "Seat subtotal (no extra fees)"}
                   </p>
                 </div>
                 <p className="text-2xl font-mono font-bold text-amber-400 tabular-nums">
-                  {formatCurrency(totals.total)}
+                  {formatCurrency(displayTotal, displayCurrency)}
                 </p>
               </div>
 
@@ -1096,69 +1152,75 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* Primary CTA Button */}
-              <button
-                type="submit"
-                disabled={isExpired || submitting || (paymentMethod === "cinepass" && !cinePassCoversTotal)}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-bold text-[#0B0E14] hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-lg shadow-amber-500/10"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Authorizing &amp; Issuing QR…
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-4 h-4" />
-                    Confirm &amp; Simulate Payment
-                  </>
-                )}
-              </button>
+              {!paymentConfirmed && (
+                <button
+                  type="submit"
+                  disabled={
+                    submitting ||
+                    verifying ||
+                    isExpired ||
+                    ["FAILED", "EXPIRED", "REFUNDED"].includes(paymentStatus)
+                  }
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-bold text-[#0B0E14] hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-lg shadow-amber-500/10"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Creating Booking
+                      &amp; KHQR…
+                    </>
+                  ) : verifying ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Verifying
+                      Payment…
+                    </>
+                  ) : hasPayment ? (
+                    <>
+                      <RefreshCw className="w-4 h-4" /> Verify Payment Status
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-4 h-4" /> Create Booking &amp; Generate KHQR
+                    </>
+                  )}
+                </button>
+              )}
 
               <p className="text-[11px] text-slate-500 text-center mt-2.5">
-                Clicking confirms reservation and issues {totals.ticketCount}{" "}
-                Digital QR Pass{totals.ticketCount === 1 ? "" : "es"}.
+                {hasPayment
+                  ? "After payment succeeds, " +
+                    totals.ticketCount +
+                    " protected QR ticket" +
+                    (totals.ticketCount === 1 ? "" : "s") +
+                    " will be issued."
+                  : "Creating the booking starts your payment deadline and reserves the held seats."}
               </p>
 
-              {/* Release Hold Action */}
-              <button
-                type="button"
-                onClick={handleReleaseHold}
-                disabled={submitting || releasing}
-                className="mt-3 w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#161B26] px-3 py-2 text-xs font-medium text-slate-400 hover:text-rose-300 hover:border-rose-500/30 disabled:opacity-40 transition"
-              >
-                {releasing ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Releasing Held Seats…
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="w-3.5 h-3.5" />
-                    Cancel Hold and Release Reserved Seats
-                  </>
-                )}
-              </button>
+              {!activeBooking && (
+                <button
+                  type="button"
+                  onClick={handleReleaseHold}
+                  disabled={submitting || releasing}
+                  className="mt-3 w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#161B26] px-3 py-2 text-xs font-medium text-slate-400 hover:text-rose-300 hover:border-rose-500/30 disabled:opacity-40 transition"
+                >
+                  {releasing ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Releasing Seat
+                      Hold…
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="w-3.5 h-3.5" /> Cancel Hold and Release
+                      Reserved Seats
+                    </>
+                  )}
+                </button>
+              )}
 
               <p className="mt-4 pt-3 border-t border-slate-800/80 text-center text-[10px] font-mono text-slate-500">
-                Mock SSL Gate v4.2 • Instant Authorization
+                {isMockApi
+                  ? "Mock KHQR flow • Simulated Bakong confirmation"
+                  : "Bakong KHQR • Verified through CineLux API"}
               </p>
-            </div>
-
-            {/* Mini Visual Helper / Seat Comfort Detail */}
-            <div className="rounded-xl border border-slate-800 bg-[#111622] p-4 flex items-start gap-3">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-semibold text-slate-200">
-                  Ultra-Plush Heated Recliners
-                </h4>
-                <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                  Selected auditorium rows feature motorized footrests and
-                  direct unobstructed IMAX sightlines.
-                </p>
-              </div>
             </div>
           </aside>
         </form>

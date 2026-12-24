@@ -24,7 +24,7 @@ import {
   SplitInspectorLayout,
   StatusBadge,
 } from "../../components/admin";
-import { cinemaService } from "../../services/cinemaService";
+import { cinemaService, isMockApi } from "../../services/cinemaService";
 import GanttTimeline from "../../components/admin/showtimes/GanttTimeline";
 import WeeklyGrid from "../../components/admin/showtimes/WeeklyGrid";
 import SessionListTable from "../../components/admin/showtimes/SessionListTable";
@@ -116,7 +116,7 @@ export default function AdminShowtimesPage() {
     let active = true;
     const params = selectedDate ? { date: selectedDate } : {};
     Promise.all([
-      cinemaService.getShowtimes(params),
+      cinemaService.getAdminShowtimes(params),
       cinemaService.getMovies(),
       cinemaService.getShowtimeWeek(params),
     ])
@@ -233,7 +233,10 @@ export default function AdminShowtimesPage() {
   const selectedMovie = useMemo(() => {
     if (!selectedSession) return null;
     return (
-      movies.find((movie) => movie.id === selectedSession.session.movieId) || null
+      movies.find(
+        (movie) =>
+          String(movie.id) === String(selectedSession.session.movieId),
+      ) || null
     );
   }, [movies, selectedSession]);
 
@@ -282,6 +285,9 @@ export default function AdminShowtimesPage() {
 
   const kpis = useMemo(() => {
     const base = day?.kpis || {};
+    const showtimeMetricsAvailable = allSessions.every(
+      ({ session }) => !session.availabilityUnknown,
+    );
     const totalCapacity = allSessions.reduce(
       (sum, { hall }) => sum + (hall.capacity || 0),
       0,
@@ -303,6 +309,24 @@ export default function AdminShowtimesPage() {
       0,
     );
 
+    const occupancyPercent =
+      typeof base.occupancyPercent === "number"
+        ? base.occupancyPercent
+        : showtimeMetricsAvailable
+          ? totalCapacity > 0
+            ? Math.round((bookedSeats / totalCapacity) * 100)
+            : 0
+          : null;
+    const dayGross =
+      typeof base.dayGross === "number"
+        ? base.dayGross +
+          addedGross +
+          grossAdjustment.priceDelta -
+          grossAdjustment.cancelledGross
+        : showtimeMetricsAvailable
+          ? addedGross + grossAdjustment.priceDelta - grossAdjustment.cancelledGross
+          : null;
+
     return {
       sessionCount:
         Number.isFinite(Number(base.scheduledShows)) &&
@@ -313,15 +337,16 @@ export default function AdminShowtimesPage() {
           : allSessions.length,
       timelineSlots: allSessions.length,
       collisionCount: collisions.length,
-      occupancyPercent: Number(base.occupancyPercent) || 0,
-      dayGross:
-        (Number(base.dayGross) || 0) +
-        addedGross +
-        grossAdjustment.priceDelta -
-        grossAdjustment.cancelledGross,
-      sanitizationPercent: Number(base.sanitizationPercent) || 0,
+      occupancyPercent,
+      dayGross,
+      sanitizationPercent:
+        typeof base.sanitizationPercent === "number"
+          ? base.sanitizationPercent
+          : showtimeMetricsAvailable
+            ? 100
+            : null,
       totalCapacity,
-      bookedSeats,
+      bookedSeats: showtimeMetricsAvailable ? bookedSeats : null,
     };
   }, [day, allSessions, collisions, baseSessionIds, grossAdjustment]);
 
@@ -408,13 +433,20 @@ export default function AdminShowtimesPage() {
     const created = await cinemaService.createShowtime(payload);
     const session = {
       ...payload,
+      ...created,
+      hallId: created?.hallId || payload.hallId,
       id: created?.id || `sess_${Date.now()}`,
     };
 
-    setExtraSessions((previous) => [
-      ...previous,
-      { date: payload.date, hallId: payload.hallId, session },
-    ]);
+    if (isMockApi) {
+      setExtraSessions((previous) => [
+        ...previous,
+        { date: payload.date, hallId: payload.hallId, session },
+      ]);
+    } else if (payload.date === day?.date) {
+      setLoading(true);
+      setRefreshTick((previous) => previous + 1);
+    }
     setSelectedSessionId(session.id);
     setScheduleModalOpen(false);
     setView("gantt");
@@ -435,16 +467,36 @@ export default function AdminShowtimesPage() {
 
   // T-27 Session Inspector: inline price / buffer / pod / status edits.
   const handleUpdateSession = useCallback(
-    (sessionId, patch) => {
-      if (!day?.date) return;
-      const key = `${day.date}:${sessionId}`;
-      setSessionOverrides((previous) => ({
-        ...previous,
-        [key]: { ...previous[key], ...patch },
-      }));
-      cinemaService.updateShowtime(sessionId, patch).catch(() => {});
+    async (sessionId, patch) => {
+      if (!day?.date) return false;
+      try {
+        const updated = await cinemaService.updateShowtime(sessionId, patch);
+        const acceptedPatch = isMockApi
+          ? patch
+          : {
+              hallId: updated.hallId,
+              movieId: updated.movieId,
+              movieTitle: updated.movieTitle,
+              startTime: updated.startTime,
+              endTime: updated.endTime,
+              basePrice: updated.basePrice,
+              status: updated.status,
+              cleaningBufferMinutes: updated.cleaningBufferMinutes,
+              vipPodReserve: updated.vipPodReserve,
+            };
+        const key = `${day.date}:${sessionId}`;
+        setSessionOverrides((previous) => ({
+          ...previous,
+          [key]: { ...previous[key], ...acceptedPatch },
+        }));
+        setSyncAgeSeconds(0);
+        return true;
+      } catch (err) {
+        showToast(err?.message || "Unable to update this showtime.", "rose");
+        return false;
+      }
     },
-    [day],
+    [day, showToast],
   );
 
   // Weekly Grid chips are inspectable: switching days keeps the clicked session selected.
@@ -463,12 +515,16 @@ export default function AdminShowtimesPage() {
 
   // Gantt drag & drop: move a session in time (and optionally across halls).
   const handleMoveSession = useCallback(
-    (sessionId, { hallId, startTime, endTime }) => {
+    async (sessionId, { hallId, startTime, endTime }) => {
       if (!day?.date) return;
       const entry = allSessions.find((item) => item.session.id === sessionId);
       const targetHall = halls.find((hall) => hall.hallId === hallId);
-      handleUpdateSession(sessionId, { hallId, startTime, endTime });
-      setSyncAgeSeconds(0);
+      const updated = await handleUpdateSession(sessionId, {
+        hallId,
+        startTime,
+        endTime,
+      });
+      if (!updated) return;
       const hallMoved = Boolean(entry) && entry.hall.hallId !== hallId;
       showToast(
         hallMoved
@@ -480,12 +536,18 @@ export default function AdminShowtimesPage() {
   );
 
   const handleCancelSession = useCallback(
-    (sessionId) => {
+    async (sessionId) => {
       if (!day?.date) return;
-      const key = `${day.date}:${sessionId}`;
       const session = allSessions.find(
         (entry) => entry.session.id === sessionId,
       )?.session;
+      try {
+        await cinemaService.updateShowtime(sessionId, { status: "Cancelled" });
+      } catch (err) {
+        showToast(err?.message || "Unable to cancel this showtime.", "rose");
+        return;
+      }
+      const key = `${day.date}:${sessionId}`;
       setSessionOverrides((previous) => ({
         ...previous,
         [key]: {
@@ -495,8 +557,11 @@ export default function AdminShowtimesPage() {
             previous[key]?.previousStatus || session?.status || "Available",
         },
       }));
+      setSyncAgeSeconds(0);
       showToast(
-        `${session?.movieTitle || "Session"} cancelled · refunds queue in the Bookings ledger.`,
+        isMockApi
+          ? `${session?.movieTitle || "Session"} cancelled · refunds queue in the Bookings ledger.`
+          : `${session?.movieTitle || "Session"} cancelled. Process any booking refunds separately.`,
         "amber",
       );
     },
@@ -506,6 +571,13 @@ export default function AdminShowtimesPage() {
   const handleRestoreSession = useCallback(
     (sessionId) => {
       if (!day?.date) return;
+      if (!isMockApi) {
+        showToast(
+          "Cancelled showtimes cannot be restored by the live API. Schedule a new showtime instead.",
+          "rose",
+        );
+        return;
+      }
       const key = `${day.date}:${sessionId}`;
       setSessionOverrides((previous) => ({
         ...previous,
@@ -515,6 +587,26 @@ export default function AdminShowtimesPage() {
         },
       }));
       showToast("Session restored to the timeline.");
+    },
+    [day, showToast],
+  );
+
+  const handleOpenForSale = useCallback(
+    async (sessionId) => {
+      if (!day?.date) return;
+      try {
+        await cinemaService.updateShowtime(sessionId, { status: "Available" });
+      } catch (err) {
+        showToast(err?.message || "Unable to open this showtime for booking.", "rose");
+        return;
+      }
+      const key = `${day.date}:${sessionId}`;
+      setSessionOverrides((previous) => ({
+        ...previous,
+        [key]: { ...previous[key], status: "Available" },
+      }));
+      setSyncAgeSeconds(0);
+      showToast("Session is now open for booking.");
     },
     [day, showToast],
   );
@@ -537,8 +629,17 @@ export default function AdminShowtimesPage() {
     setRescheduleSessionId(null);
   }, []);
 
-  const handleRescheduleSubmit = (payload) => {
+  const handleRescheduleSubmit = async (payload) => {
     if (!rescheduleSessionId || !day?.date) return;
+    const updated = await cinemaService.updateShowtime(rescheduleSessionId, {
+      hallId: payload.hallId,
+      movieId: payload.movieId,
+      date: payload.date || day.date,
+      startTime: payload.startTime,
+      endTime: payload.endTime,
+      durationMinutes: payload.durationMinutes,
+      basePrice: payload.basePrice,
+    });
     const key = `${payload.date || day.date}:${rescheduleSessionId}`;
     setSessionOverrides((previous) => ({
       ...previous,
@@ -547,23 +648,11 @@ export default function AdminShowtimesPage() {
         hallId: payload.hallId,
         movieId: payload.movieId,
         movieTitle: payload.movieTitle,
-        startTime: payload.startTime,
-        endTime: payload.endTime,
-        basePrice: payload.basePrice,
-        cleaningBufferMinutes: payload.cleaningBufferMinutes,
+        startTime: updated.startTime || payload.startTime,
+        endTime: updated.endTime || payload.endTime,
+        basePrice: updated.basePrice ?? payload.basePrice,
       },
     }));
-    cinemaService
-      .updateShowtime(rescheduleSessionId, {
-        hallId: payload.hallId,
-        movieId: payload.movieId,
-        date: payload.date || day.date,
-        startTime: payload.startTime,
-        endTime: payload.endTime,
-        basePrice: payload.basePrice,
-        cleaningBufferMinutes: payload.cleaningBufferMinutes,
-      })
-      .catch(() => {});
     setSelectedSessionId(rescheduleSessionId);
     closeScheduleModal();
     setSyncAgeSeconds(0);
@@ -687,7 +776,8 @@ export default function AdminShowtimesPage() {
           <button
             type="button"
             onClick={handlePublish}
-            disabled={publishing || loading}
+            disabled={publishing || loading || !isMockApi}
+            title={!isMockApi ? "The live API does not provide schedule publishing." : undefined}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#1E2638] bg-[#111622] text-xs font-medium text-[#F8FAFC] hover:border-[#2A344B] disabled:opacity-50 transition whitespace-nowrap"
           >
             <Send
@@ -855,21 +945,37 @@ export default function AdminShowtimesPage() {
         <KpiCard
           loading={loading && !day}
           label="Occupancy"
-          value={`${kpis.occupancyPercent}%`}
-          delta="+12.4% vs lw"
+          value={
+            kpis.occupancyPercent === null
+              ? "—"
+              : `${kpis.occupancyPercent}%`
+          }
+          delta={
+            kpis.occupancyPercent === null
+              ? "Live metrics unavailable"
+              : "+12.4% vs lw"
+          }
           deltaTone="amber"
           icon={Users}
           accent="amber"
-          progress={{ value: kpis.occupancyPercent, tone: "amber" }}
+          progress={
+            kpis.occupancyPercent === null
+              ? undefined
+              : { value: kpis.occupancyPercent, tone: "amber" }
+          }
           metaLeft="Slots Sold"
-          metaRight={`${kpis.bookedSeats} of ${kpis.totalCapacity}`}
+          metaRight={
+            kpis.bookedSeats === null
+              ? "Not provided by API"
+              : `${kpis.bookedSeats} of ${kpis.totalCapacity}`
+          }
         />
 
         <KpiCard
           loading={loading && !day}
           label="Day Gross"
-          value={formatCurrency(kpis.dayGross)}
-          delta="Peak IMAX"
+          value={kpis.dayGross === null ? "—" : formatCurrency(kpis.dayGross)}
+          delta={kpis.dayGross === null ? "Live metrics unavailable" : "Peak IMAX"}
           deltaTone="emerald"
           icon={DollarSign}
           accent="emerald"
@@ -880,7 +986,11 @@ export default function AdminShowtimesPage() {
         <KpiCard
           loading={loading && !day}
           label="Sanitization"
-          value={`${kpis.sanitizationPercent}% OK`}
+          value={
+            kpis.sanitizationPercent === null
+              ? "—"
+              : `${kpis.sanitizationPercent}% OK`
+          }
           delta={`${turnaroundMinutes}m Turnaround`}
           deltaTone="sky"
           icon={Sparkles}
@@ -943,6 +1053,11 @@ export default function AdminShowtimesPage() {
               onCancelSession={handleCancelSession}
               onRestoreSession={handleRestoreSession}
               onOpenSeatMap={handleOpenSeatMap}
+              onOpenForSale={handleOpenForSale}
+              canRestoreSession={isMockApi}
+              supportsAdvancedControls={isMockApi}
+              supportsSeatMap={true}
+              mockMode={isMockApi}
             />
           ) : null
         }

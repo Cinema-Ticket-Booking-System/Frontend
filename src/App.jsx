@@ -6,13 +6,18 @@ import {
   Navigate,
 } from "react-router-dom";
 
+import { useEffect } from "react";
+import { startKeepAlive, stopKeepAlive } from "./utils/keepAlive";
 import { AuthProvider } from "./context/AuthContext";
 import CustomerLayout from "./layouts/CustomerLayout";
 import AdminLayout from "./layouts/AdminLayout";
 import AuthLayout from "./layouts/AuthLayout";
 import ProtectedRoute from "./components/common/ProtectedRoute";
 import Placeholder from "./pages/Placeholder";
+import AdminSettingsPage from "./pages/admin/AdminSettingsPage";
 import LoginPage from "./pages/auth/LoginPage";
+import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
 import SeatGridPreview from "./pages/customer/SeatGridPreview";
 import MovieCardPreview from "./pages/customer/MovieCardPreview";
 import MovieCatalogPage from "./pages/customer/MovieCatalogPage";
@@ -33,6 +38,10 @@ const isFileProtocol =
 const Router = isFileProtocol ? HashRouter : BrowserRouter;
 
 export default function App() {
+  useEffect(() => {
+    startKeepAlive();
+    return () => stopKeepAlive();
+  }, []);
   return (
     <AuthProvider>
       <Router>
@@ -40,6 +49,8 @@ export default function App() {
           {/* Auth Route */}
           <Route element={<AuthLayout />}>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
           </Route>
 
           {/* Customer Facing Routes */}
@@ -99,12 +110,7 @@ export default function App() {
               />
               <Route
                 path="/admin/settings"
-                element={
-                  <Placeholder
-                    title="Settings & Access Control"
-                    owner="Yanpich"
-                  />
-                }
+                element={<AdminSettingsPage />}
               />
             </Route>
           </Route>

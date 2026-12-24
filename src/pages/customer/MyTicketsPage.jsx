@@ -110,6 +110,22 @@ function getGateBadgeMeta(booking, seatState = null) {
       dotClass: "bg-amber-400",
     };
   }
+  if (status === "PENDING_PAYMENT") {
+    return {
+      label: "AWAITING KHQR PAYMENT",
+      shortLabel: "Payment Pending",
+      pillClass: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+      dotClass: "bg-amber-400",
+    };
+  }
+  if (status === "EXPIRED") {
+    return {
+      label: "BOOKING EXPIRED",
+      shortLabel: "Expired",
+      pillClass: "border-rose-500/40 bg-rose-500/10 text-rose-300",
+      dotClass: "bg-rose-400",
+    };
+  }
   return {
     label: "CONFIRMED BOARDING PASS",
     shortLabel: "Gates Open",
@@ -207,6 +223,48 @@ function BoardingPassCard({
 }) {
   const qrWrapRef = useRef(null);
   const [copied, setCopied] = useState(false);
+  const [qrImageUrl, setQrImageUrl] = useState(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrError, setQrError] = useState(null);
+  const [qrRetryKey, setQrRetryKey] = useState(0);
+  const ticketEntry =
+    booking.ticketEntries?.find((entry) => entry.seatId === seatId) || null;
+
+  useEffect(() => {
+    let active = true;
+    async function loadProtectedQr() {
+      if (!ticketEntry?.id || ticketEntry.checkedIn) {
+        if (active) {
+          setQrImageUrl(null);
+          setQrLoading(false);
+          setQrError(null);
+        }
+        return;
+      }
+      if (active) {
+        setQrLoading(true);
+        setQrError(null);
+      }
+      try {
+        const image = await cinemaService.getTicketQrImage(ticketEntry.id);
+        if (active) {
+          setQrImageUrl(image || null);
+          if (!image) setQrError("Protected QR unavailable.");
+        }
+      } catch (err) {
+        if (active) {
+          setQrImageUrl(null);
+          setQrError(err?.message || "Protected QR unavailable.");
+        }
+      } finally {
+        if (active) setQrLoading(false);
+      }
+    }
+    loadProtectedQr();
+    return () => {
+      active = false;
+    };
+  }, [ticketEntry?.id, ticketEntry?.checkedIn, qrRetryKey]);
 
   const status = normalizeStatus(booking.status);
   const admission = getAdmissionSummary(booking);
@@ -218,7 +276,10 @@ function BoardingPassCard({
   const isRefunded = seatRefunded;
   const seatRefund = getSeatRefund(booking, seatId);
   const canCancelSeat =
-    !seatRefunded && !seatCheckedIn && status !== "HELD" && status !== "CHECKED_IN";
+    booking.canRefund !== false &&
+    !seatRefunded &&
+    !seatCheckedIn &&
+    !["HELD", "CHECKED_IN", "PENDING_PAYMENT", "EXPIRED"].includes(status);
   const seatValidation =
     getSeatValidation(booking, seatId) ||
     (seatCheckedIn ? booking.gateValidation : null);
@@ -233,8 +294,14 @@ function BoardingPassCard({
     seatDetail?.price ??
     Number(booking.pricingBreakdown?.total || 0) / Math.max(1, totalPasses);
   const securityHash = computeSecurityHash(booking.ticketCode, seatId);
-  const passTicketId = `${booking.ticketCode || booking.orderId}-${seatId}`;
-  const qrPayload = buildSeatQrPayload(booking, seatId, securityHash);
+  const passTicketId = ticketEntry?.ticketCode
+    ? ticketEntry.ticketCode
+    : ticketEntry?.id
+      ? `Ticket #${ticketEntry.id} • Seat ${seatId}`
+      : `${booking.ticketCode || booking.orderId}-${seatId}`;
+  const qrPayload = ticketEntry?.ticketCode
+    ? ticketEntry.ticketCode
+    : buildSeatQrPayload(booking, seatId, securityHash);
   const rowChar = String(seatId || "").replace(/\d+/g, "") || "D";
   const isGuestPass = seatIndex > 0;
 
@@ -250,6 +317,15 @@ function BoardingPassCard({
   };
 
   const handleDownloadQrPng = () => {
+    if (qrImageUrl) {
+      const link = document.createElement("a");
+      link.href = qrImageUrl;
+      link.download = `CineLux-${booking.orderId}-${seatId}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      return;
+    }
     const svgEl = qrWrapRef.current?.querySelector("svg");
     exportSvgElementToPng(svgEl, `CineLux-${booking.orderId}-${seatId}.png`);
   };
@@ -427,13 +503,42 @@ function BoardingPassCard({
                 isRefunded ? "opacity-35 grayscale" : ""
               }`}
             >
-              <QRCodeSVG
-                value={qrPayload}
-                size={136}
-                level="M"
-                bgColor="#FFFFFF"
-                fgColor="#0B0E14"
-              />
+              {qrImageUrl ? (
+                <img
+                  src={qrImageUrl}
+                  alt={`Protected QR pass for seat ${seatId}`}
+                  className="w-[136px] h-[136px] object-contain"
+                />
+              ) : booking.documentedBackend ? (
+                <div className="w-[136px] h-[136px] flex flex-col items-center justify-center gap-1.5 text-center text-[10px] font-mono text-slate-600 px-2">
+                  {ticketEntry?.checkedIn ? (
+                    <span>Pass already used</span>
+                  ) : !ticketEntry ? (
+                    <span>Ticket not issued</span>
+                  ) : qrLoading ? (
+                    <span>Loading protected QR…</span>
+                  ) : (
+                    <>
+                      <span>{qrError || "Protected QR unavailable"}</span>
+                      <button
+                        type="button"
+                        onClick={() => setQrRetryKey((k) => k + 1)}
+                        className="rounded border border-slate-300 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        Retry
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <QRCodeSVG
+                  value={qrPayload}
+                  size={136}
+                  level="M"
+                  bgColor="#FFFFFF"
+                  fgColor="#0B0E14"
+                />
+              )}
             </div>
             {isRefunded && (
               <div className="absolute inset-0 flex items-center justify-center">
@@ -569,10 +674,7 @@ export default function MyTicketsPage() {
     async function loadPortalData() {
       try {
         const [bookingList, movieList] = await Promise.all([
-          cinemaService.getBookings({
-            accountId: user?.id,
-            accountEmail: user?.email,
-          }),
+          cinemaService.getMyBookings(),
           cinemaService.getMovies(),
         ]);
         if (cancelled) return;
@@ -633,7 +735,11 @@ export default function MyTicketsPage() {
     () =>
       scopedBookings.filter((b) => {
         const st = normalizeStatus(b.status);
-        return st === "CONFIRMED" || st === "HELD";
+        return (
+          st === "CONFIRMED" ||
+          st === "HELD" ||
+          st === "PENDING_PAYMENT"
+        );
       }),
     [scopedBookings],
   );
@@ -642,7 +748,12 @@ export default function MyTicketsPage() {
     () =>
       scopedBookings.filter((b) => {
         const st = normalizeStatus(b.status);
-        return st === "CHECKED_IN" || st === "REFUNDED" || st === "CANCELLED";
+        return (
+          st === "CHECKED_IN" ||
+          st === "REFUNDED" ||
+          st === "CANCELLED" ||
+          st === "EXPIRED"
+        );
       }),
     [scopedBookings],
   );
@@ -655,6 +766,17 @@ export default function MyTicketsPage() {
     }
     return upcomingBookings[0];
   }, [upcomingBookings, selectedOrderId]);
+
+  const confirmedBooking = useMemo(() => {
+    if (!initialNewBooking) return null;
+    return (
+      bookings.find(
+        (booking) =>
+          booking.orderId === initialNewBooking.orderId ||
+          booking.bookingCode === initialNewBooking.bookingCode,
+      ) || initialNewBooking
+    );
+  }, [bookings, initialNewBooking]);
 
   const activeMovieMeta = useMemo(() => {
     if (!activeBooking || movies.length === 0) return null;
@@ -686,11 +808,12 @@ export default function MyTicketsPage() {
     : null;
   const activePassCount = activeAdmission?.totalSeats || 0;
   const activeSeatRefunds = activeAdmission ? getRefundSummary(activeBooking) : null;
-  const activeCancellableSeats = activeBooking
-    ? activeAdmission.activeSeats.filter(
-        (seat) => !activeAdmission.admittedSeats.includes(seat),
-      )
-    : [];
+  const activeCancellableSeats =
+    activeBooking && activeBooking.canRefund !== false
+      ? activeAdmission.activeSeats.filter(
+          (seat) => !activeAdmission.admittedSeats.includes(seat),
+        )
+      : [];
 
   const handleDownloadWalletPass = (booking, seatId = null) => {
     const seatsToExport = seatId ? [seatId] : booking.seats || [];
@@ -726,7 +849,12 @@ export default function MyTicketsPage() {
     (booking) => {
       const admission = getAdmissionSummary(booking);
       const status = normalizeStatus(booking?.status);
-      if (status === "REFUNDED" || status === "CANCELLED") return [];
+      if (
+        booking?.canRefund === false ||
+        ["REFUNDED", "CANCELLED", "PENDING_PAYMENT", "EXPIRED"].includes(status)
+      ) {
+        return [];
+      }
       return admission.activeSeats.filter(
         (seat) => !admission.admittedSeats.includes(seat),
       );
@@ -917,25 +1045,37 @@ export default function MyTicketsPage() {
           </div>
 
           {/* Just Confirmed Banner after Checkout */}
-          {justConfirmed && initialNewBooking && (
+          {justConfirmed && confirmedBooking && (
             <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
                 <div>
                   <p className="text-xs sm:text-sm font-semibold text-emerald-200">
-                    Booking Confirmed — {initialNewBooking.orderId}
+                    Booking Confirmed —{" "}
+                    {confirmedBooking.orderId ||
+                      confirmedBooking.bookingCode}
                   </p>
                   <p className="text-[11px] text-emerald-300/80">
                     Encrypted QR passes for{" "}
                     <span className="font-mono font-semibold">
-                      {(initialNewBooking.seats || []).join(", ")}
+                      {(confirmedBooking.seats || []).join(", ") || "your seats"}
                     </span>{" "}
-                    have been issued to {initialNewBooking.customer?.email}.
+                    have been issued
+                    {confirmedBooking.customer?.email ||
+                    user?.email
+                      ? ` to ${confirmedBooking.customer?.email || user.email}`
+                      : ""}
+                    .
                   </p>
                 </div>
               </div>
               <span className="font-mono text-xs font-bold text-emerald-300">
-                {formatCurrency(initialNewBooking.pricingBreakdown?.total)} Paid
+                {formatCurrency(
+                  confirmedBooking.pricingBreakdown?.total ??
+                    confirmedBooking.totalAmount,
+                  confirmedBooking.currency || "USD",
+                )}{" "}
+                Paid
               </span>
             </div>
           )}
@@ -1174,12 +1314,22 @@ export default function MyTicketsPage() {
                               {activeBooking.orderId}
                             </span>
                           </p>
-                          <p className="text-sm font-mono font-bold text-[#56E5A9] mt-0.5">
-                            Total:{" "}
+                          <p
+                            className={`text-sm font-mono font-bold mt-0.5 ${
+                              normalizeStatus(activeBooking.status) === "PENDING_PAYMENT"
+                                ? "text-amber-300"
+                                : "text-[#56E5A9]"
+                            }`}
+                          >
+                            {normalizeStatus(activeBooking.status) === "PENDING_PAYMENT"
+                              ? "Amount Due: "
+                              : "Total: "}
                             {formatCurrency(
                               activeBooking.pricingBreakdown?.total,
                             )}{" "}
-                            (Paid)
+                            {normalizeStatus(activeBooking.status) === "PENDING_PAYMENT"
+                              ? "(Payment Pending)"
+                              : "(Paid)"}
                           </p>
                           {activeSeatRefunds?.count > 0 && (
                             <p className="text-[11px] font-mono text-rose-300 mt-0.5">
@@ -1194,28 +1344,82 @@ export default function MyTicketsPage() {
                 )}
 
                 {/* 3. Perforated Horizontal Cinema Boarding Pass Tickets */}
-                {activeBooking && (
-                  <section className="space-y-5">
-                    {(activeBooking.seats || []).map((seatId, idx) => (
-                      <BoardingPassCard
-                        key={`${activeBooking.orderId}-${seatId}`}
-                        booking={activeBooking}
-                        seatId={seatId}
-                        seatIndex={idx}
-                        totalPasses={activeBooking.seats.length}
-                        movieMeta={activeMovieMeta}
-                        seatDetails={
-                          activeBooking.orderId === initialNewBooking?.orderId &&
-                          initialSeatDetails.length > 0
-                            ? initialSeatDetails
-                            : activeBooking.seatDetails || []
-                        }
-                        cancelingOrderId={cancelingOrderId}
-                        onDownloadWalletPass={handleDownloadWalletPass}
-                        onCancelSeat={requestCancelSeat}
-                      />
-                    ))}
+                {activeBooking &&
+                  (activeBooking.itemsLoadFailed ||
+                    activeBooking.ticketsLoadFailed) && (
+                    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200">
+                      <span>
+                        Some booking details (
+                        {[
+                          activeBooking.itemsLoadFailed && "seat items",
+                          activeBooking.ticketsLoadFailed && "issued tickets",
+                        ]
+                          .filter(Boolean)
+                          .join(" and ")}
+                        ) could not be loaded from the server.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRetry}
+                        className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 transition"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+
+                {activeBooking &&
+                normalizeStatus(activeBooking.status) === "PENDING_PAYMENT" ? (
+                  <section className="rounded-2xl border border-amber-500/30 bg-[#151A23] p-6 space-y-3">
+                    <div className="flex items-center gap-2.5 text-amber-300">
+                      <Clock className="w-5 h-5" />
+                      <h3 className="text-base font-bold text-[#F8FAFC]">
+                        Awaiting Payment Confirmation
+                      </h3>
+                    </div>
+                    <p className="text-xs text-[#94A3B8] leading-relaxed">
+                      Booking{" "}
+                      <span className="font-mono font-semibold text-amber-300">
+                        {activeBooking.orderId}
+                      </span>{" "}
+                      is currently <span className="font-mono">PENDING_PAYMENT</span>
+                      {(activeBooking.seats || []).length > 0
+                        ? ` for seat${activeBooking.seats.length === 1 ? "" : "s"} ${activeBooking.seats.join(", ")}`
+                        : ""}
+                      . Digital QR boarding passes are issued only after payment
+                      is confirmed by the backend.
+                    </p>
+                    {activeBooking.paymentDeadline && (
+                      <p className="text-[11px] font-mono text-slate-400">
+                        Payment deadline:{" "}
+                        {new Date(activeBooking.paymentDeadline).toLocaleString()}
+                      </p>
+                    )}
                   </section>
+                ) : (
+                  activeBooking && (
+                    <section className="space-y-5">
+                      {(activeBooking.seats || []).map((seatId, idx) => (
+                        <BoardingPassCard
+                          key={`${activeBooking.orderId}-${seatId}`}
+                          booking={activeBooking}
+                          seatId={seatId}
+                          seatIndex={idx}
+                          totalPasses={activeBooking.seats.length}
+                          movieMeta={activeMovieMeta}
+                          seatDetails={
+                            activeBooking.orderId === initialNewBooking?.orderId &&
+                            initialSeatDetails.length > 0
+                              ? initialSeatDetails
+                              : activeBooking.seatDetails || []
+                          }
+                          cancelingOrderId={cancelingOrderId}
+                          onDownloadWalletPass={handleDownloadWalletPass}
+                          onCancelSeat={requestCancelSeat}
+                        />
+                      ))}
+                    </section>
+                  )
                 )}
               </>
             )}
@@ -1629,21 +1833,23 @@ export default function MyTicketsPage() {
                   {receiptBooking.gateValidation?.timestamp || ""}
                 </p>
               </div>
-              <div className="rounded-lg bg-white p-2 shrink-0">
-                <QRCodeSVG
-                  value={buildSeatQrPayload(
-                    receiptBooking,
-                    receiptBooking.seats?.[0] || "A1",
-                    computeSecurityHash(
-                      receiptBooking.ticketCode,
+              {!receiptBooking.documentedBackend && (
+                <div className="rounded-lg bg-white p-2 shrink-0">
+                  <QRCodeSVG
+                    value={buildSeatQrPayload(
+                      receiptBooking,
                       receiptBooking.seats?.[0] || "A1",
-                    ),
-                  )}
-                  size={64}
-                  bgColor="#FFFFFF"
-                  fgColor="#0B0E14"
-                />
-              </div>
+                      computeSecurityHash(
+                        receiptBooking.ticketCode,
+                        receiptBooking.seats?.[0] || "A1",
+                      ),
+                    )}
+                    size={64}
+                    bgColor="#FFFFFF"
+                    fgColor="#0B0E14"
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>

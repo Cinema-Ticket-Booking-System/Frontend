@@ -141,6 +141,12 @@ export function getInspectorBadgeProps(booking) {
   if (status === "HELD") {
     return { status: "pending_auth", label: "HOLD LOCKED" };
   }
+  if (status === "PENDING_PAYMENT") {
+    return { status: "pending_auth", label: "PAYMENT PENDING" };
+  }
+  if (status === "EXPIRED") {
+    return { status: "revoked", label: "EXPIRED" };
+  }
   if (admission.partiallyRefunded) {
     return {
       status: "revoked",

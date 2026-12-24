@@ -93,13 +93,27 @@ export default function SeatSelectionPage() {
     setHolding(true);
     setHoldError(null);
     try {
-      const hold = await cinemaService.holdSeats(id, selectedSeatIds);
+      const response = await cinemaService.holdSeats(id, selectedSeatIds);
+      const holds = Array.isArray(response) ? response : [response].filter(Boolean);
+      const holdGroupId = holds[0]?.holdGroupId;
+      if (!holdGroupId) {
+        throw new Error("The API did not return a seat-hold group.");
+      }
+      const expiresAt =
+        holds[0]?.expiresAt ||
+        new Date(Date.now() + 300 * 1000).toISOString();
+      const expiresInSeconds = Math.max(
+        1,
+        Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000),
+      );
       navigate("/checkout", {
         state: {
-          holdCode: hold?.holdCode,
-          showtimeId: hold?.showtimeId ?? id,
-          seatIds: hold?.seatIds ?? selectedSeatIds,
-          expiresInSeconds: hold?.expiresInSeconds,
+          holdGroupId,
+          backendShowtimeId: holds[0]?.showtimeId,
+          showtimeId: id,
+          seatIds: selectedSeats.map((seat) => seat.id),
+          expiresAt,
+          expiresInSeconds,
           movieId: seatMap.movieId,
           movieTitle: seatMap.movieTitle,
           hallName: seatMap.hallName,
@@ -110,6 +124,22 @@ export default function SeatSelectionPage() {
       });
     } catch (err) {
       setHoldError(err?.message || "Unable to hold the selected seats.");
+      try {
+        const refreshed = await cinemaService.getSeatMap(id);
+        if (refreshed) {
+          setSeatMap(refreshed);
+          const availableSet = new Set(
+            (refreshed.seats || [])
+              .filter((seat) => seat.status === "AVAILABLE")
+              .map((seat) => seat.id),
+          );
+          setSelectedSeatIds((prev) =>
+            prev.filter((seatId) => availableSet.has(seatId)),
+          );
+        }
+      } catch {
+        // Keep the original hold error if seat-map refresh also fails.
+      }
       setHolding(false);
     }
   };
@@ -281,7 +311,7 @@ export default function SeatSelectionPage() {
                   Estimated Total
                 </p>
                 <p className="text-lg font-mono font-bold text-amber-400">
-                  {formatCurrency(totals.total)}
+                  {formatCurrency(totals.subtotal)}
                 </p>
               </div>
 

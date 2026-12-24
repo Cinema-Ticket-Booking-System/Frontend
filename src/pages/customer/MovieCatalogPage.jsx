@@ -21,9 +21,11 @@ function buildSessionsByMovie(day) {
     for (const session of hall.sessions || []) {
       const capacity = Number(hall.capacity || 0);
       const occupancy = Number(session.occupancyPercent || 0);
-      const seatsLeft = Number.isFinite(Number(session.availableSeats))
-        ? Number(session.availableSeats)
-        : Math.max(0, Math.round(capacity * (1 - occupancy / 100)));
+      const seatsLeft = session.availabilityUnknown
+        ? null
+        : Number.isFinite(Number(session.availableSeats))
+          ? Number(session.availableSeats)
+          : Math.max(0, Math.round(capacity * (1 - occupancy / 100)));
       const entry = {
         ...session,
         hallName: hall.hallName,
@@ -48,10 +50,14 @@ function resolveCardSlots(sessions = []) {
     sessionId: session.id,
   }));
   const nextAvailable = sessions.find((session) => session.seatsLeft > 0);
+  const availabilityUnknown = sessions.some(
+    (session) => session.availabilityUnknown,
+  );
   return {
     times,
     hallLabel: sessions[0].hallName || "",
-    seatsLeft: nextAvailable ? nextAvailable.seatsLeft : 0,
+    seatsLeft: availabilityUnknown ? null : nextAvailable ? nextAvailable.seatsLeft : 0,
+    availabilityUnknown,
   };
 }
 
@@ -387,22 +393,36 @@ export default function MovieCatalogPage({ lockTab = null }) {
                   <span className="inline-flex items-center gap-1.5 text-[#56E5A9]">
                     <CalendarClock className="h-3 w-3" aria-hidden="true" />
                     Next {featuredSlot.next.startTime} • {featuredSlot.next.hallName} •{" "}
-                    {featuredSlot.next.seatsLeft} seats left
+                    {featuredSlot.next.availabilityUnknown
+                      ? "seat availability unavailable"
+                      : `${featuredSlot.next.seatsLeft} seats left`}
                   </span>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Link
-                  to={
-                    featuredSlot.next
-                      ? `/showtimes/${featuredSlot.next.id}/seats`
-                      : `/movies/${featured.id}`
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#F59E0B] px-3.5 py-2 text-[12px] font-semibold text-[#0B0E14] transition hover:bg-[#D97706]"
-                >
-                  <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
-                  Reserve Seats
-                </Link>
+                {featuredSlot.next?.availabilityUnknown ? (
+                  <button
+                    type="button"
+                    disabled
+                    title="Live seat availability and seat-map APIs are not available."
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#F59E0B] px-3.5 py-2 text-[12px] font-semibold text-[#0B0E14] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
+                    Seat Map Unavailable
+                  </button>
+                ) : (
+                  <Link
+                    to={
+                      featuredSlot.next
+                        ? `/showtimes/${featuredSlot.next.id}/seats`
+                        : `/movies/${featured.id}`
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#F59E0B] px-3.5 py-2 text-[12px] font-semibold text-[#0B0E14] transition hover:bg-[#D97706]"
+                  >
+                    <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
+                    Reserve Seats
+                  </Link>
+                )}
                 <Link
                   to={`/movies/${featured.id}`}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2436] bg-[#151A23] px-3.5 py-2 text-[12px] font-semibold text-[#F8FAFC] transition hover:border-[#F59E0B]/40 hover:text-[#FFC174]"
@@ -420,14 +440,15 @@ export default function MovieCatalogPage({ lockTab = null }) {
                 </p>
                 <ul className="mt-2 space-y-1.5">
                   {featuredSlot.sessions.slice(0, 3).map((session) => {
-                    const soldOut = session.seatsLeft <= 0;
+                  const soldOut =
+                    !session.availabilityUnknown && session.seatsLeft <= 0;
                     return (
                       <li key={session.id}>
                         <Link
                           to={`/showtimes/${session.id}/seats`}
                           aria-disabled={soldOut}
                           className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] transition ${
-                            soldOut
+                          soldOut
                               ? "pointer-events-none border-[#1E2436] text-[#475569] line-through"
                               : "border-[#1E2436] text-[#F8FAFC] hover:border-[#F59E0B]/45 hover:text-[#FFC174]"
                           }`}
@@ -438,12 +459,18 @@ export default function MovieCatalogPage({ lockTab = null }) {
                             className={`text-[10px] ${
                               soldOut
                                 ? "text-[#475569]"
-                                : session.seatsLeft <= 20
-                                  ? "text-[#FFC174]"
-                                  : "text-[#56E5A9]"
+                                : session.availabilityUnknown
+                                  ? "text-[#94A3B8]"
+                                  : session.seatsLeft <= 20
+                                    ? "text-[#FFC174]"
+                                    : "text-[#56E5A9]"
                             }`}
                           >
-                            {soldOut ? "Sold out" : `${session.seatsLeft} left`}
+                            {session.availabilityUnknown
+                              ? "Select seats"
+                              : soldOut
+                                ? "Sold out"
+                                : `${session.seatsLeft} left`}
                           </span>
                         </Link>
                       </li>
@@ -513,6 +540,9 @@ export default function MovieCatalogPage({ lockTab = null }) {
                 hallLabel={slot.hallLabel}
                 showtimes={isComingSoon ? [] : slot.times}
                 seatsLeft={isComingSoon ? null : slot.seatsLeft}
+                availabilityUnknown={
+                  !isComingSoon && slot.availabilityUnknown
+                }
                 href={`/movies/${movie.id}`}
                 ctaLabel={isComingSoon ? "View Details" : "Book Tickets"}
                 emptyTimesLabel={

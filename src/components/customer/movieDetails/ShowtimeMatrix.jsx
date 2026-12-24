@@ -51,16 +51,19 @@ function DateChip({ dateKey, showCount, active, isToday, onSelect, className = "
 function ShowtimeSlot({ session, hall, selected, onSelect }) {
   const availability = availabilityInfo(session.availableSeats);
   const soldOut = availability.key === "sold-out";
+  const statusUpper = String(session.status || "").toUpperCase();
+  const unavailable =
+    statusUpper === "CANCELLED" || statusUpper === "COMPLETED";
 
   return (
     <button
       type="button"
-      disabled={soldOut}
+      disabled={soldOut || unavailable}
       aria-pressed={selected}
       onClick={() => onSelect(session, hall)}
       aria-label={`${session.startTime} ${hall.hallName} — ${availability.label}`}
       className={`group flex flex-col gap-1 rounded-xl border px-3 py-2.5 text-left transition ${
-        soldOut
+        soldOut || unavailable
           ? "cursor-not-allowed border-[#1E2436] bg-[#0B0E14]/50 opacity-60"
           : selected
             ? "border-[#F59E0B]/70 bg-[#F59E0B]/10 shadow-[0_10px_15px_-3px_rgba(255,193,116,0.2)]"

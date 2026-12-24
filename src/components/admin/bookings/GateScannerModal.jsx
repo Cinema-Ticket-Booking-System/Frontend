@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 import StatusBadge from "../StatusBadge";
 import PosterThumbnail from "../movies/PosterThumbnail";
+import { isMockApi } from "../../../services/cinemaService";
+
+const DOCUMENTED_TICKET_CODE_PATTERN = /^TKT-[A-Za-z0-9_-]{43}$/;
 import {
   formatShortDate,
   getAdmissionSummary,
@@ -23,7 +26,7 @@ import {
 
 const SCAN_ROLES = ["admin", "scanner"];
 
-const TURNSTILES = ["Turnstile A", "Turnstile B", "Turnstile C"];
+const SCANNER_LABEL = "Scanner";
 
 const CAMERA_STATUS = {
   idle: { label: "Camera standby", dot: "bg-slate-400" },
@@ -98,14 +101,31 @@ function resolveBooking(rawCode, bookings) {
   }
 
   const targets = candidates.map((value) => value.trim().toLowerCase());
-  let booking =
-    bookings.find((item) =>
-      [item.ticketCode, item.orderId, item.holdCode]
-        .filter(Boolean)
-        .some((value) => targets.includes(String(value).trim().toLowerCase())),
-    ) || null;
-
+  let booking = null;
   let seat = parsedSeat;
+
+  // Documented per-seat tickets carry their own TKT-… credential.
+  for (const item of bookings) {
+    const matchedTicket = (item.ticketEntries || []).find(
+      (entry) =>
+        entry.ticketCode &&
+        targets.includes(String(entry.ticketCode).trim().toLowerCase()),
+    );
+    if (matchedTicket) {
+      booking = item;
+      seat = matchedTicket.seatId || "";
+      break;
+    }
+  }
+
+  if (!booking) {
+    booking =
+      bookings.find((item) =>
+        [item.ticketCode, item.orderId, item.holdCode]
+          .filter(Boolean)
+          .some((value) => targets.includes(String(value).trim().toLowerCase())),
+      ) || null;
+  }
 
   // Per-seat pass IDs look like "<ticketCode>-<seat>" (e.g. TCK-88420-VIP-C4).
   if (!booking) {
@@ -161,14 +181,14 @@ function DetailField({ label, value, accent = false, className = "" }) {
 }
 
 /**
- * T-17 Staff Gate Check-In Scanner — live camera QR viewfinder, manual ticket
- * lookup, high-contrast validation card and session gate audit trail.
+ * T-17 Staff Ticket Check-In Scanner — live camera QR viewfinder, manual ticket
+ * lookup, high-contrast validation card and session scan audit trail.
  */
 export default function GateScannerModal({
   bookings = [],
   initialBooking = null,
   role = "admin",
-  checkerName = "Gate Staff",
+  checkerName = "Scanner",
   auditLog = [],
   onAdmit,
   onLogScan,
@@ -183,7 +203,7 @@ export default function GateScannerModal({
   const admittingRef = useRef(false);
   const scanHandlerRef = useRef(null);
 
-  const [turnstile, setTurnstile] = useState(TURNSTILES[0]);
+  const turnstile = SCANNER_LABEL;
   const [cameraState, setCameraState] = useState("idle");
   const [cameraError, setCameraError] = useState("");
   const [codeInput, setCodeInput] = useState(initialBooking?.ticketCode || "");
@@ -194,7 +214,7 @@ export default function GateScannerModal({
   const isAdmitting = result?.outcome === "processing";
   const isStreaming = cameraState === "scanning";
   const cameraStatus = CAMERA_STATUS[cameraState] || CAMERA_STATUS.idle;
-  const gateLabel = `GATE ${turnstile.replace("Turnstile ", "")}`;
+  const gateLabel = SCANNER_LABEL;
   const hallLabel = shortHallLabel(initialBooking?.hall);
   const viewfinderHint =
     cameraState === "requesting"
@@ -361,13 +381,57 @@ export default function GateScannerModal({
       if (!raw || admittingRef.current) return;
 
       const { booking, displayCode, seat } = resolveBooking(raw, bookings);
-      const resolvedCode = booking?.ticketCode || displayCode;
+      const scannedTicketCode = DOCUMENTED_TICKET_CODE_PATTERN.test(raw)
+        ? raw
+        : null;
+      const liveUnmatchedTicket =
+        !booking && !isMockApi && Boolean(scannedTicketCode);
+      const resolvedCode = scannedTicketCode
+        ? scannedTicketCode
+        : booking?.documentedBackend
+          ? booking.ticketCode || displayCode
+          : booking?.ticketCode || displayCode;
       setCodeInput(resolvedCode);
 
-      if (!booking) {
+      if (!booking && !liveUnmatchedTicket) {
         const reason = "No ticket matches this code in the ledger.";
         setResult({ outcome: "rejected", booking: null, code: resolvedCode, reason, source });
         onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
+        return;
+      }
+
+      if (liveUnmatchedTicket) {
+        admittingRef.current = true;
+        setResult({
+          outcome: "processing",
+          booking: null,
+          code: resolvedCode,
+          source,
+          seatId: "",
+        });
+        try {
+          await onAdmit?.(null, turnstile, null, scannedTicketCode);
+          setResult({
+            outcome: "admitted",
+            booking: null,
+            code: resolvedCode,
+            source,
+            seatId: "",
+          });
+          onLogScan?.({
+            outcome: "admitted",
+            code: resolvedCode,
+            reason: `${turnstile} checked in at ${timeStamp()} • Verified by backend`,
+            turnstile,
+            source,
+          });
+        } catch (err) {
+          const reason = err?.message || "Check-in failed.";
+          setResult({ outcome: "rejected", booking: null, code: resolvedCode, reason, source });
+          onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
+        } finally {
+          admittingRef.current = false;
+        }
         return;
       }
 
@@ -378,8 +442,14 @@ export default function GateScannerModal({
         onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
         return;
       }
-      if (status === "HELD") {
-        const reason = "Seats still on hold — payment not captured.";
+      if (status === "EXPIRED") {
+        const reason = "Booking expired — payment was not completed in time.";
+        setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
+        onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
+        return;
+      }
+      if (status === "PENDING_PAYMENT" || status === "HELD") {
+        const reason = "Payment not captured — booking is not confirmed.";
         setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
         onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
         return;
@@ -427,10 +497,19 @@ export default function GateScannerModal({
       admittingRef.current = true;
       setResult({ outcome: "processing", booking, code: resolvedCode, source, seatId });
       try {
-        const updated = await onAdmit?.(booking, turnstile, seatId || null);
+        const updated = await onAdmit?.(
+          booking,
+          turnstile,
+          seatId || null,
+          scannedTicketCode,
+        );
         setResult({
           outcome: "admitted",
-          booking: updated ? { ...booking, ...updated } : booking,
+          booking: updated
+            ? booking
+              ? { ...booking, ...updated }
+              : updated
+            : booking,
           code: resolvedCode,
           source,
           seatId,
@@ -438,14 +517,14 @@ export default function GateScannerModal({
         onLogScan?.({
           outcome: "admitted",
           code: resolvedCode,
-          reason: `${turnstile} unlatched at ${timeStamp()}${
+          reason: `${turnstile} checked in at ${timeStamp()}${
             seatId ? ` • Seat ${seatId}` : " • All remaining seats"
           }`,
           turnstile,
           source,
         });
       } catch (err) {
-        const reason = err?.message || "Gate validation failed.";
+        const reason = err?.message || "Check-in failed.";
         setResult({ outcome: "rejected", booking, code: resolvedCode, reason, source });
         onLogScan?.({ outcome: "rejected", code: resolvedCode, reason, turnstile, source });
       } finally {
@@ -534,7 +613,7 @@ export default function GateScannerModal({
               Live Scanner
             </h2>
             <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-[#94A3B8] truncate">
-              {gateLabel} • {hallLabel}
+              Ticket Scanner • {hallLabel}
             </p>
           </div>
 
@@ -558,11 +637,11 @@ export default function GateScannerModal({
             <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 space-y-1.5">
               <p className="flex items-center gap-2 text-xs font-semibold text-rose-200">
                 <CameraOff className="w-4 h-4 shrink-0" />
-                Gate scanning restricted
+                Ticket scanning restricted
               </p>
               <p className="text-[11px] text-rose-300/90 leading-relaxed">
-                Only Gate Scanner and Admin roles can admit tickets. Your current
-                role does not have turnstile access.
+                Only Scanner and Admin roles can check in tickets. Your current
+                role does not have scanner access.
               </p>
             </div>
           ) : null}
@@ -668,7 +747,7 @@ export default function GateScannerModal({
                 type="text"
                 value={codeInput}
                 onChange={(event) => setCodeInput(event.target.value)}
-                placeholder="TCK-94821-D5"
+                placeholder="TKT-…"
                 autoComplete="off"
                 spellCheck={false}
                 className="min-w-0 flex-1 rounded-lg border border-[#1E2638] bg-[#0B0E14] px-3 py-2 font-mono text-xs text-[#F8FAFC] placeholder:text-slate-600 focus:border-[#F59E0B]/60 focus:outline-none"
@@ -760,7 +839,7 @@ export default function GateScannerModal({
                     />
                     <DetailField
                       label="Ticket ID"
-                      value={result.booking.ticketCode}
+                      value={result.code || result.booking.ticketCode}
                       className="col-span-2"
                     />
                   </dl>
@@ -769,7 +848,7 @@ export default function GateScannerModal({
                 {isAdmitting && (
                   <p className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#FFC174]">
                     <RotateCcw className="w-3.5 h-3.5 animate-spin" />
-                    Unlocking {turnstile}…
+                    Admitting ticket…
                   </p>
                 )}
               </div>
@@ -783,7 +862,7 @@ export default function GateScannerModal({
                   {result.seatId
                     ? `${result.seatId} • `
                     : `${(result.booking?.seats || []).join(" • ")} • `}
-                  {result.booking?.ticketCode || result.code}
+                  {result.code || result.booking?.ticketCode}
                 </span>
               </div>
             </section>
@@ -794,7 +873,7 @@ export default function GateScannerModal({
                 Validation Status
               </p>
               <p className="text-[11px] text-slate-500 leading-relaxed">
-                Scan a gate pass or validate a ticket code to see the live
+                Scan a ticket QR code or validate a ticket code to see the live
                 admission decision here.
               </p>
               <button
@@ -807,11 +886,11 @@ export default function GateScannerModal({
             </section>
           )}
 
-          {/* Gate Audit Trail */}
+          {/* Scan Audit Trail */}
           <section className="rounded-xl border border-[#1E2638] bg-[#111622] p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#94A3B8]">
-                Gate Audit Trail
+                Scan Audit Trail
               </p>
               <span className="text-[10px] font-mono text-slate-500">
                 {auditLog.length} event{auditLog.length === 1 ? "" : "s"}
@@ -819,7 +898,7 @@ export default function GateScannerModal({
             </div>
             {auditLog.length === 0 ? (
               <p className="text-[11px] text-slate-500">
-                No gate scans logged in this session yet.
+                No scans logged in this session yet.
               </p>
             ) : (
               <ul className="space-y-2">
@@ -850,33 +929,6 @@ export default function GateScannerModal({
             )}
           </section>
 
-          {/* Gate / Turnstile Selector */}
-          <div className="rounded-xl border border-[#1E2638] bg-[#0B0E14]/70 px-3 py-2.5 flex items-center justify-between gap-2">
-            <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#94A3B8]">
-              Turnstile
-            </span>
-            <div className="flex items-center gap-1.5">
-              {TURNSTILES.map((gate) => {
-                const active = gate === turnstile;
-                return (
-                  <button
-                    key={gate}
-                    type="button"
-                    disabled={isAdmitting}
-                    onClick={() => setTurnstile(gate)}
-                    aria-pressed={active}
-                    className={`px-2.5 py-1 rounded-lg font-mono text-[11px] border transition disabled:opacity-40 ${
-                      active
-                        ? "bg-[#F59E0B] text-[#0B0E14] border-[#F59E0B] font-bold"
-                        : "bg-[#161B26] text-[#94A3B8] border-[#1E2638] hover:text-[#F8FAFC]"
-                    }`}
-                  >
-                    {gate.replace("Turnstile ", "")}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </div>
 
         {/* Ticket Checker Footer */}
