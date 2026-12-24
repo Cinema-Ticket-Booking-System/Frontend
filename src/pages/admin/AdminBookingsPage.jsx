@@ -339,7 +339,7 @@ export default function AdminBookingsPage() {
   // to keep movie/hall/showtime fields rendered in the inspector.
   const admitBooking = async (
     booking,
-    turnstile = "Turnstile A",
+    turnstile = "Scanner",
     seatId = null,
     scannedCode = null,
   ) => {
@@ -362,7 +362,7 @@ export default function AdminBookingsPage() {
         const ticketCode = scannedCode || target.ticketCode;
         if (!ticketCode) {
           throw new Error(
-            "Scan the protected ticket QR code at the gate to check in this ticket.",
+            "Scan the protected ticket QR code to check in this ticket.",
           );
         }
         const response = await cinemaService.checkInTicket(ticketCode);
@@ -421,6 +421,10 @@ export default function AdminBookingsPage() {
   };
 
   const handleCheckIn = async (booking) => {
+    if (!isMockApi) {
+      showToast("Use the QR Scanner to check in — ticket codes are only in the QR.", "amber");
+      return;
+    }
     const st = normalizeBookingStatus(booking?.status);
     if (st !== "CONFIRMED") {
       showToast("Ticket not issued - booking is " + st + ".", "rose");
@@ -428,15 +432,15 @@ export default function AdminBookingsPage() {
     }
     setActionLoading(true);
     try {
-      const updated = await admitBooking(booking, "Turnstile A");
+      const updated = await admitBooking(booking, "Scanner");
       const admission = getAdmissionSummary(updated);
       showToast(
         admission.totalSeats > 1
-          ? `${updated.orderId} checked in — ${admission.admittedCount}/${admission.totalSeats} seats admitted at Turnstile A.`
-          : `${updated.orderId} checked in at Turnstile A.`,
+          ? `${updated.orderId} checked in — ${admission.admittedCount}/${admission.totalSeats} seats checked in.`
+          : `${updated.orderId} checked in.`,
       );
     } catch (err) {
-      showToast(err?.message || "Failed to validate gate entry.", "rose");
+      showToast(err?.message || "Check-in failed.", "rose");
     } finally {
       setActionLoading(false);
     }
@@ -469,7 +473,7 @@ export default function AdminBookingsPage() {
         scannedCode,
       );
       if (!updated) {
-        showToast(`${scannedCode} admitted at ${turnstile}.`);
+        showToast(`${scannedCode} checked in.`);
         return null;
       }
       const admission = getAdmissionSummary(updated);
@@ -482,12 +486,12 @@ export default function AdminBookingsPage() {
         updated.orderId;
       showToast(
         seatId
-          ? `Seat ${seatId} on ${verifiedCode} admitted at ${turnstile} (${admission.admittedCount}/${admission.totalSeats}).`
-          : `${verifiedCode} admitted at ${turnstile} — ${admission.admittedCount}/${admission.totalSeats} seats.`,
+          ? `Seat ${seatId} on ${verifiedCode} checked in (${admission.admittedCount}/${admission.totalSeats}).`
+          : `${verifiedCode} checked in — ${admission.admittedCount}/${admission.totalSeats} seats.`,
       );
       return updated;
     } catch (err) {
-      showToast(err?.message || "Gate validation failed.", "rose");
+      showToast(err?.message || "Check-in failed.", "rose");
       throw err;
     }
   };
@@ -579,7 +583,7 @@ export default function AdminBookingsPage() {
 
   const handleOpenScanner = (booking) => {
     if (!canScanGate) {
-      showToast("Gate scanning requires the Scanner or Admin role.", "rose");
+      showToast("Ticket scanning requires the Scanner or Admin role.", "rose");
       return;
     }
     const target = booking || activeBooking;
@@ -650,13 +654,13 @@ export default function AdminBookingsPage() {
             disabled={!canScanGate}
             title={
               canScanGate
-                ? "Open the live gate QR scanner"
+                ? "Open the live QR scanner"
                 : "Scanner or Admin role required"
             }
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition"
           >
             <ScanLine className="w-3.5 h-3.5" />
-            <span>Gate Scanner</span>
+            <span>QR Scanner</span>
           </button>
 
           <button
@@ -750,7 +754,7 @@ export default function AdminBookingsPage() {
 
         <KpiCard
           loading={loading}
-          label="Turnstile Check-In"
+          label="Ticket Check-In"
           value={kpis.checkedInCount}
           delta={`${kpis.checkInRate}%`}
           deltaTone="emerald"
@@ -857,7 +861,7 @@ export default function AdminBookingsPage() {
                   <th className="py-3 px-2.5 whitespace-nowrap">Total</th>
                   <th className="py-3 px-2.5 whitespace-nowrap">State</th>
                   <th className="py-3 pl-2 pr-4 text-right whitespace-nowrap">
-                    Gate
+                    Check-In
                   </th>
                 </tr>
               </thead>
@@ -967,7 +971,7 @@ export default function AdminBookingsPage() {
                                       ? `Seat ${seat} refunded & released`
                                       : admittedSeat
                                         ? `Seat ${seat} admitted`
-                                        : `Seat ${seat} pending gate scan`
+                                        : `Seat ${seat} pending check-in`
                                   }
                                   className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-semibold ${
                                     refundedSeat
@@ -1016,7 +1020,7 @@ export default function AdminBookingsPage() {
                           </div>
                         </td>
 
-                        {/* Gate Action */}
+                        {/* Check-In Action */}
                         <td
                           className="py-3 pl-2 pr-4 align-middle text-right whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
@@ -1043,7 +1047,7 @@ export default function AdminBookingsPage() {
                             <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400">
                               <ShieldCheck className="w-3.5 h-3.5" />
                               <span>
-                                {booking.gateValidation?.turnstile || "Turnstile A"}
+                                {booking.gateValidation?.turnstile || "Checked In"}
                               </span>
                             </span>
                           ) : !isConfirmed ? (
@@ -1053,13 +1057,14 @@ export default function AdminBookingsPage() {
                           ) : (
                             <button
                               type="button"
-                              disabled={actionLoading}
+                              disabled={actionLoading || !isMockApi}
+                              title={!isMockApi ? "Use the QR Scanner to check in — ticket codes are only in the QR" : "Quick check-in"}
                               onClick={() => handleCheckIn(booking)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[11px] font-mono font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 transition"
                             >
                               {admission.partiallyAdmitted
                                 ? `In Remaining (${admission.pendingSeats.length})`
-                                : "Quick In"}
+                                : (!isMockApi ? "Use Scanner" : "Quick In")}
                             </button>
                           )}
                         </td>
@@ -1168,7 +1173,7 @@ export default function AdminBookingsPage() {
             null
           }
           role={role}
-          checkerName={user?.name || "Gate Staff"}
+          checkerName={user?.name || "Scanner"}
           auditLog={gateAuditLog}
           onAdmit={handleGateAdmit}
           onLogScan={logGateScan}

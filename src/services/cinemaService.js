@@ -84,11 +84,51 @@ export const isMockApi = USE_MOCK_API;
 
 export const cinemaService = {
   // --- Users & Auth ---
-  async getUsers() {
+  async getUsers(params = {}) {
     if (USE_MOCK_API) {
-      return delay([...usersData, ...registeredMockUsers]);
+      const all = [...usersData, ...registeredMockUsers];
+      const page = Math.max(0, Number(params.page) || 0);
+      const size = Math.max(1, Number(params.size) || 10);
+      const search = String(params.search || '').trim().toLowerCase();
+      const filtered = search ? all.filter((u) => String(u.name || '').toLowerCase().includes(search) || String(u.email || '').toLowerCase().includes(search)) : all;
+      const start = page * size;
+      const content = filtered.slice(start, start + size);
+      const totalPages = Math.max(1, Math.ceil(filtered.length / size));
+      return delay({ content, page, size, totalElements: filtered.length, totalPages, first: page === 0, last: page >= totalPages - 1 });
     }
-    return usersApi.getUsers();
+    return usersApi.getUsers(params);
+  },
+
+  async getUserById(id) {
+    if (USE_MOCK_API) {
+      const all = [...usersData, ...registeredMockUsers];
+      const found = all.find((u) => String(u.id) === String(id));
+      if (!found) throw new Error('User not found.');
+      return delay(found);
+    }
+    return usersApi.getUserById(id);
+  },
+
+  async updateUserRole(id, role) {
+    if (USE_MOCK_API) {
+      const all = [...usersData, ...registeredMockUsers];
+      const found = all.find((u) => String(u.id) === String(id));
+      if (!found) throw new Error('User not found.');
+      found.role = String(role || '').toLowerCase();
+      return delay(found);
+    }
+    return usersApi.updateUserRole(id, role);
+  },
+
+  async updateUserStatus(id, enabled) {
+    if (USE_MOCK_API) {
+      const all = [...usersData, ...registeredMockUsers];
+      const found = all.find((u) => String(u.id) === String(id));
+      if (!found) throw new Error('User not found.');
+      found.enabled = Boolean(enabled);
+      return delay(found);
+    }
+    return usersApi.updateUserStatus(id, enabled);
   },
 
   async login(credentials = {}) {

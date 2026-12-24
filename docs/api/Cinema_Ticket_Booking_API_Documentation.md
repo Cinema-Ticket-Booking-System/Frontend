@@ -377,6 +377,108 @@ Allows an authenticated user to change their current password.
 
 ---
 
+## Users & Access Control API (Admin)
+
+Admin-only user management endpoints (verified against the local `/v3/api-docs` OpenAPI spec). All require a valid `ADMIN` Bearer token.
+
+### 1. List Users
+
+`GET /api/v1/users`
+
+**Query Parameters**
+
+| Param | Type | Required | Description |
+| --- | --- | --- | --- |
+| `page` | integer | No | Zero-based page index (default 0) |
+| `size` | integer | No | Page size (default 10) |
+| `search` | string | No | Case-insensitive match on name or email |
+
+**Response `200 OK`** — `UserPageResponse`
+
+```json
+{
+  "content": [
+    {
+      "id": 1,
+      "name": "Vattra",
+      "email": "vattra@example.com",
+      "role": "ADMIN",
+      "enabled": true,
+      "emailVerified": true,
+      "emailVerifiedAt": "2026-01-01T00:00:00Z",
+      "avatarUrl": null
+    }
+  ],
+  "page": 0,
+  "size": 10,
+  "totalElements": 1,
+  "totalPages": 1,
+  "first": true,
+  "last": true
+}
+```
+
+### 2. Get User by ID
+
+`GET /api/v1/users/{id}`
+
+**Response `200 OK`** — `AdminUserResponse` (same shape as list items above).
+
+---
+
+### 3. Update User Role
+
+`PATCH /api/v1/users/{id}/role`
+
+**Request Body** — `UpdateUserRoleRequest`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `role` | string | Yes | One of `ADMIN`, `STAFF`, `CUSTOMER` |
+
+```json
+{ "role": "STAFF" }
+```
+
+**Response `200 OK`** — updated `AdminUserResponse`.
+
+---
+
+### 4. Update User Status (Enable / Disable)
+
+`PATCH /api/v1/users/{id}/status`
+
+**Request Body** — `UpdateUserStatusRequest`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `enabled` | boolean | Yes | `true` to enable, `false` to disable |
+
+```json
+{ "enabled": false }
+```
+
+**Response `200 OK`** — updated `AdminUserResponse`.
+
+---
+
+### 5. Pending / Not Yet Available (Backend API Required)
+
+The following Access Control / Settings capabilities have **no backend endpoint** as of the local `/v3/api-docs` snapshot. UI must not assume them; wire once the backend adds the contract.
+
+| Capability | Expected endpoint | Status |
+| --- | --- | --- |
+| Admin create user | `POST /api/v1/users` | Missing (only public `POST /auth/register`, CUSTOMER only) |
+| Admin edit user (name/email) | `PUT/PATCH /api/v1/users/{id}` | Missing (only `role` and `status` patches) |
+| RBAC roles & permissions | `GET/POST/PUT /api/v1/roles`, `/permissions` | Missing (role is a plain enum `ADMIN\\|STAFF\\|CUSTOMER`) |
+| System settings (tax, fees, currency, timezone, operating hours, payment config) | `GET/PUT /api/v1/settings` | Missing entirely |
+| Admin bookings list (all orders) | `GET /api/v1/admin/bookings` | Missing (only `/bookings/me`) |
+| POS manual booking create | `POST /api/v1/admin/bookings` | Missing (`createPosBooking` throws 501) |
+| Booking refund | `POST /api/v1/bookings/{id}/refund` | Missing (`refundBooking` throws 501) |
+| Admin booking hold release | `DELETE /api/v1/admin/bookings/{id}/hold` | Missing (`releaseBookingHold` throws 501) |
+
+---
+
 ## Genres API (Module: genres)
 
 > **Updated 2026-12-17:** per the Cinema Management API reference, `POST`, `PUT`, and `DELETE` below require an `ADMIN` bearer token (previously documented as `Optional*` temporary dev access).

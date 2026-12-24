@@ -1,9 +1,13 @@
 import { Link, NavLink } from "react-router-dom";
 import { Clapperboard, ShieldCheck, X } from "lucide-react";
 import { ADMIN_NAV } from "./adminNav";
+import { useAuth } from "../../context/useAuth";
+import { canAccessRoute } from "../../config/accessControl";
 
 function SidebarContent({ collapsed, onNavigate, onCloseMobile, isMobile = false }) {
   const showLabels = isMobile || !collapsed;
+  const { role } = useAuth();
+  const navItems = ADMIN_NAV.filter((item) => canAccessRoute(role, item.path));
 
   return (
     <div className="flex flex-col justify-between h-full">
@@ -59,7 +63,7 @@ function SidebarContent({ collapsed, onNavigate, onCloseMobile, isMobile = false
             </div>
           )}
 
-          {ADMIN_NAV.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink

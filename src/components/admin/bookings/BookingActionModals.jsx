@@ -9,13 +9,13 @@ import {
 } from "lucide-react";
 import { cinemaService } from "../../../services/cinemaService";
 import { calculateOrderTotals } from "../../../utils/pricingCalculator";
+import SeatGrid from "../../seats/SeatGrid";
 import StatusBadge from "../StatusBadge";
 import { formatCurrency } from "./bookingUtils";
 
 const PAYMENT_OPTIONS = [
-  { method: "Simulated Card", gateway: "Stripe" },
-  { method: "CinePass Wallet", gateway: "CinePass" },
-  { method: "Box Office Cash", gateway: "POS Drawer" },
+  { method: "KHQR", gateway: "Bakong KHQR" },
+  { method: "CASH", gateway: "POS Drawer" },
 ];
 
 function parseSeatCodes(rawInput) {
@@ -36,22 +36,70 @@ export function ManualSaleModal({
   onSubmit,
   submitting = false,
 }) {
-  const dateOptions = availableDates;
+  const [weekDays, setWeekDays] = useState([]);
+  const [weekLoading, setWeekLoading] = useState(true);
+
+  // Load the 7-day schedule once; derive dates, movies and sessions that actually exist.
+  useEffect(() => {
+    let active = true;
+    cinemaService
+      .getShowtimeWeek()
+      .then((res) => {
+        if (!active) return;
+        const days = Array.isArray(res?.days) ? res.days : [];
+        setWeekDays(days);
+      })
+      .catch(() => { if (active) setWeekDays([]); })
+      .finally(() => { if (active) setWeekLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const allShowtimes = useMemo(() => {
+    const out = [];
+    for (const day of weekDays) {
+      for (const hall of day?.halls || []) {
+        for (const sess of hall?.sessions || []) {
+          out.push({ ...sess, date: sess.date || day.date, hallId: sess.hallId || hall.hallId, hallName: hall.hallName });
+        }
+      }
+    }
+    return out;
+  }, [weekDays]);
+
+  const dateOptions = useMemo(() => {
+    const map = new Map();
+    for (const st of allShowtimes) {
+      if (st.date && !map.has(st.date)) map.set(st.date, { date: st.date });
+    }
+    return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+  }, [allShowtimes]);
+
+  const moviesWithShowtimes = useMemo(() => {
+    const ids = new Set(allShowtimes.map((st) => String(st.movieId)));
+    const fromCatalog = movies.filter((m) => ids.has(String(m.id)));
+    if (fromCatalog.length > 0) return fromCatalog;
+    const seen = new Map();
+    for (const st of allShowtimes) {
+      if (!seen.has(String(st.movieId))) seen.set(String(st.movieId), { id: st.movieId, title: st.movieTitle || `Movie ${st.movieId}`, formats: [st.format].filter(Boolean) });
+    }
+    return Array.from(seen.values());
+  }, [allShowtimes, movies]);
+
   const defaultMovie = useMemo(
     () =>
-      movies.find((m) => m.status === "NOW_SHOWING") ||
-      movies[0] || {
+      moviesWithShowtimes.find((m) => m.status === "NOW_SHOWING") ||
+      moviesWithShowtimes[0] || {
         id: "",
-        title: "No titles available",
+        title: "No scheduled titles",
         formats: [],
       },
-    [movies],
+    [moviesWithShowtimes],
   );
 
   const [movieId, setMovieId] = useState(defaultMovie.id);
   const [date, setDate] = useState(dateOptions[0]?.date || "");
-  const [dayShowtimes, setDayShowtimes] = useState([]);
-  const [loadingShowtimes, setLoadingShowtimes] = useState(true);
+  const loadingShowtimes = weekLoading;
+  const dayShowtimes = useMemo(() => allShowtimes.filter((st) => st.date === date), [allShowtimes, date]);
   const [selectedShowtimeId, setSelectedShowtimeId] = useState("");
 
   const [seatMap, setSeatMap] = useState(null);
@@ -64,30 +112,21 @@ export function ManualSaleModal({
   const [paymentMethod, setPaymentMethod] = useState(PAYMENT_OPTIONS[0].method);
   const [formError, setFormError] = useState("");
 
-  // Load screenings for the chosen date
+  // Keep the selected date valid once the schedule loads.
   useEffect(() => {
-    let active = true;
-    cinemaService
-      .getDashboardMetrics({ date })
-      .then((res) => {
-        if (!active) return;
-        const list = Array.isArray(res?.showtimesOccupancy)
-          ? res.showtimesOccupancy
-          : [];
-        setDayShowtimes(list);
-      })
-      .catch(() => {
-        if (!active) return;
-        setDayShowtimes([]);
-      })
-      .finally(() => {
-        if (active) setLoadingShowtimes(false);
-      });
+    if (dateOptions.length === 0) return;
+    if (!dateOptions.some((d) => d.date === date)) {
+      setDate(dateOptions[0].date);
+    }
+  }, [dateOptions, date]);
 
-    return () => {
-      active = false;
-    };
-  }, [date]);
+  // Keep the selected movie valid when the schedule narrows the list.
+  useEffect(() => {
+    if (moviesWithShowtimes.length === 0) return;
+    if (!moviesWithShowtimes.some((m) => String(m.id) === String(movieId))) {
+      setMovieId(moviesWithShowtimes[0].id);
+    }
+  }, [moviesWithShowtimes, movieId]);
 
   const selectedMovie = useMemo(
     () => movies.find((m) => m.id === movieId) || defaultMovie,
@@ -155,7 +194,6 @@ export function ManualSaleModal({
   }, [activeShowtime?.id, isShowtimeSoldOut]);
 
   const handleDateSelect = (nextDate) => {
-    setLoadingShowtimes(true);
     setDate(nextDate);
     setSelectedShowtimeId("");
     setSeatMap(null);
@@ -264,8 +302,19 @@ export function ManualSaleModal({
       seatValidation.validSeats.length > 0
         ? seatValidation.validSeats
         : parsedSeats.map((id) => ({ id, price: fallbackPrice }));
-    return calculateOrderTotals(seatObjects);
+    const seatSubtotal = seatObjects.reduce((sum, s) => sum + Number(s?.price || fallbackPrice || 0), 0);
+    return { ticketCount: seatObjects.length, subtotal: seatSubtotal, total: seatSubtotal };
   }, [seatValidation.validSeats, parsedSeats, activeShowtime?.price]);
+
+  const handleSeatGridClick = (seat) => {
+    const code = String(seat?.label || seat?.id || "").trim().toUpperCase();
+    if (!code) return;
+    setFormError("");
+    const current = new Set(parsedSeats);
+    if (current.has(code)) current.delete(code);
+    else current.add(code);
+    setSeatsInput(Array.from(current).join(", "));
+  };
 
   const toggleQuickSeat = (seatId) => {
     setFormError("");
@@ -392,7 +441,7 @@ export function ManualSaleModal({
                 onChange={(e) => handleMovieSelect(e.target.value)}
                 className="w-full rounded-lg border border-[#1E2638] bg-[#161B26] px-3 py-2 text-xs text-[#F8FAFC] focus:outline-none focus:border-[#F59E0B]/60"
               >
-                {movies.map((m) => (
+                {moviesWithShowtimes.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.title}
                     {m.status === "COMING_SOON" ? " (Coming Soon)" : ""}
@@ -449,10 +498,10 @@ export function ManualSaleModal({
                     String(st.status || "").toLowerCase() === "sold out" ||
                     Number(st.occupancy?.percentage ?? 0) >= 100;
                   const isActive = activeShowtime?.id === st.id;
-                  const seatsLeft = Math.max(
-                    0,
-                    (st.occupancy?.total || 0) - (st.occupancy?.booked || 0),
-                  );
+                  const occupancyKnown = Boolean(st.occupancy && Number(st.occupancy.total || 0) > 0);
+                  const seatsLeft = occupancyKnown
+                    ? Math.max(0, (st.occupancy.total || 0) - (st.occupancy.booked || 0))
+                    : null;
                   return (
                     <button
                       key={st.id}
@@ -470,18 +519,18 @@ export function ManualSaleModal({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs font-bold text-[#F8FAFC]">
-                          {st.time} • {st.hall}
+                          {st.startTime || st.time || "—"}{st.endTime ? " – " + st.endTime : ""} • {st.hallName || st.hall || "Hall"}
                         </span>
                         <span
                           className={`font-mono text-[10px] font-semibold ${
                             soldOut ? "text-rose-400" : "text-emerald-400"
                           }`}
                         >
-                          {soldOut ? "SOLD OUT" : `${seatsLeft} open`}
+                          {soldOut ? "SOLD OUT" : seatsLeft === null ? "Check seats" : `${seatsLeft} open`}
                         </span>
                       </div>
                       <div className="text-[11px] text-[#94A3B8] mt-0.5 flex items-center justify-between">
-                        <span>{st.format}</span>
+                        <span>{st.format || st.tag || "Standard"}</span>
                         <span className="font-mono">
                           ${Number(st.price || 0).toFixed(2)}
                         </span>
@@ -575,6 +624,26 @@ export function ManualSaleModal({
             )}
           </div>
 
+          {seatMap && !loadingSeats && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#94A3B8] font-medium">Seat Map — click seats to select</span>
+                <span className="font-mono text-[10px] text-slate-500">{parsedSeats.length} selected</span>
+              </div>
+              <div className="rounded-xl border border-[#1E2638] bg-[#0B0E14] p-2 max-h-[280px] overflow-auto">
+                <SeatGrid
+                  seats={seatMap.seats}
+                  matrix={seatMap.matrix}
+                  pricingTiers={seatMap.pricingTiers}
+                  mode="booking"
+                  selectedSeatIds={parsedSeats}
+                  onSeatClick={handleSeatGridClick}
+                  screenLabel={seatMap.curvedScreenLabel || "SCREEN"}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Customer Details */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="space-y-1 text-xs">
@@ -618,18 +687,6 @@ export function ManualSaleModal({
               </span>
               <span className="font-mono tabular-nums">
                 {formatCurrency(pricing.subtotal)}
-              </span>
-            </div>
-            <div className="flex justify-between text-[#94A3B8]">
-              <span>Surcharge + Service Fee</span>
-              <span className="font-mono tabular-nums">
-                {formatCurrency(pricing.imaxSurcharge + pricing.serviceFee)}
-              </span>
-            </div>
-            <div className="flex justify-between text-[#94A3B8]">
-              <span>Tax (8.25%)</span>
-              <span className="font-mono tabular-nums">
-                {formatCurrency(pricing.tax)}
               </span>
             </div>
             <div className="flex justify-between pt-1.5 border-t border-[#1E2638] font-semibold text-[#F8FAFC]">

@@ -14,6 +14,7 @@ import AdminLayout from "./layouts/AdminLayout";
 import AuthLayout from "./layouts/AuthLayout";
 import ProtectedRoute from "./components/common/ProtectedRoute";
 import Placeholder from "./pages/Placeholder";
+import AdminSettingsPage from "./pages/admin/AdminSettingsPage";
 import LoginPage from "./pages/auth/LoginPage";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
@@ -109,12 +110,7 @@ export default function App() {
               />
               <Route
                 path="/admin/settings"
-                element={
-                  <Placeholder
-                    title="Settings & Access Control"
-                    owner="Yanpich"
-                  />
-                }
+                element={<AdminSettingsPage />}
               />
             </Route>
           </Route>
