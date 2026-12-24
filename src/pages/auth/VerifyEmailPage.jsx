@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CircleCheck, CircleX, Loader2, MailCheck } from "lucide-react";
+import { ArrowLeft, CircleCheck, CircleX, Loader2 } from "lucide-react";
 
 import AuthShell from "../../components/auth/AuthShell";
 import { cinemaService } from "../../services/cinemaService";
@@ -78,7 +78,7 @@ export default function VerifyEmailPage() {
         : "Please wait while we confirm your verification link.";
 
   return (
-    <AuthShell title={title} description={description} icon={MailCheck}>
+    <AuthShell title={title} description={description} icon={atIcon}>
       <div className="space-y-4">
         {status === "verifying" || status === "idle" ? (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-[#1E2638] bg-[#0B0E14] px-4 py-8 text-center">
