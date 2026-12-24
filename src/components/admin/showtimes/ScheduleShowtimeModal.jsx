@@ -322,7 +322,7 @@ export default function ScheduleShowtimeModal({
                   id="showtime-price"
                   type="number"
                   min="0"
-                  step="0.5"
+                  step="any"
                   value={basePrice}
                   onChange={(event) => setBasePrice(event.target.value)}
                   className="w-full bg-[#161B26] border border-[#1E2638] rounded-lg pl-8 pr-3 py-2 text-xs sm:text-[13px] text-[#F8FAFC] font-mono focus:outline-none focus:border-[#F59E0B]/60 transition"

@@ -113,7 +113,7 @@ export async function getSeatMap(showtimeId) {
         row: rowLabel,
         col: column,
         tier,
-        price: basePrice,
+        price: Number(auditoriumTiers[tier]?.price) || basePrice,
         status: unavailable.has(numericSeatId) ? "SOLD" : "AVAILABLE",
         accessible: Boolean(seat?.accessible),
       });
@@ -132,7 +132,7 @@ export async function getSeatMap(showtimeId) {
     const meta = auditoriumTiers[tier];
     pricingTiers[tier] = {
       label: meta?.label || TIER_FALLBACK_LABELS[tier] || tier,
-      price: basePrice,
+      price: Number(meta?.price) || basePrice,
     };
   }
   if (Object.keys(pricingTiers).length === 0) {
@@ -141,7 +141,7 @@ export async function getSeatMap(showtimeId) {
         auditoriumTiers[fallbackTier]?.label ||
         TIER_FALLBACK_LABELS[fallbackTier] ||
         fallbackTier,
-      price: basePrice,
+      price: Number(auditoriumTiers[fallbackTier]?.price) || basePrice,
     };
   }
 

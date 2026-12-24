@@ -140,12 +140,16 @@ export default function CheckoutPage() {
   const activePayment = pending?.payment || null;
   const activePaymentId = activePayment?.paymentId || null;
 
-  let deadlineAt = holdData?.expiresAt || 0;
-  if (activePayment?.expiresAt) {
-    deadlineAt = new Date(activePayment.expiresAt).getTime();
-  } else if (activeBooking?.paymentDeadline) {
-    deadlineAt = new Date(activeBooking.paymentDeadline).getTime();
-  }
+  const deadlineCandidates = [
+    holdData?.expiresAt,
+    activePayment?.expiresAt,
+    activeBooking?.paymentDeadline,
+  ]
+    .map((value) => (value ? new Date(value).getTime() : NaN))
+    .filter((value) => Number.isFinite(value) && value > 0);
+  const deadlineAt = deadlineCandidates.length
+    ? Math.min.apply(null, deadlineCandidates)
+    : 0;
 
   const secondsLeft = deadlineAt
     ? Math.max(0, Math.ceil((deadlineAt - now) / 1000))
@@ -211,7 +215,7 @@ export default function CheckoutPage() {
   const displayCurrency = activeBooking?.currency || "USD";
   const displayTotal = activeBooking
     ? Number(activeBooking.totalAmount || 0)
-    : totals.total;
+    : totals.subtotal;
   const isTimerUrgent = secondsLeft <= 60;
 
   const persistPending = useCallback((nextPending) => {
@@ -291,11 +295,89 @@ export default function CheckoutPage() {
         });
       }
 
-      const payment = await cinemaService.createPayment({
-        bookingId: booking.id,
-        paymentMethod: "BAKONG_KHQR",
-        idempotencyKey,
-      });
+      const PAYABLE = new Set(["PENDING_PAYMENT", "PENDING", "HELD", "AWAITING_PAYMENT"]);
+      const checkBooking = async (b) => {
+        const fresh = await cinemaService.getMyBooking(b.id);
+        const freshStatus = String(fresh?.status || b?.status || "").toUpperCase();
+        const merged = fresh ? { ...b, ...fresh } : b;
+        if (fresh) {
+          booking = merged;
+          persistPending({
+            holdGroupId: holdData.holdGroupId,
+            booking,
+            idempotencyKey,
+            payment: activePayment,
+          });
+        }
+        if (freshStatus && !PAYABLE.has(freshStatus)) {
+          const reason = freshStatus === "CONFIRMED"
+            ? "This booking is already paid and confirmed."
+            : freshStatus === "EXPIRED"
+              ? "This booking has expired. Please select your seats again."
+              : "This booking is no longer awaiting payment (" + freshStatus + ").";
+          throw new Error(reason);
+        }
+        const deadline = merged?.paymentDeadline ? new Date(merged.paymentDeadline).getTime() : 0;
+        if (deadline > 0 && deadline <= Date.now()) {
+          throw new Error("This booking has expired. Please select your seats again.");
+        }
+        return merged;
+      };
+
+      // 1) Refresh the booking status/deadline from the backend before charging.
+      try {
+        booking = await checkBooking(booking);
+      } catch (refreshErr) {
+        const msg = String(refreshErr?.message || "");
+        if (msg.startsWith("This booking")) throw refreshErr;
+      }
+
+      // 2) Reuse any existing payment for this booking instead of creating a duplicate.
+      let existingPayment = null;
+      try {
+        const existing = await cinemaService.getPaymentsForBooking(booking.id);
+        const list = Array.isArray(existing) ? existing : [];
+        existingPayment = list.find((p) => String(p.status || "").toUpperCase() === "SUCCESS") || list.find((p) => String(p.status || "").toUpperCase() === "PENDING") || list[0] || null;
+      } catch {
+        existingPayment = null;
+      }
+
+      let payment = existingPayment;
+      if (!payment) {
+        try {
+          payment = await cinemaService.createPayment({
+            bookingId: booking.id,
+            paymentMethod: "BAKONG_KHQR",
+            idempotencyKey,
+          });
+        } catch (createErr) {
+          if (Number(createErr?.status) === 409) {
+            try {
+              booking = await checkBooking(booking);
+            } catch (statusErr) {
+              if (String(statusErr?.message || "").startsWith("This booking")) throw statusErr;
+            }
+            try {
+              const again = await cinemaService.getPaymentsForBooking(booking.id);
+              const list = Array.isArray(again) ? again : [];
+              payment = list.find((p) => String(p.status || "").toUpperCase() === "SUCCESS") || list.find((p) => String(p.status || "").toUpperCase() === "PENDING") || list[0] || null;
+            } catch {
+              payment = null;
+            }
+          }
+          if (!payment) {
+            if (Number(createErr?.status) === 409) {
+              const st = String(booking?.status || "").toUpperCase();
+              const dl = booking?.paymentDeadline ? new Date(booking.paymentDeadline).getTime() : 0;
+              if (st === "PENDING_PAYMENT" && dl > Date.now()) {
+                throw new Error("Unable to start the payment (server conflict). Please retry, or select seats again to create a new booking.");
+              }
+            }
+            throw createErr;
+          }
+        }
+      }
+
       persistPending({
         holdGroupId: holdData.holdGroupId,
         booking,
@@ -375,43 +457,7 @@ export default function CheckoutPage() {
     ],
   );
 
-  useEffect(() => {
-    // Live mode polls verify until Bakong confirms; mock settles only on the
-    // explicit "Verify Payment Status" click so the simulated callback is clear.
-    if (isMockApi || !activePaymentId || paymentStatus !== "PENDING" || isExpired) {
-      return undefined;
-    }
-    let cancelled = false;
-    let timerId = null;
-    let attempts = 0;
-
-    const scheduleNext = () => {
-      if (cancelled || attempts >= MAX_PAYMENT_POLL_ATTEMPTS) return;
-      timerId = setTimeout(poll, PAYMENT_POLL_MS);
-    };
-
-    const poll = async () => {
-      if (cancelled) return;
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "hidden"
-      ) {
-        scheduleNext();
-        return;
-      }
-      attempts += 1;
-      const outcome = await handleVerifyPayment({ silent: true });
-      if (!cancelled && !outcome?.stopPolling) {
-        scheduleNext();
-      }
-    };
-
-    scheduleNext();
-    return () => {
-      cancelled = true;
-      if (timerId) clearTimeout(timerId);
-    };
-  }, [activePaymentId, paymentStatus, isExpired, handleVerifyPayment]);
+  // Auto-polling removed: verify manually after customer pays (Bakong rate limit).
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -867,9 +913,9 @@ export default function CheckoutPage() {
                     !isExpired &&
                     !["FAILED", "EXPIRED", "REFUNDED"].includes(paymentStatus) && (
                       <div className="rounded-2xl border border-slate-800 bg-[#0B0E14] p-5 flex flex-col items-center gap-3">
-                        {activePayment.qrImageBase64 ? (
+                        {((raw) => { const t = String(raw || "").trim(); return t ? (t.startsWith("data:image") || t.startsWith("http") || t.startsWith("/") ? t : "data:image/png;base64," + t) : ""; })(activePayment.qrImageBase64) ? (
                           <img
-                            src={activePayment.qrImageBase64}
+                            src={((raw) => { const t = String(raw || "").trim(); return t ? (t.startsWith("data:image") || t.startsWith("http") || t.startsWith("/") ? t : "data:image/png;base64," + t) : ""; })(activePayment.qrImageBase64)}
                             alt={
                               "Bakong KHQR for booking " + activeBooking.bookingCode
                             }
@@ -1068,28 +1114,11 @@ export default function CheckoutPage() {
                     {formatCurrency(totals.subtotal, displayCurrency)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Format Surcharge</span>
-                  <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.imaxSurcharge, displayCurrency)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Digital Processing &amp; Gate Service</span>
-                  <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.serviceFee, displayCurrency)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>State &amp; Municipal Sales Tax (8.25%)</span>
-                  <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.tax, displayCurrency)}
-                  </span>
-                </div>
+
                 <p className="pt-1 text-[10px] font-mono text-slate-500">
                   {activeBooking
                     ? "Server amount due is authoritative."
-                    : "Estimated total before booking creation."}
+                    : "Seat subtotal before booking creation."}
                 </p>
               </div>
 
@@ -1101,7 +1130,7 @@ export default function CheckoutPage() {
                   <p className="text-[11px] text-slate-500">
                     {activeBooking
                       ? "From the booking response"
-                      : "Taxes & surcharges included"}
+                      : "Seat subtotal (no extra fees)"}
                   </p>
                 </div>
                 <p className="text-2xl font-mono font-bold text-amber-400 tabular-nums">

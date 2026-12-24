@@ -553,6 +553,21 @@ export default function AdminAuditoriumsPage() {
     setSaving(true);
     setLayoutError("");
     try {
+      // Pre-check: a hall with existing showtimes/holds/bookings cannot have its
+      // seating inventory replaced (backend deletes + re-inserts seats).
+      try {
+        const allShowtimes = await cinemaService.getShowtimes();
+        const list = Array.isArray(allShowtimes) ? allShowtimes : (allShowtimes?.showtimes || allShowtimes?.data || []);
+        const hallId = String(selectedHall.id);
+        const hasShowtimes = list.some((st) => String(st?.auditoriumId ?? st?.hallId ?? "") === hallId);
+        if (hasShowtimes) {
+          setLayoutError("Cannot save seating layout: this hall has scheduled showtimes. Layout and price changes are blocked while showtimes, holds, or bookings reference its seats.");
+          setSaving(false);
+          return;
+        }
+      } catch {
+        // If the showtime lookup fails, continue and let the save attempt decide.
+      }
       const updated = await cinemaService.updateHallLayout(
         selectedHall.id,
         buildLayoutPayload(draft, editorSeats, totals),
@@ -584,7 +599,12 @@ export default function AdminAuditoriumsPage() {
       setActiveNodeId(null);
       setFeedback("Seating layout saved.");
     } catch (err) {
-      setLayoutError(err?.message || "Unable to save seating layout.");
+      const status = Number(err?.status);
+      if (status === 409) {
+        setLayoutError("Cannot save seating layout: this hall has existing showtimes, seat holds, or bookings referencing its seats. Clear those first or use a hall with no showtimes.");
+      } else {
+        setLayoutError(err?.message || "Unable to save seating layout.");
+      }
     } finally {
       setSaving(false);
     }

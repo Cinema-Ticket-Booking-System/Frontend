@@ -215,7 +215,14 @@ export default function CheckoutPage() {
   const displayCurrency = activeBooking?.currency || "USD";
   const displayTotal = activeBooking
     ? Number(activeBooking.totalAmount || 0)
-    : totals.total;
+    : totals.subtotal;
+  // Server-side booking total is authoritative; unit rate = total / ticket count.
+  const serverTicketCount = activeBooking
+    ? Number(activeBooking.ticketCount || activeBooking.seats?.length || totals.ticketCount || 0)
+    : 0;
+  const serverUnitRate = activeBooking && serverTicketCount > 0
+    ? Number(activeBooking.totalAmount || 0) / serverTicketCount
+    : null;
   const isTimerUrgent = secondsLeft <= 60;
 
   const persistPending = useCallback((nextPending) => {
@@ -370,7 +377,7 @@ export default function CheckoutPage() {
               const st = String(booking?.status || "").toUpperCase();
               const dl = booking?.paymentDeadline ? new Date(booking.paymentDeadline).getTime() : 0;
               if (st === "PENDING_PAYMENT" && dl > Date.now()) {
-                throw new Error("Your seat reservation has expired. Please select seats again to create a new booking.");
+                throw new Error("Unable to start the payment (server conflict). Please retry, or select seats again to create a new booking.");
               }
             }
             throw createErr;
@@ -457,43 +464,7 @@ export default function CheckoutPage() {
     ],
   );
 
-  useEffect(() => {
-    // Live mode polls verify until Bakong confirms; mock settles only on the
-    // explicit "Verify Payment Status" click so the simulated callback is clear.
-    if (isMockApi || !activePaymentId || paymentStatus !== "PENDING" || isExpired) {
-      return undefined;
-    }
-    let cancelled = false;
-    let timerId = null;
-    let attempts = 0;
-
-    const scheduleNext = () => {
-      if (cancelled || attempts >= MAX_PAYMENT_POLL_ATTEMPTS) return;
-      timerId = setTimeout(poll, PAYMENT_POLL_MS);
-    };
-
-    const poll = async () => {
-      if (cancelled) return;
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "hidden"
-      ) {
-        scheduleNext();
-        return;
-      }
-      attempts += 1;
-      const outcome = await handleVerifyPayment({ silent: true });
-      if (!cancelled && !outcome?.stopPolling) {
-        scheduleNext();
-      }
-    };
-
-    scheduleNext();
-    return () => {
-      cancelled = true;
-      if (timerId) clearTimeout(timerId);
-    };
-  }, [activePaymentId, paymentStatus, isExpired, handleVerifyPayment]);
+  // Auto-polling removed: verify manually after customer pays (Bakong rate limit).
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -949,9 +920,9 @@ export default function CheckoutPage() {
                     !isExpired &&
                     !["FAILED", "EXPIRED", "REFUNDED"].includes(paymentStatus) && (
                       <div className="rounded-2xl border border-slate-800 bg-[#0B0E14] p-5 flex flex-col items-center gap-3">
-                        {activePayment.qrImageBase64 ? (
+                        {((raw) => { const t = String(raw || "").trim(); return t ? (t.startsWith("data:image") || t.startsWith("http") || t.startsWith("/") ? t : "data:image/png;base64," + t) : ""; })(activePayment.qrImageBase64) ? (
                           <img
-                            src={activePayment.qrImageBase64}
+                            src={((raw) => { const t = String(raw || "").trim(); return t ? (t.startsWith("data:image") || t.startsWith("http") || t.startsWith("/") ? t : "data:image/png;base64," + t) : ""; })(activePayment.qrImageBase64)}
                             alt={
                               "Bakong KHQR for booking " + activeBooking.bookingCode
                             }
@@ -1136,7 +1107,7 @@ export default function CheckoutPage() {
                         </div>
                       </div>
                       <span className="text-xs font-mono font-semibold text-slate-200 shrink-0">
-                        {formatCurrency(seat.price, displayCurrency)}
+                        {formatCurrency(serverUnitRate != null ? serverUnitRate : seat.price, displayCurrency)}
                       </span>
                     </div>
                   ))}
@@ -1145,33 +1116,16 @@ export default function CheckoutPage() {
 
               <div className="py-4 space-y-2 text-xs border-b border-slate-800">
                 <div className="flex items-center justify-between text-slate-400">
-                  <span>Admissions ({totals.ticketCount}x)</span>
+                  <span>Admissions ({(activeBooking ? serverTicketCount || totals.ticketCount : totals.ticketCount)}x)</span>
                   <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.subtotal, displayCurrency)}
+                    {formatCurrency(activeBooking ? displayTotal : totals.subtotal, displayCurrency)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Format Surcharge</span>
-                  <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.imaxSurcharge, displayCurrency)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Digital Processing &amp; Gate Service</span>
-                  <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.serviceFee, displayCurrency)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>State &amp; Municipal Sales Tax (8.25%)</span>
-                  <span className="font-mono text-slate-200">
-                    {formatCurrency(totals.tax, displayCurrency)}
-                  </span>
-                </div>
+
                 <p className="pt-1 text-[10px] font-mono text-slate-500">
                   {activeBooking
                     ? "Server amount due is authoritative."
-                    : "Estimated total before booking creation."}
+                    : "Seat subtotal before booking creation."}
                 </p>
               </div>
 
@@ -1183,7 +1137,7 @@ export default function CheckoutPage() {
                   <p className="text-[11px] text-slate-500">
                     {activeBooking
                       ? "From the booking response"
-                      : "Taxes & surcharges included"}
+                      : "Seat subtotal (no extra fees)"}
                   </p>
                 </div>
                 <p className="text-2xl font-mono font-bold text-amber-400 tabular-nums">

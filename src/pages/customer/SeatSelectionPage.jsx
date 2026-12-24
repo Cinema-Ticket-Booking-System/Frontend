@@ -311,7 +311,7 @@ export default function SeatSelectionPage() {
                   Estimated Total
                 </p>
                 <p className="text-lg font-mono font-bold text-amber-400">
-                  {formatCurrency(totals.total)}
+                  {formatCurrency(totals.subtotal)}
                 </p>
               </div>
 

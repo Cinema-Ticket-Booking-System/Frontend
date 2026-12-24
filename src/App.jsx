@@ -6,6 +6,8 @@ import {
   Navigate,
 } from "react-router-dom";
 
+import { useEffect } from "react";
+import { startKeepAlive, stopKeepAlive } from "./utils/keepAlive";
 import { AuthProvider } from "./context/AuthContext";
 import CustomerLayout from "./layouts/CustomerLayout";
 import AdminLayout from "./layouts/AdminLayout";
@@ -35,6 +37,10 @@ const isFileProtocol =
 const Router = isFileProtocol ? HashRouter : BrowserRouter;
 
 export default function App() {
+  useEffect(() => {
+    startKeepAlive();
+    return () => stopKeepAlive();
+  }, []);
   return (
     <AuthProvider>
       <Router>

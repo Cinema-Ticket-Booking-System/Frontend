@@ -421,6 +421,11 @@ export default function AdminBookingsPage() {
   };
 
   const handleCheckIn = async (booking) => {
+    const st = normalizeBookingStatus(booking?.status);
+    if (st !== "CONFIRMED") {
+      showToast("Ticket not issued - booking is " + st + ".", "rose");
+      return;
+    }
     setActionLoading(true);
     try {
       const updated = await admitBooking(booking, "Turnstile A");
@@ -881,6 +886,7 @@ export default function AdminBookingsPage() {
                     const isSelected = activeBooking?.orderId === booking.orderId;
                     const status = normalizeBookingStatus(booking.status);
                     const isHeld = status === "HELD";
+                    const isConfirmed = status === "CONFIRMED";
                     const admission = getAdmissionSummary(booking);
                     const isCheckedIn = admission.allAdmitted;
                     const fullyRefunded =
@@ -1039,6 +1045,10 @@ export default function AdminBookingsPage() {
                               <span>
                                 {booking.gateValidation?.turnstile || "Turnstile A"}
                               </span>
+                            </span>
+                          ) : !isConfirmed ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-500">
+                              <span>{status === "EXPIRED" ? "Expired" : status === "PENDING_PAYMENT" ? "Awaiting payment" : status}</span>
                             </span>
                           ) : (
                             <button

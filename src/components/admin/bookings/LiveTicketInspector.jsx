@@ -64,6 +64,7 @@ export default function LiveTicketInspector({
   const isRefunded = status === "REFUNDED" || admission.fullyRefunded;
   const isHeld = status === "HELD";
   const isPayable = status === "PENDING_PAYMENT" || status === "EXPIRED";
+  const isTicketIssued = status === "CONFIRMED";
   const canRefund = booking.canRefund !== false && !isPayable;
   const isCheckedIn = admission.allAdmitted;
   const isPartiallyCheckedIn = admission.partiallyAdmitted;
@@ -211,6 +212,7 @@ export default function LiveTicketInspector({
 
         {/* Live QR Verification Stub (qrcode.react) */}
         <div className="bg-[#0D111A] px-4 pt-3 pb-4 flex flex-col items-center text-center gap-3">
+          {isTicketIssued ? (
           <div className="relative p-2 rounded-2xl border border-[#232A38] bg-[#141A26]">
             {/* Scanner Target Corner Accents */}
             <span
@@ -254,6 +256,18 @@ export default function LiveTicketInspector({
               </div>
             )}
           </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#232A38] bg-[#141A26] p-6 text-center gap-2">
+              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-slate-400">No ticket QR</span>
+              <p className="text-[11px] text-slate-500 max-w-[180px]">
+                {status === "EXPIRED"
+                  ? "Payment expired � no ticket was issued for this booking."
+                  : status === "PENDING_PAYMENT"
+                    ? "Payment pending � QR will be issued after confirmation."
+                    : "Ticket QR is issued only after payment is confirmed."}
+              </p>
+            </div>
+          )}
 
           <div className="space-y-1.5 w-full">
             <p className="text-xs font-mono font-bold tracking-[0.16em] text-[#F8FAFC]">
@@ -338,8 +352,8 @@ export default function LiveTicketInspector({
             Customer & Payment
           </span>
           <StatusBadge
-            status={isRefunded ? "refunded" : isHeld ? "pending_auth" : "settled"}
-            label={isRefunded ? "Refunded" : isHeld ? "Pending Auth" : "Settled"}
+            status={isRefunded ? "refunded" : isHeld ? "pending_auth" : status === "EXPIRED" ? "cancelled" : status === "PENDING_PAYMENT" ? "pending" : "settled"}
+            label={isRefunded ? "Refunded" : isHeld ? "Pending Auth" : status === "EXPIRED" ? "Expired" : status === "PENDING_PAYMENT" ? "Pending Payment" : "Settled"}
           />
         </div>
 
@@ -414,7 +428,7 @@ export default function LiveTicketInspector({
       <div className="no-print grid grid-cols-2 gap-2">
         <button
           type="button"
-          disabled={actionLoading}
+          disabled={actionLoading || !isTicketIssued}
           onClick={() => {
             const svgEl = qrContainerRef.current?.querySelector("svg") || null;
             onDownloadTicketImage?.(booking, movieMeta, svgEl);
@@ -427,7 +441,7 @@ export default function LiveTicketInspector({
 
         <button
           type="button"
-          disabled={actionLoading}
+          disabled={actionLoading || !isTicketIssued}
           onClick={() => onPrintTicket?.(booking)}
           className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#1E2638] bg-[#161B26] text-xs font-medium text-[#F8FAFC] hover:border-[#F59E0B]/40 hover:text-[#FFC174] disabled:opacity-40 transition"
         >
@@ -437,7 +451,7 @@ export default function LiveTicketInspector({
 
         <button
           type="button"
-          disabled={isRefunded || isHeld || actionLoading}
+          disabled={isRefunded || isHeld || !isTicketIssued || actionLoading}
           onClick={() => onResendPass?.(booking)}
           className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#1E2638] bg-[#161B26] text-xs font-medium text-[#F8FAFC] hover:border-[#F59E0B]/40 hover:text-[#FFC174] disabled:opacity-40 disabled:cursor-not-allowed transition"
         >
@@ -448,7 +462,7 @@ export default function LiveTicketInspector({
         {isHeld ? (
           <button
             type="button"
-            disabled={actionLoading}
+            disabled={actionLoading || !isTicketIssued}
             onClick={() => onReleaseHold?.(booking)}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/35 bg-[#F59E0B]/15 text-xs font-semibold text-[#FFC174] hover:bg-[#F59E0B]/25 disabled:opacity-40 transition"
           >
@@ -459,7 +473,7 @@ export default function LiveTicketInspector({
           <>
             <button
               type="button"
-              disabled={actionLoading}
+              disabled={actionLoading || !isTicketIssued}
               onClick={() => onCheckIn?.(booking)}
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#F59E0B] text-[#0B0E14] text-xs font-semibold hover:bg-[#D97706] disabled:opacity-40 transition"
             >
@@ -473,7 +487,7 @@ export default function LiveTicketInspector({
             {canRefund && (
               <button
                 type="button"
-                disabled={actionLoading}
+                disabled={actionLoading || !isTicketIssued}
                 onClick={() => onRequestRefund?.(booking)}
                 className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-rose-500/25 bg-rose-500/10 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-40 transition"
               >

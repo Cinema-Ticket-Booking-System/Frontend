@@ -264,6 +264,11 @@ export function mapScheduleDay(
         capacity: Number(auditorium?.totalSeats ?? 0),
         sessions: (hall.sessions || []).map((session) => {
           const details = showtimesById.get(String(session.id));
+          const tierPrices = Object.values(auditorium?.pricingTiers || {})
+            .map((tier) => Number(tier?.price))
+            .filter((price) => Number.isFinite(price) && price > 0);
+          const fromPrice = tierPrices.length ? Math.min(...tierPrices) : null;
+          const basePrice = Number(session.basePrice ?? details?.basePrice ?? 0);
           return {
             ...details,
             id: details?.id ?? session.id,
@@ -273,8 +278,8 @@ export function mapScheduleDay(
             hallId: String(hall.hallId),
             startTime: session.startTime,
             endTime: session.endTime,
-            basePrice: Number(session.basePrice ?? details?.basePrice ?? 0),
-            price: Number(session.basePrice ?? details?.basePrice ?? 0),
+            basePrice,
+            price: fromPrice !== null ? fromPrice : basePrice,
             status: details?.status || "Scheduled",
             availabilityUnknown: true,
           };
@@ -625,8 +630,14 @@ export async function getMovieShowtimes(movieId, params = {}) {
   for (const showtime of showtimes) {
     if (showtime.date !== requestedDate) continue;
     const sessions = sessionsByAuditorium.get(showtime.hallId) || [];
+    const auditorium = auditoriumById.get(String(showtime.hallId));
+    const tierPrices = Object.values(auditorium?.pricingTiers || {})
+      .map((tier) => Number(tier?.price))
+      .filter((price) => Number.isFinite(price) && price > 0);
+    const fromPrice = tierPrices.length ? Math.min(...tierPrices) : null;
     sessions.push({
       ...showtime,
+      price: fromPrice !== null ? fromPrice : showtime.price,
       occupancyPercent: null,
       availableSeats: null,
     });
