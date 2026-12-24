@@ -18,6 +18,7 @@ import AdminSettingsPage from "./pages/admin/AdminSettingsPage";
 import LoginPage from "./pages/auth/LoginPage";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
+import VerifyEmailPage from "./pages/auth/VerifyEmailPage";
 import SeatGridPreview from "./pages/customer/SeatGridPreview";
 import MovieCardPreview from "./pages/customer/MovieCardPreview";
 import MovieCatalogPage from "./pages/customer/MovieCatalogPage";
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           </Route>
 
           {/* Customer Facing Routes */}
