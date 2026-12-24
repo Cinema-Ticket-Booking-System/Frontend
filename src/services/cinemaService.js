@@ -364,7 +364,7 @@ export const cinemaService = {
       });
     }
 
-    return authApi.resetPassword({ token: resetToken, newPassword });
+    return authApi.resetPassword({ token: resetToken, newPassword, confirmPassword });
   },
 
   // --- Movies ---

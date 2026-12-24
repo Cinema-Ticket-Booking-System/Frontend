@@ -134,11 +134,12 @@ export async function forgotPassword(normalizedEmail) {
   }
 }
 
-export async function resetPassword({ token, newPassword }) {
+export async function resetPassword({ token, newPassword, confirmPassword }) {
   try {
     const { data } = await apiClient.post("/auth/reset-password", {
       token,
       newPassword,
+      confirmPassword: confirmPassword ?? newPassword,
     });
     return toPasswordResetResult(
       data,
